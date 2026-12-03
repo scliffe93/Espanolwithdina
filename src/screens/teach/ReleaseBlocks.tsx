@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { CONTENT_BLOCKS, STARTER_BLOCKS, nextBlock, type BlockKind, type ContentBlock } from '../../data/blocks';
 import { VOCAB_BY_ID } from '../../data/vocab';
-import { VERB_BY_INF } from '../../data/verbs';
+import { VERBS, VERB_BY_INF } from '../../data/verbs';
+import { formIndex } from '../../lib/material';
+import { allowedVerbs } from '../../lib/platform/level';
 import { CEFR_LEVELS } from '../../types';
 import type { StudentSettings } from '../../lib/platform/types';
 
@@ -19,6 +21,20 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
   const single = settings?.verbs ?? [];
   const [choosing, setChoosing] = useState<string | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
+  // Any verb in the bank, found by typing: part of the infinitive, its English, or a form such as "tengo".
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<string[]>([]);
+  const open_ = allowedVerbs(settings) ?? new Set<string>();
+  const matches = searchVerbs(query);
+  const releaseFound = () => {
+    const now = [...new Set([...single, ...found])];
+    // A block whose verbs are now all released is recorded as the block, and its verbs leave the one-by-one list.
+    const whole = CONTENT_BLOCKS.filter((b) => b.kind === 'verbs' && !unlocked.includes(b.id) && b.items.every((v) => now.includes(v))).map((b) => b.id);
+    const inWhole = new Set(CONTENT_BLOCKS.filter((b) => whole.includes(b.id)).flatMap((b) => b.items));
+    onSave({ stepped: true, unlocked: [...unlocked, ...whole], verbs: now.filter((v) => !inWhole.has(v)) }, `${found.length} verb${found.length === 1 ? '' : 's'} released to ${name}: ${found.join(', ')}.`);
+    setFound([]); setQuery(''); setSearching(false);
+  };
   const outOf = (b: ContentBlock) => (unlocked.includes(b.id) ? b.items.length : b.items.filter((v) => single.includes(v)).length);
   const startChoosing = (b: ContentBlock) => { setChoosing(b.id); setTicked([]); setOpen(false); };
   const releaseTicked = (b: ContentBlock) => {
@@ -53,7 +69,8 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
             : <span data-testid="release-summary">Off: all verbs and words within the level are open at once</span>}
         </p>
         <div className="flex flex-wrap gap-2">
-          {stepped && nextVerbs && <button type="button" className="ctrl !py-1.5" disabled={busy} onClick={() => startChoosing(nextVerbs)} data-testid="release-next-verbs">+ Next verbs: choose ({nextVerbs.title})</button>}
+          {stepped && <button type="button" className="ctrl !py-1.5" onClick={() => { setSearching(!searching); setChoosing(null); }} aria-expanded={searching} data-testid="release-find"><Icon name="translate" size={13} /> Find a verb</button>}
+          {stepped && nextVerbs && <button type="button" className="ctrl !py-1.5" disabled={busy} onClick={() => { setSearching(false); startChoosing(nextVerbs); }} data-testid="release-next-verbs">+ Next verbs: choose ({nextVerbs.title})</button>}
           {stepped && nextWords && <button type="button" className="ctrl !py-1.5" disabled={busy} onClick={() => releaseNext('words')} data-testid="release-next-words">+ Next words ({nextWords.level} · {nextWords.title})</button>}
           {stepped && <button type="button" className="ctrl !py-1.5" onClick={() => setOpen(!open)} data-testid="release-choose">{open ? 'Hide blocks' : 'Choose blocks'}</button>}
           {stepped
@@ -88,6 +105,26 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
           </div>
         );
       })()}
+      {stepped && searching && (
+        <div className="mt-3 rounded-2xl bg-white p-3 ring-1 ring-ink/10" data-testid="release-search-panel">
+          <input className="input !py-2" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Type a verb, its meaning or a form: volver, to go, tengo" lang="es" autoFocus data-testid="release-search" aria-label={`Find a verb to release to ${name}`} />
+          {query.trim().length >= 2 && (matches.length ? (
+            <ul className="mt-2 grid max-h-72 gap-1.5 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3" data-testid="release-search-results">
+              {matches.map((v) => { const done = open_.has(v); const on = done || found.includes(v); return (
+                <li key={v}><label className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 ring-1 ${done ? 'bg-olive-50 ring-olive/30' : on ? 'bg-ink text-cream ring-ink' : 'bg-cream-100 ring-transparent'}`}>
+                  <input type="checkbox" checked={on} disabled={done || busy} onChange={() => setFound((t) => (t.includes(v) ? t.filter((x) => x !== v) : [...t, v]))} data-testid={`release-find-${v}`} />
+                  <span className="min-w-0"><b lang="es">{v}</b> <span className={on && !done ? 'text-cream/70' : 'text-ink-mute'}>{VERB_BY_INF[v]?.en.split(' (')[0] ?? ''} · {VERB_BY_INF[v]?.level}{done ? ' · already open' : ''}</span></span>
+                </label></li>
+              ); })}
+            </ul>
+          ) : <p className="mt-2 text-sm text-ink-mute">No verb in the bank matches “{query.trim()}”.</p>)}
+          {found.length > 0 && <p className="mt-2 text-sm" data-testid="release-found">Ticked: <b lang="es">{found.join(', ')}</b></p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn-dark !py-1.5 !text-sm" disabled={busy || found.length === 0} onClick={releaseFound} data-testid="release-found-go">Release {found.length || ''} to {name}</button>
+            <button type="button" className="ctrl !py-1.5" onClick={() => { setFound([]); setQuery(''); setSearching(false); }}>Cancel</button>
+          </div>
+        </div>
+      )}
       {!stepped && <p className="mt-2 text-xs text-ink-mute">Turn on to open verbs and words a block at a time. Homework you assign always opens.</p>}
       {stepped && open && (
         <div className="mt-3 grid gap-3" data-testid="release-blocks">
@@ -120,4 +157,24 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
       )}
     </div>
   );
+}
+
+const fold = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+/**
+ * Verbs in the bank that match what the teacher typed: the infinitive (from its start, then anywhere), a conjugated
+ * form ("tengo" finds tener), or the English meaning ("to go" finds ir). Most frequent first, up to 30.
+ */
+export function searchVerbs(query: string): string[] {
+  const q = fold(query); if (q.length < 2) return [];
+  const byForm = new Set((formIndex().get(query.trim().toLowerCase()) ?? []).map((h) => h.inf));
+  const score = (v: (typeof VERBS)[number]) => {
+    const inf = fold(v.inf);
+    if (inf === q || byForm.has(v.inf)) return 0;
+    if (inf.startsWith(q)) return 1;
+    if (inf.includes(q)) return 2;
+    const en = fold(v.en);
+    if (new RegExp(`(^|[^a-z])(to )?${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(en)) return 3;
+    return 9;
+  };
+  return VERBS.map((v) => ({ v, s: score(v) })).filter((x) => x.s < 9).sort((a, b) => a.s - b.s || a.v.frequencyRank - b.v.frequencyRank).slice(0, 30).map((x) => x.v.inf);
 }

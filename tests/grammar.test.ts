@@ -8,6 +8,8 @@ import { defaultState } from '../src/lib/state';
 import { generatePlan } from '../src/lib/platform/plan';
 import { describeActivity, homeworkRoute, HOMEWORK_TEMPLATES } from '../src/lib/platform/homework';
 import { CEFR_LEVELS } from '../src/types';
+import { REFLEXIVE } from '../src/data/grammar';
+import { VERB_BY_INF } from '../src/data/verbs';
 
 describe('grammar drills', () => {
   it('every item is well formed: answer among unique options, English, reason and level', () => {
@@ -22,11 +24,11 @@ describe('grammar drills', () => {
         expect(it.before.length + it.after.length).toBeGreaterThan(3);
       }
     }
-    expect(GRAMMAR_MODES.map((m) => m.id)).toEqual(['ser-estar', 'por-para', 'pret-imp', 'subjunctive', 'conditional']);
+    expect(GRAMMAR_MODES.map((m) => m.id)).toEqual(['ser-estar', 'reflexive', 'por-para', 'pret-imp', 'subjunctive', 'conditional']);
   });
   it('builds sessions for each drill within the level ceiling', () => {
     const state = defaultState();
-    for (const mode of ['por-para', 'pret-imp', 'subjunctive', 'conditional'] as GrammarMode[]) {
+    for (const mode of ['reflexive', 'por-para', 'pret-imp', 'subjunctive', 'conditional'] as GrammarMode[]) {
       const ex = buildSession({ state, tense: 'present', mode, length: 12, rng: () => 0.5 });
       expect(ex.length).toBeGreaterThan(0);
       expect(ex.every((e) => e.kind === 'grammar' && e.mode === mode)).toBe(true);
@@ -39,8 +41,8 @@ describe('grammar drills', () => {
   });
   it('is reachable from homework templates, routes and the plan generator', () => {
     const tpl = HOMEWORK_TEMPLATES.filter((t) => t.kind === 'grammar');
-    expect(tpl.length).toBe(5);
-    const a = tpl[1].build({});
+    expect(tpl.length).toBe(6);
+    const a = tpl.find((t) => t.build({}).mode === 'por-para')!.build({});
     expect(a.mode).toBe('por-para');
     expect(homeworkRoute({ id: 'x', teacherId: 't', studentId: 's', activity: a, instructions: '', assignedAt: '', dueAt: '', status: 'assigned' })).toBe('verbs?mode=por-para&hw=x');
     expect(describeActivity(a)).toBe('Por vs para drill');
@@ -86,5 +88,47 @@ describe('placement up to C2', () => {
       expect(ASSESSMENT.some((q) => q.skill === skill && (q.level === 'C1' || q.level === 'C2')), skill).toBe(true);
     }
     for (const q of ASSESSMENT) expect(q.options[q.answer], q.id).toBeDefined();
+  });
+});
+
+describe('reflexive verbs drill', () => {
+  it('is built on verbs from the app’s verb bank, one each, with the pronoun in the answer or the choice', () => {
+    expect(REFLEXIVE.length).toBeGreaterThanOrEqual(30);
+    for (const it of REFLEXIVE) {
+      expect(it.verbs?.length, it.before).toBe(1);
+      expect(VERB_BY_INF[it.verbs![0]], it.verbs![0]).toBeDefined();
+      // every item turns on a reflexive pronoun: in the answer, in a wrong option, or already in the sentence
+      expect(/\b(me|te|se|nos|os)\b/i.test([it.before, it.answer, ...it.options].join(' ')) || /se$/.test(it.answer), it.before).toBe(true);
+    }
+    // both kinds: right form, and reflexive or not
+    expect(REFLEXIVE.some((it) => it.options.length === 2)).toBe(true);
+    expect(REFLEXIVE.some((it) => it.options.length === 3)).toBe(true);
+    for (const lv of ['A1', 'A2', 'B1']) expect(REFLEXIVE.some((it) => it.level === lv), lv).toBe(true);
+  });
+  it('a student on gradual release practises the reflexive verbs open to them', () => {
+    const state = defaultState();
+    const allowed = new Set(['lavar', 'llamar', 'poner', 'quedar', 'ir', 'ser', 'estar', 'tener']);
+    const ex = buildSession({ state, tense: 'present', mode: 'reflexive', allowed, length: 12, rng: () => 0.5 });
+    expect(ex.length).toBeGreaterThanOrEqual(6);
+    for (const e of ex) if (e.kind === 'grammar') expect(e.item.verbs!.every((v) => allowed.has(v)), e.item.before).toBe(true);
+    // with almost nothing open, a few others join so the drill still runs
+    const few = buildSession({ state, tense: 'present', mode: 'reflexive', allowed: new Set(['lavar']), rng: () => 0.5 });
+    expect(few.length).toBe(6);
+    expect(few.filter((e) => e.kind === 'grammar' && e.item.verbs![0] === 'lavar').length).toBe(2);
+    // without release, everything within the level ceiling
+    const a1 = buildSession({ state, tense: 'present', mode: 'reflexive', maxLevel: 'A1', length: 40, rng: () => 0.5 });
+    expect(a1.every((e) => e.kind === 'grammar' && e.item.level === 'A1')).toBe(true);
+  });
+});
+
+describe('drill options', () => {
+  it('come in a new order, so the right answer is not always first', () => {
+    const state = defaultState();
+    let seed = 3; const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const ex = buildSession({ state, tense: 'present', mode: 'reflexive', length: 30, rng });
+    const firsts = ex.filter((e) => e.kind === 'grammar' && e.item.options[0] === e.item.answer).length;
+    expect(ex.length).toBeGreaterThan(20);
+    expect(firsts).toBeLessThan(ex.length * 0.8);
+    for (const e of ex) if (e.kind === 'grammar') expect(e.item.options).toContain(e.item.answer);
   });
 });

@@ -360,3 +360,11 @@ Detail that is not needed every time is one tap away instead of always on screen
 - **Me page.** The city is one line with "Change city". Goals, social life, learning style, what feels hard and self-assessed level are one folded group. Voice and app language, help and troubleshooting (open by itself when something has gone wrong), and backup, import and delete are folded too.
 - **Teacher's student profile.** "Loves" and "Sentences" are one line each, with Change opening the full controls. The lesson brief starts folded. Three achievements show, with "Show all".
 - **Student pages.** The level card on the home page and My journey shows the headline, with "What's needed" for the checklist. "What to work on next" lists one line per area, each opening to the detail. The verb gym's interests are one line with Change; verb groups show four verbs before "Show all".
+
+### Reflexive verbs drill
+
+A grammar drill in the verb gym (and as homework) on reflexive verbs, built on verbs already in the verb bank: lavar → lavarse, llamar → llamarse, ir → irse, poner → ponerse and about twenty more (`REFLEXIVE` in `src/data/grammar.ts`). Two kinds of question: the right reflexive form for the person (*¿Cómo ___ tu hermana?* → *se llama*), and reflexive or not, where the meaning changes (*Llamo a mi madre* / *Me llamo Ana*). Each item names its verb (`GrammarItem.verbs`); a student on gradual release gets the items whose verbs are open to them, with a few others added only when fewer than six are open. Drill options are now shuffled for every drill, so the right answer is never always in the same place.
+
+### Finding a verb to release
+
+On a student's profile, with gradual release on, **Find a verb** searches the whole verb bank: part of the infinitive (*despe*), the English (*to dress*), or a form (*tengo* finds *tener*). Verbs already open are marked; the teacher ticks any others (ticks are kept while searching for more) and releases just those to that student (`StudentSettings.verbs`). A block whose verbs are all released this way is recorded as the block.

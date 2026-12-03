@@ -225,13 +225,19 @@ export function buildSession({ state, focus, tense, length = 12, now = Date.now(
   }
   if (mode) {
     // The other grammar drills: items within the student's level ceiling, shuffled.
-    const all = GRAMMAR_DRILLS[mode].map((item, index) => ({ item, index })).filter((x) => withinLevel(x.item.level, maxLevel));
+    const inLevel = GRAMMAR_DRILLS[mode].map((item, index) => ({ item, index })).filter((x) => withinLevel(x.item.level, maxLevel));
+    // Items built on verbs from the verb bank: on gradual release, the ones whose verbs are open to the student. A few
+    // others join in only when too few are open for a drill.
+    const open = (x: { item: GrammarItem }) => !allowed || !x.item.verbs?.length || x.item.verbs.every((v) => allowed.has(v));
+    const mine = inLevel.filter(open);
+    const all = mine.length >= Math.min(6, inLevel.length) ? mine : [...mine, ...inLevel.filter((x) => !open(x)).slice(0, Math.min(6, inLevel.length) - mine.length)];
     // Shorter sentences at the lower sentence levels; when there are not enough short ones, the next shortest join in.
     const words = (x: { item: GrammarItem }) => `${x.item.before} ${x.item.after}`.trim().split(/\s+/).length + 1;
     const cap = sentence ? [6, 8, 10, 13, 99][Math.max(1, Math.min(5, sentence)) - 1] : 99;
     const short = all.filter((x) => words(x) <= cap);
     const pool = short.length >= Math.min(length, all.length) ? short : [...short, ...all.filter((x) => words(x) > cap).sort((a, b) => words(a) - words(b)).slice(0, Math.min(length, all.length) - short.length)];
-    return shuffle(pool, rng).slice(0, Math.min(length, pool.length)).map((x) => ({ kind: 'grammar' as const, mode, index: x.index, item: x.item }));
+    // Options in a new order each time, so the right one is never always in the same place.
+    return shuffle(pool, rng).slice(0, Math.min(length, pool.length)).map((x) => ({ kind: 'grammar' as const, mode, index: x.index, item: { ...x.item, options: shuffle(x.item.options, rng) } }));
   }
 
   // Only verbs that have a form in this tense; a focus list that has none falls back to the app's own pick.

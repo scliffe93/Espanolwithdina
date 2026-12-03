@@ -2,14 +2,14 @@ import type { Cefr } from '../types';
 import type { FocusTag } from '../lib/platform/types';
 
 // ───────────────────────────────────────────────────────────────
-// Grammar drills by level, beyond ser vs estar: por vs para (A2),
+// Grammar drills by level, beyond ser vs estar: reflexive verbs (A1–B1), por vs para (A2),
 // preterite vs imperfect (B1), subjunctive or indicative (B1/B2) and
 // conditional sentences (B2/C1). Each item is a sentence with one gap,
 // the right form, the wrong ones a learner would pick, the English, and
 // why. Hand-written and unit-tested for shape.
 // ───────────────────────────────────────────────────────────────
 
-export type GrammarMode = 'ser-estar' | 'por-para' | 'pret-imp' | 'subjunctive' | 'conditional';
+export type GrammarMode = 'ser-estar' | 'reflexive' | 'por-para' | 'pret-imp' | 'subjunctive' | 'conditional';
 
 export interface GrammarItem {
   before: string;
@@ -21,10 +21,13 @@ export interface GrammarItem {
   en: string;
   why: string;
   level: Cefr;
+  /** The verbs from the app's verb bank this item practises (base form). A student on gradual release gets the items whose verbs are open to them. */
+  verbs?: string[];
 }
 
 export const GRAMMAR_MODES: { id: GrammarMode; label: string; es: string; minLevel: Cefr; blurb: string; focus: FocusTag }[] = [
   { id: 'ser-estar', label: 'Ser vs estar', es: 'Ser o estar', minLevel: 'A1', blurb: 'What something is, versus where and how it is right now.', focus: 'ser-estar' },
+  { id: 'reflexive', label: 'Reflexive verbs', es: 'Verbos reflexivos', minLevel: 'A1', blurb: 'Me lavo, te vistes, se va: when the action comes back to you, and how the meaning changes.', focus: 'person-agreement' },
   { id: 'por-para', label: 'Por vs para', es: 'Por o para', minLevel: 'A2', blurb: 'Cause, exchange and movement through (por); purpose, destination and deadlines (para).', focus: 'prepositions' },
   { id: 'pret-imp', label: 'Preterite vs imperfect', es: 'Indefinido o imperfecto', minLevel: 'B1', blurb: 'Completed events versus background, habits and descriptions in the past.', focus: 'tense-choice' },
   { id: 'subjunctive', label: 'Subjunctive or not', es: 'Subjuntivo o indicativo', minLevel: 'B1', blurb: 'Wishes, doubts, emotions and purpose take the subjunctive; facts and beliefs do not.', focus: 'tense-choice' },
@@ -148,4 +151,49 @@ export const CONDITIONAL: GrammarItem[] = [
   CD('Si no', 'tan cansado, saldría.', 'estar, yo', 'estuviera', ['estoy', 'estaría'], 'If I were not so tired, I would go out.', 'Unreal condition → imperfect subjunctive.'),
 ];
 
-export const GRAMMAR_DRILLS: Record<Exclude<GrammarMode, 'ser-estar'>, GrammarItem[]> = { 'por-para': POR_PARA, 'pret-imp': PRET_IMP, subjunctive: SUBJUNCTIVE, conditional: CONDITIONAL };
+// Reflexive verbs, built on verbs in the app's own verb bank (lavar → lavarse, llamar → llamarse, ir → irse). Two kinds:
+// the right reflexive form for the person (the hint names the verb and person), and reflexive or not, where the
+// meaning changes (llamo a mi madre / me llamo Ana).
+const RF = (verb: string, before: string, after: string, answer: string, wrong: string[], hint: string | undefined, en: string, why: string, level: Cefr = 'A2'): GrammarItem => ({ before, after, answer, options: [answer, ...wrong], ...(hint ? { hint } : {}), en, why, level, verbs: [verb] });
+
+export const REFLEXIVE: GrammarItem[] = [
+  RF('llamar', 'Hola,', 'Ana.', 'me llamo', ['llamo', 'se llamo'], 'llamarse, yo', 'Hi, my name is Ana.', 'Your own name: me llamo (literally "I call myself").', 'A1'),
+  RF('llamar', '¿Cómo', 'tu hermana?', 'se llama', ['llama', 'te llamas'], 'llamarse, ella', 'What is your sister called?', 'Llamarse = to be called. Her name: se llama.', 'A1'),
+  RF('llamar', '', 'a mi madre todos los domingos.', 'Llamo', ['Me llamo'], 'yo', 'I call my mother every Sunday.', 'You phone someone else: llamar, no pronoun. Me llamo is only for your own name.', 'A1'),
+  RF('lavar', 'Antes de comer,', 'las manos.', 'me lavo', ['lavo'], 'yo', 'Before eating, I wash my hands.', 'You wash part of yourself: lavarse. Spanish says las manos, not mis manos.', 'A1'),
+  RF('lavar', 'Los sábados', 'el coche.', 'lavo', ['me lavo'], 'yo', 'On Saturdays I wash the car.', 'You wash something else: lavar, no pronoun.', 'A1'),
+  RF('despertar', 'Normalmente', 'a las siete.', 'me despierto', ['despierto', 'me desperto'], 'despertarse, yo', 'I usually wake up at seven.', 'Despertarse: me + despierto (e → ie).', 'A1'),
+  RF('despertar', 'Mi hijo', 'a toda la familia con su música.', 'despierta', ['se despierta'], 'él', 'My son wakes the whole family up with his music.', 'He wakes other people: despertar, no pronoun.'),
+  RF('ir', '¡Adiós!', 'ya.', 'Me voy', ['Voy'], 'yo', 'Bye! I’m off now.', 'Leaving a place: irse. Voy needs a destination: voy al cine.', 'A1'),
+  RF('ir', 'Mis vecinos', 'de Madrid el mes que viene.', 'se van', ['van'], 'ellos', 'My neighbours are leaving Madrid next month.', 'Leaving a place for good: irse de.'),
+  RF('quedar', 'Esta noche', 'en casa, estoy cansado.', 'me quedo', ['quedo'], 'yo', 'Tonight I’m staying at home, I’m tired.', 'Staying somewhere: quedarse.', 'A1'),
+  RF('quedar', '¿A qué hora', 'con Pablo?', 'quedas', ['te quedas'], 'tú', 'What time are you meeting Pablo?', 'Quedar con alguien = to arrange to meet someone: no pronoun.'),
+  RF('poner', 'Hace frío:', 'el abrigo.', 'me pongo', ['pongo'], 'yo', 'It’s cold: I’m putting my coat on.', 'Putting clothes on yourself: ponerse.', 'A1'),
+  RF('poner', '¿Dónde', 'las llaves?', 'pongo', ['me pongo'], 'yo', 'Where shall I put the keys?', 'Putting something somewhere: poner, no pronoun.', 'A1'),
+  RF('poner', '', 'muy nerviosa antes de los exámenes.', 'Se pone', ['Pone', 'Te pones'], 'ponerse, ella', 'She gets very nervous before exams.', 'Ponerse + adjective = to get, to become (nervous, red, happy).', 'B1'),
+  RF('quitar', '¿Por qué no', 'los zapatos?', 'te quitas', ['quitas', 'se quitas'], 'quitarse, tú', 'Why don’t you take your shoes off?', 'Taking off your own clothes: quitarse → te quitas.'),
+  RF('vestir', 'Mi hermano', 'muy rápido por la mañana.', 'se viste', ['viste', 'se veste'], 'vestirse, él', 'My brother gets dressed very quickly in the morning.', 'Vestirse: se + viste (e → i).'),
+  RF('sentir', '¿Cómo', 'hoy?', 'te sientes', ['sientes', 'se sientes'], 'sentirse, tú', 'How are you feeling today?', 'How you feel in yourself: sentirse. e → ie: te sientes.'),
+  RF('sentir', 'Lo', 'mucho, no puedo ir.', 'siento', ['me siento'], 'yo', 'I’m very sorry, I can’t go.', 'Lo siento = I’m sorry: sentir, no pronoun. Me siento = I feel.'),
+  RF('dormir', 'Siempre', 'en el sofá viendo la tele.', 'me duermo', ['duermo', 'me dormo'], 'dormirse, yo', 'I always fall asleep on the sofa watching TV.', 'Dormirse = to fall asleep (the moment). o → ue: me duermo.'),
+  RF('dormir', 'Los niños', 'nueve horas cada noche.', 'duermen', ['se duermen'], 'ellos', 'The children sleep nine hours every night.', 'Sleeping for a length of time is dormir. Dormirse is the moment you fall asleep.'),
+  RF('divertir', 'Los niños', 'mucho en la playa.', 'se divierten', ['divierten', 'se diverten'], 'divertirse, ellos', 'The children have a lot of fun at the beach.', 'Divertirse = to have fun. e → ie: se divierten.'),
+  RF('preocupar', 'Mi madre siempre', 'por todo.', 'se preocupa', ['preocupa', 'me preocupa'], 'preocuparse, ella', 'My mother always worries about everything.', 'Preocuparse por = to worry about: se preocupa.'),
+  RF('preocupar', 'No', 'por el examen, va a salir bien.', 'te preocupes', ['te preocupas', 'preocupes'], 'preocuparse, tú', 'Don’t worry about the exam, it’ll go fine.', 'Telling someone not to: no + te + the subjunctive form (te preocupes).', 'B1'),
+  RF('olvidar', 'Siempre', 'de su cumpleaños.', 'me olvido', ['olvido', 'se olvido'], 'olvidarse, yo', 'I always forget his birthday.', 'Olvidarse de algo needs the pronoun. Without de it is olvidar: olvido su cumpleaños.'),
+  RF('caer', 'Cuidado: si corres,', 'en el suelo mojado.', 'te caes', ['caes', 'se caes'], 'caerse, tú', 'Careful: if you run, you’ll fall on the wet floor.', 'Falling over: caerse → te caes.'),
+  RF('encontrar', 'Hoy no', 'bien, me quedo en la cama.', 'me encuentro', ['encuentro', 'me encontro'], 'encontrarse, yo', 'I’m not feeling well today, I’m staying in bed.', 'Encontrarse bien o mal = to feel well or ill. o → ue: me encuentro.'),
+  RF('encontrar', 'No', 'mis gafas.', 'encuentro', ['me encuentro'], 'yo', 'I can’t find my glasses.', 'Finding something: encontrar, no pronoun.', 'A1'),
+  RF('parecer', 'Tú', 'mucho a tu padre.', 'te pareces', ['pareces', 'se pareces'], 'parecerse, tú', 'You look a lot like your father.', 'Parecerse a alguien = to look like someone. Pareces + adjective = you seem (pareces cansado).', 'B1'),
+  RF('probar', 'En la tienda, Ana', 'tres vestidos.', 'se prueba', ['prueba', 'se proba'], 'probarse, ella', 'In the shop, Ana tries on three dresses.', 'Trying clothes on yourself: probarse. o → ue: se prueba.'),
+  RF('despedir', 'Antes de irnos,', 'de todos.', 'nos despedimos', ['despedimos', 'nos despidimos'], 'despedirse, nosotros', 'Before we leave, we say goodbye to everyone.', 'Despedirse de = to say goodbye to. In nosotros the stem keeps its e: despedimos.', 'B1'),
+  RF('secar', 'Después de nadar,', 'con una toalla.', 'me seco', ['seco', 'se seco'], 'secarse, yo', 'After swimming, I dry myself with a towel.', 'Drying yourself: secarse → me seco.'),
+  RF('bañar', 'En verano', 'en el mar todos los días.', 'nos bañamos', ['bañamos', 'se bañamos'], 'bañarse, nosotros', 'In summer we swim in the sea every day.', 'Bañarse = to have a bath, or to go for a swim: nos bañamos.'),
+  RF('dar', 'De repente', 'cuenta de que no tenía el pasaporte.', 'me di', ['di', 'me dio'], 'darse cuenta, yo, pasado', 'Suddenly I realised I didn’t have my passport.', 'Darse cuenta de = to realise: me di cuenta.', 'B1'),
+  RF('llevar', 'Me', 'muy bien con mis compañeros.', 'llevo', ['lleva', 'llevan'], 'llevarse, yo', 'I get on very well with my colleagues.', 'Llevarse bien con = to get on with. The me goes with llevo.', 'B1'),
+  RF('arreglar', 'Tarda una hora en', 'para salir.', 'arreglarse', ['arreglar', 'arreglarme'], 'arreglarse, ella', 'She takes an hour to get ready to go out.', 'After a preposition the pronoun joins the end of the infinitive and matches the person: (ella) arreglarse.'),
+  RF('comer', '¡Te', 'toda la tarta!', 'comiste', ['comí', 'comió'], 'comerse, tú, pasado', 'You ate the whole cake!', 'Comerse adds the idea of eating all of it: te comiste toda la tarta.', 'B1'),
+  RF('mover', 'No', 'ahora, voy a hacer la foto.', 'te muevas', ['te mueves', 'muevas'], 'moverse, tú', 'Don’t move now, I’m going to take the photo.', 'Telling someone not to move: no te muevas (the subjunctive form, o → ue).', 'B1'),
+];
+
+export const GRAMMAR_DRILLS: Record<Exclude<GrammarMode, 'ser-estar'>, GrammarItem[]> = { reflexive: REFLEXIVE, 'por-para': POR_PARA, 'pret-imp': PRET_IMP, subjunctive: SUBJUNCTIVE, conditional: CONDITIONAL };

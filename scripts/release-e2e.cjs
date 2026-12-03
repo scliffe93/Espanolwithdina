@@ -55,6 +55,26 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await p.getByTestId('release-choose').click(); await p.waitForTimeout(300);
   await p.getByTestId('block-verbs-A2-1').click(); await p.waitForTimeout(1200);
   ok(/24 verbs in 2 of/.test(await p.getByTestId('release-summary').innerText()), 'a block can be locked again');
+  // Find a verb: type part of it, its meaning or a form, tick the ones wanted, release only those.
+  await p.getByTestId('release-find').click(); await p.getByTestId('release-search').fill('despe');
+  ok((await p.getByTestId('release-search-results').locator('li').allInnerTexts()).some((t) => t.startsWith('despedir')), 'typing part of a verb finds it');
+  await p.getByTestId('release-find-despedir').check();
+  await p.getByTestId('release-search').fill('tengo');
+  ok(/tener[\s\S]*already open/.test(await p.getByTestId('release-search-results').locator('li').first().innerText()), 'a form finds its verb, and a verb already open says so');
+  await p.getByTestId('release-search').fill('to dress');
+  await p.getByTestId('release-find-vestir').check();
+  ok(/despedir, vestir/.test(await p.getByTestId('release-found').innerText()), 'the ticked verbs stay ticked while searching for others');
+  await p.getByTestId('release-search-panel').screenshot({ path: OUT + '/release-search.png' });
+  await p.getByTestId('release-found-go').click(); await p.waitForTimeout(1300);
+  ok(/26 verbs in 2 of/.test(await p.getByTestId('release-summary').innerText()), 'only the two found verbs are released');
+  // The reflexive verbs drill uses the verbs open to the student.
+  await as('sam'); await go('#/verbs');
+  ok(/^26 verbs released/.test(await p.getByTestId('verb-count').innerText()), 'Sam sees the two extra verbs');
+  ok(/Reflexive verbs/.test(await p.locator('main').innerText()), 'the verb gym offers the reflexive verbs drill');
+  await go('#/verbs?start=1&mode=reflexive&hw='); await p.waitForTimeout(1200);
+  { const q = await p.locator('main').innerText(); ok(/Reflexive verbs|Verbos reflexivos/i.test(q) && /\([^)]+\)/.test(q) && /\b(me|te|se|nos)\s\w+/i.test(q), `the drill opens with a reflexive sentence (${q.replace(/\s+/g, ' ').slice(0, 90)})`); }
+  await p.screenshot({ path: OUT + '/release-reflexive.png' });
+  await as('dina'); await go('#/teach/student/demo-sam');
   await p.getByTestId('release-off').click(); await p.waitForTimeout(1200);
   ok(/Off/.test(await p.getByTestId('release-summary').innerText()), 'gradual release turned off');
   await as('sam'); await go('#/verbs');
