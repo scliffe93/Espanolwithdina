@@ -27,7 +27,7 @@ export interface GrammarItem {
 
 export const GRAMMAR_MODES: { id: GrammarMode; label: string; es: string; minLevel: Cefr; blurb: string; focus: FocusTag }[] = [
   { id: 'ser-estar', label: 'Ser vs estar', es: 'Ser o estar', minLevel: 'A1', blurb: 'What something is, versus where and how it is right now.', focus: 'ser-estar' },
-  { id: 'reflexive', label: 'Reflexive verbs', es: 'Verbos reflexivos', minLevel: 'A1', blurb: 'Me lavo, te vistes, se va: when the action comes back to you, and how the meaning changes.', focus: 'person-agreement' },
+  { id: 'reflexive', label: 'Reflexive or not', es: '¿Reflexivo o no?', minLevel: 'A1', blurb: 'Lavo el coche, or me lavo las manos? Choose the verb with me, te, se… or the one without.', focus: 'person-agreement' },
   { id: 'por-para', label: 'Por vs para', es: 'Por o para', minLevel: 'A2', blurb: 'Cause, exchange and movement through (por); purpose, destination and deadlines (para).', focus: 'prepositions' },
   { id: 'pret-imp', label: 'Preterite vs imperfect', es: 'Indefinido o imperfecto', minLevel: 'B1', blurb: 'Completed events versus background, habits and descriptions in the past.', focus: 'tense-choice' },
   { id: 'subjunctive', label: 'Subjunctive or not', es: 'Subjuntivo o indicativo', minLevel: 'B1', blurb: 'Wishes, doubts, emotions and purpose take the subjunctive; facts and beliefs do not.', focus: 'tense-choice' },

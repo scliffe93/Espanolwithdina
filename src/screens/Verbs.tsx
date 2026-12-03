@@ -224,7 +224,7 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
               {result.correct ? (result.accentOnly ? 'Correct — watch the accent' : hintUsed ? 'Correct (with a hint)' : '¡Correcto!') : t('Not quite')}
             </p>
             {(!result.correct || result.accentOnly) && <p className="mt-1">{t('Answer:')} <b>{result.expected}</b>{result.given && <span className="text-ink-mute"> · you wrote “{result.given}”</span>}</p>}
-            {result.category && !result.correct && <p className="mt-2 text-sm"><b>{CATEGORY_LABEL[result.category]}.</b> {CATEGORY_TIP[result.category]}</p>}
+            {result.category && !result.correct && !(result.category === 'other' && result.explain) && <p className="mt-2 text-sm"><b>{CATEGORY_LABEL[result.category]}.</b> {CATEGORY_TIP[result.category]}</p>}
             {result.explain && <p className="mt-2 text-sm text-ink-soft">{result.explain}</p>}
             {!result.correct && verb && cardKeyFor(ex) && (
               <div className="mt-3"><HelpMeRemember source={memoryFor(verb, result.expected, cardKeyFor(ex)!.key)} /></div>
