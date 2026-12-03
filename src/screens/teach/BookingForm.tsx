@@ -99,7 +99,7 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
     if (format === 'online' && input.location && !isUrl(input.location)) return setError('The meeting link should be a full web address starting with https://');
     const saved = await run(() => (booking ? backend.updateBooking(booking.id, input) : backend.createBooking(input)), people, zone);
     if (saved) {
-      notify(booking ? 'Lesson updated' : 'Lesson booked', `${nameOf(people, saved.studentId)} · ${fmtDateTime(saved.startsAt, viewZone)}`);
+      notify(booking ? (booking.studentId !== saved.studentId ? `Lesson moved to ${nameOf(people, saved.studentId)}` : 'Lesson updated') : 'Lesson booked', `${nameOf(people, saved.studentId)} · ${fmtDateTime(saved.startsAt, viewZone)}`);
       onSaved?.(saved);
       onClose();
     }

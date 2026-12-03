@@ -147,7 +147,16 @@ class CloudBackend implements PlatformBackend {
       const clash = findOverlap(all, this.actor.id, next.startsAt, next.durationMin, id);
       if (clash) throw new PlatformError('overlap', 'That time overlaps another lesson.', { clash });
     }
-    const saved = await this.put('booking', id, next.studentId, next);
+    const moving = next.studentId !== cur.studentId;
+    let saved: Booking;
+    try {
+      saved = await this.put('booking', id, next.studentId, next);
+    } catch (e) {
+      // A server from before lessons could change hands refuses the move with a conflict.
+      if (moving && e instanceof PlatformError && /already used/.test(e.message)) throw new PlatformError('invalid', 'Moving a lesson to another student needs the latest server update. For now, cancel this lesson and book it again for the right student.');
+      throw e;
+    }
+    if (moving) await this.logActivity('lesson', `Lesson booked: ${next.topic}`, next.studentId);
     if (patch.startsAt && patch.startsAt !== cur.startsAt) await this.logActivity('lesson', `Lesson rescheduled: ${next.topic}`, next.studentId);
     return saved;
   }

@@ -710,6 +710,12 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         if (!FILE_ID.test(str(f.id)) || !FILE_TYPES.includes(str(f.mime))) throw new HttpError(400, 'invalid', 'Attach a file first.');
         rec = { id, studentId, teacherId: user.id, title: str(rec.title).trim().slice(0, 120) || 'Learning', file: { id: str(f.id), name: str(f.name).slice(0, 120), mime: str(f.mime), size: Number(f.size) || 0 }, createdAt: str(prev?.createdAt) || iso(now()) };
       }
+      // A lesson booked under the wrong student can be moved to the right one: it keeps its id and changes hands.
+      const movedFrom = kind === 'booking' && isTeacher && prev && str(prev.studentId) && str(prev.studentId) !== studentId ? str(prev.studentId) : '';
+      if (movedFrom) {
+        const moved = await db.query<{ id: string }>("update public.lwd_platform set student_id = $2 where id = $1 and kind = 'booking' and (teacher_id = $3 or $4::boolean) returning id", [id, studentId, user.id, isAdmin]);
+        if (!moved[0]) throw new HttpError(404, 'not_found', 'Lesson not found.');
+      }
       if (kind === 'booking' && rec.status === 'scheduled') {
         const start = Date.parse(str(rec.startsAt));
         const dur = Number(rec.durationMin);
@@ -752,7 +758,11 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         } else if (kind === 'feedback' && !prev) {
           msg = { title: `New feedback from ${from}`, body: clip(rec.body) || 'Open the app to read it.', url: '#/student/feedback', tag: `fb-${id}` };
         } else if (kind === 'booking') {
-          if (rec.status === 'scheduled' && !prev) msg = { title: `Lesson booked with ${from}`, body: 'Open the app to see the day and time.', url: '#/student', tag: `bk-${id}` };
+          if (movedFrom) {
+            // Moved to another student: the new one is told it is booked, the old one that it is no longer theirs.
+            if (rec.status === 'scheduled') msg = { title: `Lesson booked with ${from}`, body: 'Open the app to see the day and time.', url: '#/student', tag: `bk-${id}` };
+            if (prev?.status === 'scheduled') await notify([movedFrom], { title: 'Lesson cancelled', body: `${from} has cancelled a lesson. Open the app for details.`, url: '#/student', tag: `bk-${id}` });
+          } else if (rec.status === 'scheduled' && !prev) msg = { title: `Lesson booked with ${from}`, body: 'Open the app to see the day and time.', url: '#/student', tag: `bk-${id}` };
           else if (prev && prev.status === 'scheduled' && rec.status === 'cancelled') msg = { title: 'Lesson cancelled', body: `${from} has cancelled a lesson. Open the app for details.`, url: '#/student', tag: `bk-${id}` };
           else if (prev && rec.status === 'scheduled' && prev.startsAt !== rec.startsAt) msg = { title: 'Lesson moved', body: `${from} has changed the time of a lesson. Open the app to see the new time.`, url: '#/student', tag: `bk-${id}` };
         } else if (kind === 'invoice') {
