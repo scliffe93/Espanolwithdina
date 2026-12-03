@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/ui';
-import { usePlatform, usePlatformQuery } from '../../lib/platform/context';
+import { usePlatform, usePlatformQuery, useRefresh } from '../../lib/platform/context';
 import { COMMON_ZONES, browserZone, fmtDateTime, utcIsoToZoned, zoneLabel } from '../../lib/platform/time';
 import type { Availability, BlockedTime, Booking, LessonRequest, Person, WeeklyHours } from '../../lib/platform/types';
 import { cleanAvailability, freeSlots } from '../../../supabase/functions/_shared/availability';
@@ -108,6 +108,7 @@ export function LessonRequests({ people, zone, className = '' }: { people: Perso
   const { notify } = useStore();
   const { run, busy } = useAction();
   const q = usePlatformQuery((b) => b.lessonRequests().catch(() => [] as LessonRequest[]));
+  useRefresh(q.reload);
   const [accepting, setAccepting] = useState<LessonRequest | null>(null);
   const [declining, setDeclining] = useState<string | null>(null);
   const [reply, setReply] = useState('');

@@ -213,3 +213,14 @@ export function usePlatformQuery<T>(fn: (b: PlatformBackend) => Promise<T>, deps
 }
 
 export type { AppState };
+
+/** Calls `reload` every `ms` while the page is visible, and as soon as it comes back into view. */
+export function useRefresh(reload: () => void, ms = 60_000) {
+  const ref = useRef(reload); ref.current = reload;
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === 'visible') ref.current(); };
+    const iv = window.setInterval(on, ms);
+    document.addEventListener('visibilitychange', on); window.addEventListener('focus', on);
+    return () => { window.clearInterval(iv); document.removeEventListener('visibilitychange', on); window.removeEventListener('focus', on); };
+  }, [ms]);
+}

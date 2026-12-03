@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/ui';
-import { usePlatform, usePlatformQuery } from '../../lib/platform/context';
+import { usePlatform, usePlatformQuery, useRefresh } from '../../lib/platform/context';
 import { browserZone, fmtDateTime, fmtTime, utcIsoToZoned } from '../../lib/platform/time';
 import type { LessonRequest } from '../../lib/platform/types';
 import { useStore } from '../../lib/store';
@@ -20,6 +20,7 @@ export function RequestLesson({ className = '' }: { className?: string }) {
   const zone = browserZone();
   const slots = usePlatformQuery((b) => b.lessonSlots().catch(() => null));
   const mine = usePlatformQuery((b) => b.lessonRequests().catch(() => [] as LessonRequest[]));
+  useRefresh(() => { mine.reload(); slots.reload(); });
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState<string | null>(null);
   const [note, setNote] = useState('');

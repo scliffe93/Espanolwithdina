@@ -100,21 +100,25 @@ class CloudBackend implements PlatformBackend {
   async lessonSlots(): Promise<SlotsInfo> {
     return this.wrap(() => platformApi.slots<SlotsInfo>(this.token));
   }
+  /** Requests change from the other side at any time, so they are always fetched fresh, never from the cache. */
+  private freshRequests(studentId?: string) {
+    return this.wrap(async () => (await platformApi.records<LessonRequest>(this.token, 'request', studentId)).records);
+  }
   async lessonRequests(opts: { studentId?: string } = {}) {
-    const list = await this.records<LessonRequest>('request', this.isTeacher() ? opts.studentId : undefined);
+    const list = await this.freshRequests(this.isTeacher() ? opts.studentId : undefined);
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   async requestLesson(input: { startsAt: string; durationMin: number; note?: string; tz?: string }) {
     return this.put<LessonRequest>('request', `req-${uid()}`, this.actor.id, { id: '', studentId: this.actor.id, startsAt: input.startsAt, durationMin: input.durationMin, note: input.note ?? '', tz: input.tz ?? '', status: 'pending', createdAt: '', updatedAt: '' });
   }
   async cancelLessonRequest(id: string) {
-    const cur = (await this.records<LessonRequest>('request')).find((r) => r.id === id);
+    const cur = (await this.freshRequests()).find((r) => r.id === id);
     if (!cur) throw new PlatformError('not_found', 'Request not found.');
     return this.put<LessonRequest>('request', id, cur.studentId, { ...cur, status: 'cancelled' });
   }
   async answerLessonRequest(id: string, answer: { status: 'accepted' | 'declined'; reply?: string; bookingId?: string }) {
     this.assertTeacher();
-    const cur = (await this.records<LessonRequest>('request')).find((r) => r.id === id);
+    const cur = (await this.freshRequests()).find((r) => r.id === id);
     if (!cur) throw new PlatformError('not_found', 'Request not found.');
     return this.put<LessonRequest>('request', id, cur.studentId, { ...cur, ...answer });
   }
