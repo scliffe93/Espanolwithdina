@@ -70,9 +70,9 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   // The reflexive verbs drill uses the verbs open to the student.
   await as('sam'); await go('#/verbs');
   ok(/^26 verbs released/.test(await p.getByTestId('verb-count').innerText()), 'Sam sees the two extra verbs');
-  ok(/Reflexive or not/i.test(await p.locator('main').innerText()), 'the verb gym offers the “Reflexive or not” drill');
+  { const m = await p.locator('main').innerText(); ok(/Reflexive verbs/i.test(m) && /Reflexive or not/i.test(m), 'the verb gym offers both drills: “Reflexive verbs” and “Reflexive or not”'); }
   await go('#/verbs?start=1&mode=reflexive&hw='); await p.waitForTimeout(1200);
-  { const q = await p.locator('main').innerText(); ok(/Reflexive or not|Reflexivo o no/i.test(q) && /\([^)]+\)/.test(q) && /\b(me|te|se|nos)\s\w+/i.test(q), `the drill opens with a reflexive sentence (${q.replace(/\s+/g, ' ').slice(0, 90)})`); }
+  { const q = await p.locator('main').innerText(); ok(/Reflexive verbs|Verbos reflexivos/i.test(q) && /\([^)]+\)/.test(q) && /\b(me|te|se|nos)\s\w+/i.test(q), `the drill opens with a reflexive sentence (${q.replace(/\s+/g, ' ').slice(0, 90)})`); }
   await p.screenshot({ path: OUT + '/release-reflexive.png' });
   await as('dina'); await go('#/teach/student/demo-sam');
   await p.getByTestId('release-off').click(); await p.waitForTimeout(1200);

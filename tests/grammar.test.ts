@@ -8,7 +8,7 @@ import { defaultState } from '../src/lib/state';
 import { generatePlan } from '../src/lib/platform/plan';
 import { describeActivity, homeworkRoute, HOMEWORK_TEMPLATES } from '../src/lib/platform/homework';
 import { CEFR_LEVELS } from '../src/types';
-import { REFLEXIVE } from '../src/data/grammar';
+import { REFLEXIVE, REFLEXIVE_FORMS } from '../src/data/grammar';
 import { VERB_BY_INF } from '../src/data/verbs';
 
 describe('grammar drills', () => {
@@ -24,11 +24,11 @@ describe('grammar drills', () => {
         expect(it.before.length + it.after.length).toBeGreaterThan(3);
       }
     }
-    expect(GRAMMAR_MODES.map((m) => m.id)).toEqual(['ser-estar', 'reflexive', 'por-para', 'pret-imp', 'subjunctive', 'conditional']);
+    expect(GRAMMAR_MODES.map((m) => m.id)).toEqual(['ser-estar', 'reflexive', 'por-para', 'reflexive-or-not', 'pret-imp', 'subjunctive', 'conditional']);
   });
   it('builds sessions for each drill within the level ceiling', () => {
     const state = defaultState();
-    for (const mode of ['reflexive', 'por-para', 'pret-imp', 'subjunctive', 'conditional'] as GrammarMode[]) {
+    for (const mode of ['reflexive', 'reflexive-or-not', 'por-para', 'pret-imp', 'subjunctive', 'conditional'] as GrammarMode[]) {
       const ex = buildSession({ state, tense: 'present', mode, length: 12, rng: () => 0.5 });
       expect(ex.length).toBeGreaterThan(0);
       expect(ex.every((e) => e.kind === 'grammar' && e.mode === mode)).toBe(true);
@@ -41,7 +41,7 @@ describe('grammar drills', () => {
   });
   it('is reachable from homework templates, routes and the plan generator', () => {
     const tpl = HOMEWORK_TEMPLATES.filter((t) => t.kind === 'grammar');
-    expect(tpl.length).toBe(6);
+    expect(tpl.length).toBe(7);
     const a = tpl.find((t) => t.build({}).mode === 'por-para')!.build({});
     expect(a.mode).toBe('por-para');
     expect(homeworkRoute({ id: 'x', teacherId: 't', studentId: 's', activity: a, instructions: '', assignedAt: '', dueAt: '', status: 'assigned' })).toBe('verbs?mode=por-para&hw=x');
@@ -91,7 +91,21 @@ describe('placement up to C2', () => {
   });
 });
 
-describe('reflexive verbs drill', () => {
+describe('reflexive verbs, the first drill', () => {
+  it('only reflexive forms: every option has the pronoun, and the answer matches the person in the hint', () => {
+    expect(REFLEXIVE_FORMS.length).toBeGreaterThanOrEqual(25);
+    const pron: Record<string, string> = { yo: 'me', 'tú': 'te', 'él or ella': 'se', nosotros: 'nos', ellos: 'se' };
+    for (const it of REFLEXIVE_FORMS) {
+      for (const o of it.options) expect(/^(me|te|se|nos|os) \S+$/i.test(o), o).toBe(true);
+      expect(new Set(it.options).size).toBe(3);
+      const who = it.hint!.split(', ')[1];
+      expect(it.answer.toLowerCase().startsWith(pron[who] + ' '), `${it.answer} for ${who}`).toBe(true);
+      expect(VERB_BY_INF[it.verbs![0]]).toBeDefined();
+    }
+  });
+});
+
+describe('reflexive or not, the second drill', () => {
   it('is built on verbs from the app’s verb bank, one each, with the pronoun in the answer or the choice', () => {
     expect(REFLEXIVE.length).toBeGreaterThanOrEqual(30);
     for (const it of REFLEXIVE) {
@@ -108,15 +122,15 @@ describe('reflexive verbs drill', () => {
   it('a student on gradual release practises the reflexive verbs open to them', () => {
     const state = defaultState();
     const allowed = new Set(['lavar', 'llamar', 'poner', 'quedar', 'ir', 'ser', 'estar', 'tener']);
-    const ex = buildSession({ state, tense: 'present', mode: 'reflexive', allowed, length: 12, rng: () => 0.5 });
+    const ex = buildSession({ state, tense: 'present', mode: 'reflexive-or-not', allowed, length: 12, rng: () => 0.5 });
     expect(ex.length).toBeGreaterThanOrEqual(6);
     for (const e of ex) if (e.kind === 'grammar') expect(e.item.verbs!.every((v) => allowed.has(v)), e.item.before).toBe(true);
     // with almost nothing open, a few others join so the drill still runs
-    const few = buildSession({ state, tense: 'present', mode: 'reflexive', allowed: new Set(['lavar']), rng: () => 0.5 });
+    const few = buildSession({ state, tense: 'present', mode: 'reflexive-or-not', allowed: new Set(['lavar']), rng: () => 0.5 });
     expect(few.length).toBe(6);
     expect(few.filter((e) => e.kind === 'grammar' && e.item.verbs![0] === 'lavar').length).toBe(2);
     // without release, everything within the level ceiling
-    const a1 = buildSession({ state, tense: 'present', mode: 'reflexive', maxLevel: 'A1', length: 40, rng: () => 0.5 });
+    const a1 = buildSession({ state, tense: 'present', mode: 'reflexive-or-not', maxLevel: 'A1', length: 40, rng: () => 0.5 });
     expect(a1.every((e) => e.kind === 'grammar' && e.item.level === 'A1')).toBe(true);
   });
 });

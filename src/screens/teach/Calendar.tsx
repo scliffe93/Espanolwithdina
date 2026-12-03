@@ -1,3 +1,4 @@
+import { AvailabilityEditor, LessonRequests } from './Availability';
 import type { Person } from '../../lib/platform/types';
 import { useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
@@ -26,6 +27,7 @@ export function Calendar({ params }: { params: URLSearchParams }) {
   const [view, setView] = useState<View>(params.get('view') === 'month' ? 'month' : 'week');
   const [anchor, setAnchor] = useState(() => params.get('date') ?? today);
   const [showCancelled, setShowCancelled] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(params.get('hours') === '1');
   const [editor, setEditor] = useState<{ open: boolean; edit?: Booking; prefill?: BookingPrefill }>({ open: false });
   const students = useStudents();
   const people = students.data?.people ?? [];
@@ -52,8 +54,10 @@ export function Calendar({ params }: { params: URLSearchParams }) {
         eyebrow="Agenda"
         title={view === 'week' ? weekLabel(monday) : monthLabel(anchor)}
         subtitle={<span className="inline-flex flex-wrap items-center gap-2">Times shown in {zoneLabel(zone)}. <DemoChip /></span>}
-        right={<button type="button" className="btn-primary hidden sm:inline-flex" onClick={() => create(today, '18:00')}><Icon name="calendar" size={18} /> Book a lesson</button>}
+        right={<span className="flex flex-wrap gap-2"><button type="button" className="btn-ghost" onClick={() => setHoursOpen(true)} data-testid="availability-open-editor"><Icon name="clock" size={16} /> Your hours</button><button type="button" className="btn-primary hidden sm:inline-flex" onClick={() => create(today, '18:00')}><Icon name="calendar" size={18} /> Book a lesson</button></span>}
       />
+      <LessonRequests people={people} zone={zone} className="mb-4" />
+      <AvailabilityEditor open={hoursOpen} onClose={() => { setHoursOpen(false); bookings.reload(); }} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmented label="Calendar view" value={view} onChange={setView} options={[{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} />

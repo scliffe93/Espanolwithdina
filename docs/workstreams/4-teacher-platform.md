@@ -9,6 +9,7 @@ The running of the teaching business inside the app.
 - Student: home, calendar export, feedback (including lesson summaries and whiteboards), journey.
 - Admin: accounts, roles, password resets, activity.
 - Phone notifications, daily reminders, lesson briefs sent to the teacher beforehand.
+- Teacher hours (weekly times, blocked dates) and lesson requests from students, accepted by booking or declined with a note.
 
 ## Where
 `src/screens/teach/`, `src/screens/student/`, `src/lib/platform/` (types, backend, cloudBackend), `supabase/functions/_shared/account-core.ts`.
@@ -17,4 +18,4 @@ The running of the teaching business inside the app.
 `npx vitest run`, and the platform demo script. See `docs/PLATFORM.md` and `docs/ACCOUNTS.md`.
 
 ## Open
-- Nothing outstanding from recent sessions.
+- Lesson requests need the backend deployed (new `platform/slots` endpoint and `request` record kind).

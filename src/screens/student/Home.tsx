@@ -1,3 +1,4 @@
+import { RequestLesson } from './RequestLesson';
 import { useLevelAccess } from '../../lib/platform/useLevelAccess';
 import { NotificationsCard } from '../../components/NotificationsCard';
 import { FocusAreas } from '../../components/FocusAreas';
@@ -277,6 +278,7 @@ export function Home() {
             <NextLesson b={nextLesson(data.bookings, now)} now={now} />
             <ContinueLearning state={state} />
           </div>
+          <RequestLesson className="mt-4" />
           <Concentrate state={state} />
           <MovingUp className="mt-4" />
           <div className="mt-4 grid gap-4 lg:grid-cols-2">

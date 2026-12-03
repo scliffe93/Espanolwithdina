@@ -1,6 +1,7 @@
 import { DEMO_TEACHER_ID } from './types';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot } from '../../../supabase/functions/_shared/availability';
 import type { AppState } from '../../types';
-import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource } from './types';
+import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
 import { FILE_MAX_BYTES, fileMime } from './types';
 import { settingsId } from './level';
 import { DEFAULT_TEACHER_CONFIG } from './types';
@@ -17,6 +18,9 @@ import { checkBlock, cleanPlan, emptyWork, studentView, type LessonBlock, type L
 // a student only ever sees their own records; a teacher sees her students'.
 // ───────────────────────────────────────────────────────────────
 
+/** What a student sees when asking for a lesson. */
+export interface SlotsInfo { open: boolean; slotMin: number; tz: string; weeksAhead: number; noticeHours: number; slots: Slot[] }
+
 export class PlatformError extends Error {
   constructor(public code: 'forbidden' | 'not_found' | 'overlap' | 'invalid' | 'offline', message: string, public extra: Record<string, unknown> = {}) {
     super(message);
@@ -31,6 +35,16 @@ export interface PlatformBackend {
   /** A learner's full saved progress (teacher: any of her students; student: self). */
   studentProgress(studentId: string): Promise<AppState | null>;
   bookings(opts?: { studentId?: string; from?: string; to?: string; includeCancelled?: boolean }): Promise<Booking[]>;
+  /** The lesson times students can ask for, from the teacher's hours (never who has the other times). */
+  lessonSlots(): Promise<SlotsInfo>;
+  /** Lesson requests: the teacher sees all, a student their own. Newest first. */
+  lessonRequests(opts?: { studentId?: string }): Promise<LessonRequest[]>;
+  /** A student asks for one of the free slots. */
+  requestLesson(input: { startsAt: string; durationMin: number; note?: string; tz?: string }): Promise<LessonRequest>;
+  /** A student withdraws a request that is still waiting. */
+  cancelLessonRequest(id: string): Promise<LessonRequest>;
+  /** The teacher accepts (after booking the lesson) or declines, with an optional note. */
+  answerLessonRequest(id: string, answer: { status: 'accepted' | 'declined'; reply?: string; bookingId?: string }): Promise<LessonRequest>;
   createBooking(input: BookingInput): Promise<Booking>;
   updateBooking(id: string, patch: Partial<BookingInput> & { status?: Booking['status'] }): Promise<Booking>;
   cancelBooking(id: string): Promise<Booking>;
@@ -200,6 +214,46 @@ export class DemoBackend implements PlatformBackend {
     if (opts.from) list = list.filter((b) => b.startsAt >= opts.from!);
     if (opts.to) list = list.filter((b) => b.startsAt < opts.to!);
     return list.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  }
+
+  async lessonSlots(): Promise<SlotsInfo> {
+    const av = cleanAvailability(this.data.config?.availability);
+    const open = av.open && av.weekly.length > 0;
+    return { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, slots: open ? freeSlots(av, this.busyTimes(), this.now()) : [] };
+  }
+  private busyTimes(exceptId = '') {
+    return [...this.data.bookings.filter((b) => b.status === 'scheduled'), ...(this.data.requests ?? []).filter((r) => r.status === 'pending' && r.id !== exceptId)].map((b) => ({ startsAt: b.startsAt, durationMin: b.durationMin }));
+  }
+  async lessonRequests(opts: { studentId?: string } = {}) {
+    let list = (this.data.requests ?? []).filter((r) => this.isTeacher() || r.studentId === this.actor.id);
+    if (opts.studentId) list = list.filter((r) => r.studentId === opts.studentId);
+    return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async requestLesson(input: { startsAt: string; durationMin: number; note?: string; tz?: string }) {
+    if (this.isTeacher()) throw new PlatformError('forbidden', 'Students ask for lessons; you can book one directly.');
+    const av = cleanAvailability(this.data.config?.availability);
+    if (!isFreeSlot(av, this.busyTimes(), input.startsAt, input.durationMin, this.now())) throw new PlatformError('invalid', 'That time is no longer free. Please choose another.');
+    if ((this.data.requests ?? []).filter((r) => r.studentId === this.actor.id && r.status === 'pending').length >= MAX_PENDING_REQUESTS) throw new PlatformError('invalid', `You already have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one.`);
+    const r: LessonRequest = { id: uid(), studentId: this.actor.id, teacherId: this.data.people.find((p) => p.role === 'teacher')?.id, startsAt: new Date(Date.parse(input.startsAt)).toISOString(), durationMin: input.durationMin, tz: input.tz ?? '', note: (input.note ?? '').trim().slice(0, 300), status: 'pending', createdAt: this.iso(), updatedAt: this.iso() };
+    await this.commit((d) => { d.requests = [...(d.requests ?? []), r]; });
+    await this.logActivity('lesson', `Lesson requested: ${new Date(r.startsAt).toUTCString().slice(0, 22)}`, r.studentId);
+    return r;
+  }
+  async cancelLessonRequest(id: string) {
+    const cur = (this.data.requests ?? []).find((r) => r.id === id);
+    if (!cur || cur.studentId !== this.actor.id) throw new PlatformError('not_found', 'Request not found.');
+    if (cur.status !== 'pending') throw new PlatformError('invalid', 'Only a waiting request can be cancelled.');
+    const next: LessonRequest = { ...cur, status: 'cancelled', updatedAt: this.iso() };
+    await this.commit((d) => { d.requests = (d.requests ?? []).map((r) => (r.id === id ? next : r)); });
+    return next;
+  }
+  async answerLessonRequest(id: string, answer: { status: 'accepted' | 'declined'; reply?: string; bookingId?: string }) {
+    this.assertTeacher();
+    const cur = (this.data.requests ?? []).find((r) => r.id === id);
+    if (!cur) throw new PlatformError('not_found', 'Request not found.');
+    const next: LessonRequest = { ...cur, status: answer.status, ...(answer.status === 'declined' && answer.reply?.trim() ? { reply: answer.reply.trim().slice(0, 300) } : {}), ...(answer.bookingId ? { bookingId: answer.bookingId } : {}), updatedAt: this.iso() };
+    await this.commit((d) => { d.requests = (d.requests ?? []).map((r) => (r.id === id ? next : r)); });
+    return next;
   }
 
   async createBooking(input: BookingInput) {

@@ -1,5 +1,6 @@
 import type { Cefr } from '../types';
 import type { FocusTag } from '../lib/platform/types';
+import { VERB_BY_INF } from './verbs';
 
 // ───────────────────────────────────────────────────────────────
 // Grammar drills by level, beyond ser vs estar: reflexive verbs (A1–B1), por vs para (A2),
@@ -9,7 +10,7 @@ import type { FocusTag } from '../lib/platform/types';
 // why. Hand-written and unit-tested for shape.
 // ───────────────────────────────────────────────────────────────
 
-export type GrammarMode = 'ser-estar' | 'reflexive' | 'por-para' | 'pret-imp' | 'subjunctive' | 'conditional';
+export type GrammarMode = 'ser-estar' | 'reflexive' | 'reflexive-or-not' | 'por-para' | 'pret-imp' | 'subjunctive' | 'conditional';
 
 export interface GrammarItem {
   before: string;
@@ -27,8 +28,9 @@ export interface GrammarItem {
 
 export const GRAMMAR_MODES: { id: GrammarMode; label: string; es: string; minLevel: Cefr; blurb: string; focus: FocusTag }[] = [
   { id: 'ser-estar', label: 'Ser vs estar', es: 'Ser o estar', minLevel: 'A1', blurb: 'What something is, versus where and how it is right now.', focus: 'ser-estar' },
-  { id: 'reflexive', label: 'Reflexive or not', es: '¿Reflexivo o no?', minLevel: 'A1', blurb: 'Lavo el coche, or me lavo las manos? Choose the verb with me, te, se… or the one without.', focus: 'person-agreement' },
+  { id: 'reflexive', label: 'Reflexive verbs', es: 'Verbos reflexivos', minLevel: 'A1', blurb: 'Me lavo, te vistes, se va: match me, te, se or nos to the person.', focus: 'person-agreement' },
   { id: 'por-para', label: 'Por vs para', es: 'Por o para', minLevel: 'A2', blurb: 'Cause, exchange and movement through (por); purpose, destination and deadlines (para).', focus: 'prepositions' },
+  { id: 'reflexive-or-not', label: 'Reflexive or not', es: '¿Reflexivo o no?', minLevel: 'A2', blurb: 'Lavo el coche, or me lavo las manos? Choose the verb with me, te, se… or the one without.', focus: 'person-agreement' },
   { id: 'pret-imp', label: 'Preterite vs imperfect', es: 'Indefinido o imperfecto', minLevel: 'B1', blurb: 'Completed events versus background, habits and descriptions in the past.', focus: 'tense-choice' },
   { id: 'subjunctive', label: 'Subjunctive or not', es: 'Subjuntivo o indicativo', minLevel: 'B1', blurb: 'Wishes, doubts, emotions and purpose take the subjunctive; facts and beliefs do not.', focus: 'tense-choice' },
   { id: 'conditional', label: 'If-sentences', es: 'Condicionales', minLevel: 'B2', blurb: 'Si + present → future; si + imperfect subjunctive → conditional; past regrets with the pluperfect.', focus: 'tense-choice' },
@@ -151,7 +153,56 @@ export const CONDITIONAL: GrammarItem[] = [
   CD('Si no', 'tan cansado, saldría.', 'estar, yo', 'estuviera', ['estoy', 'estaría'], 'If I were not so tired, I would go out.', 'Unreal condition → imperfect subjunctive.'),
 ];
 
-// Reflexive verbs, built on verbs in the app's own verb bank (lavar → lavarse, llamar → llamarse, ir → irse). Two kinds:
+// Reflexive verbs, the first drill: every sentence needs the reflexive verb, and every option is a real reflexive form
+// for some person, so the only thing to get right is the pronoun and ending that match the person (me llamo, te
+// llamas, se llama). The forms come from the verb bank's own conjugations.
+const PRON = ['me', 'te', 'se', 'nos', 'os', 'se'];
+const WHO = ['yo', 'tú', 'él or ella', 'nosotros', 'vosotros', 'ellos'];
+const reflexiveForm = (verb: string, person: number) => `${PRON[person]} ${VERB_BY_INF[verb].present[person]}`;
+const RV = (verb: string, before: string, after: string, person: number, en: string, note = '', level: Cefr = 'A1'): GrammarItem => {
+  const cap = (t: string) => (before === '' || /[.!?¡¿]$/.test(before.trim()) ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+  const order = [0, 1, 2, 3, 5];
+  const others = order.slice(order.indexOf(person) + 1).concat(order.slice(0, order.indexOf(person))).slice(0, 2);
+  const answer = cap(reflexiveForm(verb, person));
+  const inf = `${verb}se`;
+  return { before, after, answer, options: [answer, ...others.map((p) => cap(reflexiveForm(verb, p)))], hint: `${inf}, ${WHO[person]}`, en, why: `With ${WHO[person]}, the pronoun is ${PRON[person]} and the verb ends to match: ${reflexiveForm(verb, person)}.${note ? ' ' + note : ''}`, level, verbs: [verb] };
+};
+
+export const REFLEXIVE_FORMS: GrammarItem[] = [
+  RV('llamar', 'Hola,', 'Ana.', 0, 'Hi, my name is Ana.', 'Llamarse = to be called.'),
+  RV('llamar', '¿Cómo', 'tu hermana?', 2, 'What is your sister called?'),
+  RV('llamar', '¿Cómo', 'tú?', 1, 'What are you called?'),
+  RV('lavar', 'Antes de comer,', 'las manos.', 0, 'Before eating, I wash my hands.'),
+  RV('lavar', 'Los niños', 'los dientes después de cenar.', 5, 'The children brush their teeth after dinner.'),
+  RV('despertar', 'Normalmente', 'a las siete.', 0, 'I usually wake up at seven.', 'e → ie: despierto.'),
+  RV('despertar', '¿A qué hora', 'los domingos?', 1, 'What time do you wake up on Sundays?', 'e → ie: despiertas.'),
+  RV('vestir', 'Mi hermano', 'muy rápido.', 2, 'My brother gets dressed very quickly.', 'e → i: viste.', 'A2'),
+  RV('poner', 'Hace frío:', 'el abrigo.', 0, 'It’s cold: I’m putting my coat on.', 'Poner is irregular in the yo form: pongo.'),
+  RV('poner', 'Mis padres', 'nerviosos en el avión.', 5, 'My parents get nervous on the plane.', 'Ponerse + adjective = to get, to become.', 'A2'),
+  RV('quitar', 'En casa', 'los zapatos.', 3, 'At home we take our shoes off.', '', 'A2'),
+  RV('sentir', '¿Cómo', 'hoy?', 1, 'How are you feeling today?', 'e → ie: sientes.'),
+  RV('sentir', 'Mi abuela no', 'bien.', 2, 'My grandmother isn’t feeling well.', 'e → ie: siente.'),
+  RV('quedar', 'Esta noche', 'en casa.', 0, 'Tonight I’m staying at home.'),
+  RV('quedar', 'En verano', 'en un hotel junto al mar.', 3, 'In summer we stay in a hotel by the sea.'),
+  RV('ir', '¡Adiós!', 'ya.', 0, 'Bye! I’m off now.', 'Irse = to leave, to go off.'),
+  RV('ir', 'Mis vecinos', 'de Madrid.', 5, 'My neighbours are leaving Madrid.'),
+  RV('dormir', 'Siempre', 'en el sofá.', 0, 'I always fall asleep on the sofa.', 'Dormirse = to fall asleep. o → ue: duermo.', 'A2'),
+  RV('dormir', '¿Tú también', 'viendo películas?', 1, 'Do you fall asleep watching films too?', 'o → ue: duermes.', 'A2'),
+  RV('divertir', 'Los niños', 'mucho en la playa.', 5, 'The children have a lot of fun at the beach.', 'e → ie: divierten.', 'A2'),
+  RV('preocupar', 'Mi madre siempre', 'por todo.', 2, 'My mother always worries about everything.', '', 'A2'),
+  RV('olvidar', 'Siempre', 'de su cumpleaños.', 0, 'I always forget his birthday.', 'Olvidarse de = to forget about.', 'A2'),
+  RV('encontrar', 'Hoy no', 'bien.', 0, 'I’m not feeling well today.', 'Encontrarse bien o mal = to feel well or ill. o → ue: encuentro.', 'A2'),
+  RV('parecer', 'Tú', 'mucho a tu padre.', 1, 'You look a lot like your father.', 'Parecerse a = to look like.', 'A2'),
+  RV('probar', 'En la tienda, Ana', 'tres vestidos.', 2, 'In the shop, Ana tries on three dresses.', 'o → ue: prueba.', 'A2'),
+  RV('secar', 'Después de nadar,', 'con una toalla.', 0, 'After swimming, I dry myself with a towel.', '', 'A2'),
+  RV('bañar', 'En verano', 'en el mar.', 3, 'In summer we swim in the sea.', 'Bañarse = to have a bath, or to go for a swim.', 'A2'),
+  RV('despedir', 'Antes de irnos,', 'de todos.', 3, 'Before we leave, we say goodbye to everyone.', 'Despedirse de = to say goodbye to.', 'A2'),
+  RV('caer', 'Mi hermano pequeño', 'mucho en el parque.', 2, 'My little brother falls over a lot in the park.', 'Caerse = to fall over.', 'A2'),
+  RV('llevar', 'Mi hermano y yo', 'muy bien.', 3, 'My brother and I get on very well.', 'Llevarse bien = to get on well.', 'A2'),
+  RV('arreglar', 'Mis hermanas', 'para la fiesta.', 5, 'My sisters get ready for the party.', 'Arreglarse = to get ready, to dress up.', 'A2'),
+];
+
+// Reflexive or not, the second drill, built on verbs in the app's own verb bank (lavar → lavarse, llamar → llamarse, ir → irse). Two kinds:
 // the right reflexive form for the person (the hint names the verb and person), and reflexive or not, where the
 // meaning changes (llamo a mi madre / me llamo Ana).
 const RF = (verb: string, before: string, after: string, answer: string, wrong: string[], hint: string | undefined, en: string, why: string, level: Cefr = 'A2'): GrammarItem => ({ before, after, answer, options: [answer, ...wrong], ...(hint ? { hint } : {}), en, why, level, verbs: [verb] });
@@ -196,4 +247,4 @@ export const REFLEXIVE: GrammarItem[] = [
   RF('mover', 'No', 'ahora, voy a hacer la foto.', 'te muevas', ['te mueves', 'muevas'], 'moverse, tú', 'Don’t move now, I’m going to take the photo.', 'Telling someone not to move: no te muevas (the subjunctive form, o → ue).', 'B1'),
 ];
 
-export const GRAMMAR_DRILLS: Record<Exclude<GrammarMode, 'ser-estar'>, GrammarItem[]> = { reflexive: REFLEXIVE, 'por-para': POR_PARA, 'pret-imp': PRET_IMP, subjunctive: SUBJUNCTIVE, conditional: CONDITIONAL };
+export const GRAMMAR_DRILLS: Record<Exclude<GrammarMode, 'ser-estar'>, GrammarItem[]> = { reflexive: REFLEXIVE_FORMS, 'reflexive-or-not': REFLEXIVE, 'por-para': POR_PARA, 'pret-imp': PRET_IMP, subjunctive: SUBJUNCTIVE, conditional: CONDITIONAL };

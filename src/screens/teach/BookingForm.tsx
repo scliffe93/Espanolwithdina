@@ -15,6 +15,8 @@ export interface BookingPrefill {
   date?: string;
   time?: string;
   zone?: string;
+  durationMin?: number;
+  topic?: string;
 }
 
 /**
@@ -67,11 +69,11 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
       setDate(prefill?.date ?? utcIsoToZoned(new Date().toISOString(), z).date);
       setTime(prefill?.time ?? '18:00');
       setZone(z);
-      setDuration(60);
-      setCustom(false);
+      setDuration(prefill?.durationMin ?? 60);
+      setCustom(!!prefill?.durationMin && !DURATIONS.includes(prefill.durationMin));
       setFormat('online');
       setLocation('');
-      setTopic('');
+      setTopic(prefill?.topic ?? '');
       setNotes('');
     }
     // Reset only when the sheet opens or switches to another lesson.

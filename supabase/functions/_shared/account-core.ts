@@ -21,6 +21,7 @@ import { followUpFor, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, type Busy } from './availability.ts';
 
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -544,9 +545,16 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     // may only log activity or submit homework); the teacher reads all and writes all.
     const isAdmin = user.role === 'admin';
     const isTeacher = user.role === 'teacher' || isAdmin; // the admin can do everything the teacher can
-    const KINDS = ['booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource'];
+    const KINDS = ['booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource', 'request'];
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const parseRow = (r: { data: unknown }) => (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as Record<string, unknown>;
+    // Lesson requests: the teacher whose hours students ask for, her hours, and the times already taken.
+    const mainTeacher = async () => (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher' order by created_at limit 1"))[0]?.id ?? null;
+    const availabilityOf = async (teacherId: string) => { const rows = await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'config' and id = $1", [`config-${teacherId}`]); return cleanAvailability(rows[0] ? parseRow(rows[0]).availability : null); };
+    const busyTimes = async (teacherId: string, exceptId = ''): Promise<Busy[]> => {
+      const rows = await db.query<{ data: unknown; kind: string }>("select data, kind from public.lwd_platform where (kind = 'booking' and teacher_id = $1) or kind = 'request'", [teacherId]);
+      return rows.map((r) => ({ kind: r.kind, d: parseRow(r) })).filter(({ kind, d }) => d.id !== exceptId && (kind === 'booking' ? d.status === 'scheduled' : d.status === 'pending')).map(({ d }) => ({ startsAt: str(d.startsAt), durationMin: Number(d.durationMin) || 0 }));
+    };
     const studentExists = async (id: string) => UUID.test(id) && (await db.query("select 1 from public.lwd_users where id = $1 and role = 'student'", [id])).length > 0;
     const qs = new URL(req.url).searchParams;
 
@@ -628,6 +636,15 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       return { status: 200, json: { url: await config.files.signDownload(id, 3600) } };
     }
 
+    // The lessons a student can ask for: free slots only, never who has the other times.
+    if (path === 'platform/slots' && method === 'GET') {
+      const teacherId = isTeacher ? user.id : await mainTeacher();
+      if (!teacherId) return { status: 200, json: { open: false, slots: [] } };
+      const av = await availabilityOf(teacherId);
+      const open = av.open && av.weekly.length > 0;
+      return { status: 200, json: { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, slots: open ? freeSlots(av, await busyTimes(teacherId), now()) : [] } };
+    }
+
     if (path === 'platform/records' && method === 'GET') {
       const kind = qs.get('kind') ?? '';
       if (!KINDS.includes(kind)) throw new HttpError(400, 'invalid', 'Unknown record kind.');
@@ -657,7 +674,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       if (!b.data || typeof b.data !== 'object' || Array.isArray(b.data)) throw new HttpError(400, 'invalid', 'Missing record data.');
       if (kind === 'lessonwork') throw new HttpError(403, 'forbidden', 'Answers are recorded by the lesson itself.');
       if (!isTeacher) {
-        if (kind !== 'activity' || studentId !== user.id) throw new HttpError(403, 'forbidden', 'Only the teacher can do that.');
+        if ((kind !== 'activity' && kind !== 'request') || studentId !== user.id) throw new HttpError(403, 'forbidden', 'Only the teacher can do that.');
       } else if (kind === 'config') {
         if (studentId !== user.id) throw new HttpError(400, 'invalid', 'Settings belong to the teacher.'); // the teacher's own row
       } else if (!(await studentExists(studentId))) throw new HttpError(404, 'not_found', 'Unknown student.');
@@ -666,6 +683,27 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const prev = before[0] ? parseRow(before[0]) : null;
       let rec: Record<string, unknown> = { ...(b.data as Record<string, unknown>), id, studentId };
       if (kind !== 'activity') rec.teacherId = user.id; // never trust the client's teacherId
+      if (kind === 'request') {
+        // A student asks for one of the free slots, or cancels a request still waiting; the teacher accepts or declines.
+        const teacherId = isTeacher ? user.id : await mainTeacher();
+        if (!teacherId) throw new HttpError(400, 'invalid', 'There is no teacher to ask yet.');
+        const status = str(rec.status);
+        if (!isTeacher && !prev) {
+          if (status !== 'pending') throw new HttpError(400, 'invalid', 'A new request starts as waiting.');
+          const startsAt = str(rec.startsAt), durationMin = Number(rec.durationMin);
+          if (!isFreeSlot(await availabilityOf(teacherId), await busyTimes(teacherId, id), startsAt, durationMin, now())) throw new HttpError(409, 'taken', 'That time is no longer free. Please choose another.');
+          const waiting = (await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'request' and student_id = $1", [user.id])).map(parseRow).filter((d) => d.status === 'pending');
+          if (waiting.length >= MAX_PENDING_REQUESTS) throw new HttpError(429, 'too_many', `You already have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one.`);
+          rec = { id, studentId, teacherId, startsAt: new Date(Date.parse(startsAt)).toISOString(), durationMin, tz: str(rec.tz).slice(0, 64), note: str(rec.note).trim().slice(0, 300), status: 'pending', createdAt: iso(now()), updatedAt: iso(now()) };
+        } else if (!isTeacher) {
+          if (prev!.status !== 'pending' || status !== 'cancelled') throw new HttpError(400, 'invalid', 'Only a waiting request can be cancelled.');
+          rec = { ...prev!, id, studentId, status: 'cancelled', updatedAt: iso(now()) };
+        } else {
+          if (!prev) throw new HttpError(404, 'not_found', 'Unknown request.');
+          if (status !== 'accepted' && status !== 'declined') throw new HttpError(400, 'invalid', 'Accept or decline the request.');
+          rec = { ...prev, id, studentId, teacherId, status, ...(status === 'declined' && str(rec.reply).trim() ? { reply: str(rec.reply).trim().slice(0, 300) } : {}), ...(status === 'accepted' && str(rec.bookingId) ? { bookingId: str(rec.bookingId).slice(0, 64) } : {}), updatedAt: iso(now()) };
+        }
+      }
       if (kind === 'lesson') rec = { id, studentId, teacherId: user.id, ...cleanPlan(rec), createdAt: str(prev?.createdAt) || iso(now()), updatedAt: iso(now()) };
       if (kind === 'resource') {
         const f = (rec.file ?? {}) as Record<string, unknown>;
@@ -724,6 +762,8 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         } else if (kind === 'lesson') {
           const was = (prev?.live as { on?: boolean } | undefined)?.on === true, is = (rec.live as { on?: boolean }).on === true;
           if (is && !was) msg = { title: `${from} has opened your lesson`, body: `${clip(rec.title)}. Tap to join on this device.`, url: `#/student/room/${id}`, tag: `lesson-${id}` };
+        } else if (kind === 'request') {
+          if (rec.status === 'declined' && prev?.status === 'pending') msg = { title: 'Lesson request declined', body: clip(rec.reply) || `${from} can’t do that time. Open the app to choose another.`, url: '#/student', tag: `req-${id}` };
         } else if (kind === 'student') {
           const had = new Set(Array.isArray(prev?.unlocked) ? (prev!.unlocked as unknown[]) : []);
           const added = rec.stepped === true && Array.isArray(rec.unlocked) ? (rec.unlocked as unknown[]).filter((x) => !had.has(x)) : [];
@@ -733,6 +773,13 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
           }
         }
         if (msg) await notify([studentId], msg);
+      }
+      // A new request reaches the teacher's phone.
+      if (kind === 'request' && !isTeacher && !prev) {
+        const teachers = (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher'")).map((r) => r.id);
+        const tz = (await availabilityOf(str(rec.teacherId))).tz;
+        const when = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(str(rec.startsAt)));
+        await notify(teachers, { title: `Lesson request from ${user.first_name}`, body: `${when}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
       }
       return { status: 200, json: { record: rec } };
     }

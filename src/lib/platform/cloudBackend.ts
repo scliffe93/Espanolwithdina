@@ -1,10 +1,10 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type PlatformBackend, type StudentSettingsInput } from './backend';
+import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
-import type { LessonGroup, LessonPlan, LessonWork, LibraryPlan, StudentGroup } from './types';
+import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
 import { cleanPlan } from '../../../supabase/functions/_shared/lesson';
 import { DEFAULT_TEACHER_CONFIG, fileMime } from './types';
 
@@ -95,6 +95,28 @@ class CloudBackend implements PlatformBackend {
     if (opts.from) list = list.filter((b) => b.startsAt >= opts.from!);
     if (opts.to) list = list.filter((b) => b.startsAt < opts.to!);
     return [...list].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  }
+
+  async lessonSlots(): Promise<SlotsInfo> {
+    return this.wrap(() => platformApi.slots<SlotsInfo>(this.token));
+  }
+  async lessonRequests(opts: { studentId?: string } = {}) {
+    const list = await this.records<LessonRequest>('request', this.isTeacher() ? opts.studentId : undefined);
+    return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async requestLesson(input: { startsAt: string; durationMin: number; note?: string; tz?: string }) {
+    return this.put<LessonRequest>('request', `req-${uid()}`, this.actor.id, { id: '', studentId: this.actor.id, startsAt: input.startsAt, durationMin: input.durationMin, note: input.note ?? '', tz: input.tz ?? '', status: 'pending', createdAt: '', updatedAt: '' });
+  }
+  async cancelLessonRequest(id: string) {
+    const cur = (await this.records<LessonRequest>('request')).find((r) => r.id === id);
+    if (!cur) throw new PlatformError('not_found', 'Request not found.');
+    return this.put<LessonRequest>('request', id, cur.studentId, { ...cur, status: 'cancelled' });
+  }
+  async answerLessonRequest(id: string, answer: { status: 'accepted' | 'declined'; reply?: string; bookingId?: string }) {
+    this.assertTeacher();
+    const cur = (await this.records<LessonRequest>('request')).find((r) => r.id === id);
+    if (!cur) throw new PlatformError('not_found', 'Request not found.');
+    return this.put<LessonRequest>('request', id, cur.studentId, { ...cur, ...answer });
   }
 
   async createBooking(input: BookingInput) {

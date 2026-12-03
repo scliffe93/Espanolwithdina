@@ -1,4 +1,6 @@
 import type { LessonPlan, LessonWork } from '../../../supabase/functions/_shared/lesson';
+import type { Availability, LessonRequest } from '../../../supabase/functions/_shared/availability';
+export type { Availability, LessonRequest, RequestStatus, Slot, WeeklyHours, BlockedTime } from '../../../supabase/functions/_shared/availability';
 export type { LessonBlock, LessonPlan, LessonWork, LessonAnswer, BlockType } from '../../../supabase/functions/_shared/lesson';
 // ───────────────────────────────────────────────────────────────
 // Learning with Dina — teaching platform data model.
@@ -317,6 +319,8 @@ export interface TeacherConfig {
   footer: string;
   /** Packages the teacher offers. */
   packages: LessonPackage[];
+  /** When students may ask for lessons (weekly hours, blocked dates, lesson length…). */
+  availability?: Availability;
 }
 
 export const DEFAULT_TEACHER_CONFIG: TeacherConfig = { businessName: 'Learning with Dina', address: '', currency: 'GBP', hourlyRate: 35, dueDays: 14, invoicePrefix: 'LWD', nextNumber: 1, paymentInstructions: '', footer: 'Thank you — ¡gracias!', packages: [] };
@@ -365,6 +369,7 @@ export interface PlatformData {
   classes?: StudentGroup[];
   lessonWork?: LessonWork[];
   resources?: Resource[];
+  requests?: LessonRequest[];
 }
 
 /**

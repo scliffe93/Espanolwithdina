@@ -1,3 +1,4 @@
+import { LessonRequests } from './Availability';
 import { NotificationsCard } from '../../components/NotificationsCard';
 import { motion } from 'motion/react';
 import { InvoiceNudge } from './InvoiceNudge';
@@ -105,6 +106,7 @@ export function Today() {
       </motion.header>
       <NotificationsCard compact />
       <InvoiceNudge />
+      <LessonRequests people={people} zone={zone} className="mb-4" />
 
       <ErrorText error={error} />
 

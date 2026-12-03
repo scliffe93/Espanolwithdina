@@ -368,3 +368,13 @@ A grammar drill in the verb gym (and as homework), called **Reflexive or not** s
 ### Finding a verb to release
 
 On a student's profile, with gradual release on, **Find a verb** searches the whole verb bank: part of the infinitive (*despe*), the English (*to dress*), or a form (*tengo* finds *tener*). Verbs already open are marked; the teacher ticks any others (ticks are kept while searching for more) and releases just those to that student (`StudentSettings.verbs`). A block whose verbs are all released this way is recorded as the block.
+
+### Two reflexive drills
+
+The reflexive drill is now two drills. **Reflexive verbs** (A1) comes first: every sentence needs the reflexive verb and every option is a real reflexive form for some person (*me llamo / te llamas / se llama*), built from the verb bank's own conjugations (`REFLEXIVE_FORMS`), so the only thing to get right is matching me, te, se or nos to the person. **Reflexive or not** (A2) comes later and mixes in the plain verbs, where the meaning changes (`REFLEXIVE`). Both follow gradual release in the same way.
+
+### Teacher hours and lesson requests
+
+On the Calendar, **Your hours** sets when students may ask for a lesson: weekly hours (any number of ranges per day), blocked-out dates or parts of days, lesson length, the notice she needs, how far ahead students can look, and her time zone. A preview shows how many lessons that offers. Students then see **Ask Dina for a lesson** on their home and calendar pages: free times only, grouped by day in their own time zone, with an optional note. A student can have three requests waiting and can cancel one. Requests appear on the teacher's Today page and Calendar: **Accept** opens the booking form already filled in (student, time, length) and books the lesson; **Decline** sends an optional note. Both sides get a phone notification.
+
+The slot logic is shared by the server and the app (`supabase/functions/_shared/availability.ts`). The server works out the free slots itself (`GET platform/slots`, which never says who has the other times) and refuses a request for anything that is not free. Requests are stored as a new record kind, `request` (migration `20261203000000_lwd_requests.sql`). **These need the backend deployed**; until then the request card stays hidden for students and the teacher can already set her hours.
