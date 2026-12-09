@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { deleteRecording, getRecording, saveRecording } from '../lib/db';
+import { captureEnd, captureStart, preparePlayback } from '../lib/audioSession';
 
 export const recorderSupported =
   typeof window !== 'undefined' && typeof window.MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
@@ -46,7 +47,9 @@ export function useRecorder(id: string, opts: { maxMs?: number; onSaved?: () => 
     };
   }, [id]);
 
+  const capturing = useRef(false);
   const cleanup = useCallback(() => {
+    if (capturing.current) { capturing.current = false; captureEnd(); }
     cancelAnimationFrame(raf.current);
     stream.current?.getTracks().forEach((t) => t.stop());
     stream.current = null;
@@ -67,6 +70,7 @@ export function useRecorder(id: string, opts: { maxMs?: number; onSaved?: () => 
       return;
     }
     setState('requesting');
+    if (!capturing.current) { capturing.current = true; captureStart(); }
     try {
       const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       stream.current = s;
@@ -136,6 +140,7 @@ export function useRecorder(id: string, opts: { maxMs?: number; onSaved?: () => 
 /** Plays an audio URL and resolves when done. */
 export function playUrl(url: string): Promise<void> {
   return new Promise((res) => {
+    preparePlayback();
     const a = new Audio(url);
     a.onended = () => res();
     a.onerror = () => res();

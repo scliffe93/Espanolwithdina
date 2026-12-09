@@ -3,25 +3,71 @@
 // confetti bursts (canvas) and haptics. All optional and cheap.
 // ───────────────────────────────────────────────────────────────
 
+import { GESTURE_EVENTS, inGesture, preparePlayback } from './audioSession';
+
 let soundOn = true;
 let ctx: AudioContext | null = null;
 
 export function setSoundEnabled(on: boolean) {
-  soundOn = on;
+  soundOn = on !== false;
 }
 
-function audio(): AudioContext | null {
-  if (!soundOn || typeof window === 'undefined') return null;
+export function soundEnabled(): boolean {
+  return soundOn;
+}
+
+function context(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
   try {
-    if (!ctx) {
+    if (!ctx || ctx.state === 'closed') {
       const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!C) return null;
       ctx = new C();
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+    // "suspended" before the first tap; "interrupted" on iPhones after a call, Siri or switching apps.
+    if (ctx.state !== 'running') ctx.resume().catch(() => undefined);
     return ctx;
   } catch {
     return null;
   }
+}
+
+function audio(): AudioContext | null {
+  if (!soundOn) return null;
+  preparePlayback();
+  return context();
+}
+
+// iPhones and iPads only let sound start inside a real tap. On each tap, wake the sound engine if it is asleep,
+// and on the first one play a silent sample, which is what unlocks Web Audio on iOS.
+let unlocked = false;
+if (typeof window !== 'undefined') {
+  const wake = (e: Event) => {
+    if (!soundOn || !inGesture(e)) return;
+    if (unlocked && ctx && ctx.state === 'running') return;
+    const a = audio();
+    if (!a) return;
+    if (!unlocked) {
+      try {
+        const src = a.createBufferSource();
+        src.buffer = a.createBuffer(1, 1, 22050);
+        src.connect(a.destination);
+        src.start(0);
+        unlocked = true;
+      } catch { /* try again on the next tap */ }
+    }
+  };
+  GESTURE_EVENTS.forEach((ev) => window.addEventListener(ev, wake, { capture: true, passive: true }));
+  // Coming back to the app: the next sound (or tap) wakes it; try straight away too.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ctx && ctx.state !== 'running' && soundOn) ctx.resume().catch(() => undefined); });
+}
+
+/** Settings → Troubleshooting: a short chime, so the learner can tell whether sound works at all. */
+export function testSound(): 'played' | 'off' | 'unsupported' {
+  if (!soundOn) return 'off';
+  if (!context()) return 'unsupported';
+  sfx.win();
+  return 'played';
 }
 
 function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', gain = 0.18, slideTo?: number) {

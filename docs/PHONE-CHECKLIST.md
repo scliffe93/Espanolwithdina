@@ -17,6 +17,7 @@ Tick each one. If something fails, open **Account → Troubleshooting**, tap **C
 ## Sound (2 minutes)
 
 - [ ] **Account → Troubleshooting → Test the voice.** You hear "Hola, soy Dina" to the end, not cut off.
+- [ ] **Account → Troubleshooting → Test the sound**, with the phone on silent. You hear a short tune. Then answer a verb question: you hear the chime and the Spanish.
 - [ ] **Verbos → Start.** Answer one correctly: the chime plays, then the whole answer is read out.
 - [ ] Tap a verb in the list, then tap three forms quickly. Each new one replaces the last; none stays silent.
 - [ ] With the phone on **silent**: note whether you still hear the voice. (iPhones usually stay silent. That is the phone, not the app.)

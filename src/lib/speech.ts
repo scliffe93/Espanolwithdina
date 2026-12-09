@@ -1,5 +1,6 @@
 import type { Region } from '../types';
 import { logIssue } from './diagnostics';
+import { captureEnd, captureStart, GESTURE_EVENTS, inGesture, preparePlayback } from './audioSession';
 
 // Browser speech synthesis (free, on-device or OS-provided voices).
 // Voice quality and availability vary by browser and operating system.
@@ -86,17 +87,21 @@ export function spanishVoices(region: Region = 'spain'): SpeechSynthesisVoice[] 
 // iOS requires speak() to be called inside that gesture. We remember whether a
 // gesture has happened, "unlock" the engine on the first one, and replay the
 // line that was waiting (e.g. a character's opening line) at that moment.
+// On touch screens the gesture is the END of a tap (touchend / pointerup / click):
+// a line started on touchstart or pointerdown is silently dropped by iOS.
 let interacted = false;
 let pendingAuto: { text: string; opts: SpeakOptions } | null = null;
 export function hasInteracted(): boolean {
   return interacted;
 }
 if (typeof window !== 'undefined') {
-  const unlock = () => {
+  const unlock = (e: Event) => {
+    if (!inGesture(e)) return;
     interacted = true;
-    ['pointerdown', 'keydown', 'touchstart'].forEach((e) => window.removeEventListener(e, unlock, true));
+    GESTURE_EVENTS.forEach((ev) => window.removeEventListener(ev, unlock, true));
     if (ttsSupported) {
       try {
+        preparePlayback();
         const synth = window.speechSynthesis;
         if (synth.paused) synth.resume();
         if (!synth.speaking && !pendingAuto) synth.speak(new SpeechSynthesisUtterance(' ')); // warms the engine (silent)
@@ -104,7 +109,7 @@ if (typeof window !== 'undefined') {
       if (pendingAuto) { const p = pendingAuto; pendingAuto = null; speak(p.text, p.opts); }
     }
   };
-  ['pointerdown', 'keydown', 'touchstart'].forEach((e) => window.addEventListener(e, unlock, { capture: true, passive: true }));
+  GESTURE_EVENTS.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
 }
 
 export function hasSpanishVoice(): boolean {
@@ -223,6 +228,7 @@ export function speak(text: string, opts: SpeakOptions): Promise<void> {
     return Promise.resolve();
   }
   pendingAuto = null;
+  preparePlayback();
   const wasBusy = synth.speaking || synth.pending;
   // Only clear the queue when something is in it: on some phones a cancel() right before speak() swallows the new line.
   if (wasBusy) synth.cancel();
@@ -245,9 +251,11 @@ export function speak(text: string, opts: SpeakOptions): Promise<void> {
       if (gen === generation) setSpeaking(false);
     }
   };
-  if (!needDelay && voicesLoaded) {
+  if (!needDelay && (voicesLoaded || !opts.auto)) {
     // Fast path: the first utterance is queued before this function returns (keeps the gesture context).
-    const voice = opts.lang ? undefined : pickVoice(opts.region);
+    // If the device has not listed its voices yet, speak now in the region's language rather than wait:
+    // waiting would lose the tap, and iOS would then stay silent.
+    const voice = opts.lang || !voicesLoaded ? undefined : pickVoice(opts.region);
     const chunks = chunkText(text);
     const first = speakOne(chunks[0], opts, voice, gen);
     return (async () => {
@@ -324,10 +332,14 @@ export function recognize(
   r.onerror = (e) => {
     err = e.error;
   };
-  r.onend = () => onEnd(err);
+  let open = true;
+  const close = () => { if (open) { open = false; captureEnd(); } };
+  r.onend = () => { close(); onEnd(err); };
+  captureStart();
   try {
     r.start();
   } catch {
+    close();
     return null;
   }
   return { stop: () => r.stop() };

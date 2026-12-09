@@ -3,6 +3,7 @@ import { buildReport, clearIssues, getIssues, onIssuesChange, refreshApp, type I
 import { hasSpanishVoice, spanishVoices, speak, ttsSupported } from '../lib/speech';
 import { useAccount } from '../lib/account';
 import { useStore } from '../lib/store';
+import { testSound } from '../lib/fx';
 import { Icon } from './Icon';
 
 const KIND: Record<Issue['kind'], string> = { crash: 'A page stopped', error: 'Something failed', voice: 'Voice', note: 'Note' };
@@ -14,6 +15,7 @@ export function Troubleshooting() {
   const region = state.profile?.region ?? 'spain';
   const [issues, setIssues] = useState(getIssues);
   const [voice, setVoice] = useState<'idle' | 'playing' | 'ok' | 'silent'>('idle');
+  const [beep, setBeep] = useState<'idle' | 'played' | 'off' | 'unsupported'>('idle');
   const [copied, setCopied] = useState(false);
   useEffect(() => onIssuesChange(() => setIssues(getIssues())), []);
 
@@ -31,8 +33,12 @@ export function Troubleshooting() {
     <div className="grid gap-4" data-testid="troubleshooting">
       <div className="flex flex-wrap gap-2">
         {ttsSupported && <button className="ctrl" onClick={() => void testVoice()} disabled={voice === 'playing'} data-testid="voice-test"><Icon name="volume" size={16} /> {voice === 'playing' ? 'Playing…' : 'Test the voice'}</button>}
+        <button className="ctrl" onClick={() => setBeep(testSound())} data-testid="sound-test"><Icon name="volume" size={16} /> Test the sound</button>
         <button className="ctrl" onClick={() => void refreshApp()} data-testid="refresh-app"><Icon name="refresh" size={16} /> Refresh the app</button>
       </div>
+      {beep === 'played' && <p className="text-sm text-ink-soft" data-testid="sound-test-result">Did you hear a short tune? If not, turn the volume up with the buttons on the side of the phone, take the phone off silent, and check it is not playing through headphones or a speaker it is paired with.</p>}
+      {beep === 'off' && <p className="text-sm text-terracotta-dark" data-testid="sound-test-result">Sound effects are turned off. Switch on “Sound effects &amp; vibration” in Settings above.</p>}
+      {beep === 'unsupported' && <p className="text-sm text-terracotta-dark" data-testid="sound-test-result">This browser cannot play the app’s sound effects. The Spanish voice may still work: try “Test the voice”.</p>}
       {voice === 'ok' && <p className="text-sm text-ink-soft">Did you hear “Hola, soy Dina”? If not, check the phone is not on silent and the volume is up, then try another voice in Settings above.</p>}
       {voice === 'silent' && <p className="text-sm text-terracotta-dark">The voice did not start on this device. Turn off silent mode, check the volume, and try choosing another Spanish voice above.</p>}
       {ttsSupported && !hasSpanishVoice() && <p className="text-sm text-ink-soft">No Spanish voice is installed, so a default voice reads Spanish. Add one in the device settings.</p>}
