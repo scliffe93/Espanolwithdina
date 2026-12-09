@@ -142,3 +142,31 @@ export function spellingSlip(given: string, expected: string | undefined, catego
   }
   return best;
 }
+
+/**
+ * Kind spelling (a learning-support setting): does a wrong answer count as right because it is only a spelling slip?
+ * Never when it is another real form of the verb (wrong person or tense), and never in a word short enough for one
+ * letter to make a different word.
+ */
+export function kindSlip(given: string, expected: string, category?: string): boolean {
+  if (category && !['spelling', 'other', 'vocabulary'].includes(category)) return false;
+  return spellingSlip(given, expected) === 'spelling';
+}
+
+/**
+ * Which letters of the right answer differ from what was typed, for showing the right spelling with those letters
+ * marked. Returns one flag per character of `expected` (true = this letter was missing or different).
+ */
+export function spellingMarks(given: string, expected: string): boolean[] {
+  const a = [...given.toLowerCase()], b = [...expected.toLowerCase()];
+  const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const marks = b.map(() => true);
+  let i = 0, j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { marks[j] = false; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  return b.map((ch, k) => (ch === ' ' ? false : marks[k]));
+}

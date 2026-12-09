@@ -1,4 +1,5 @@
 import { withinLevel } from '../../lib/platform/level';
+import { timeScale, useSupport } from '../../lib/support';
 import { topicVerbs } from '../../data/topics';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -56,7 +57,8 @@ function Track({ api }: { api: GameApi }) {
   };
   const [round, setRound] = useState<Round>(make);
   const [result, setResult] = useState<{ picked: string; ok: boolean } | null>(null);
-  const speed = 9 - Math.min(5, api.hud.level - 1) * 0.9; // seconds to cross
+  const { support } = useSupport();
+  const speed = (9 - Math.min(5, api.hud.level - 1) * 0.9) * timeScale(support); // seconds to cross
   const colors = city.transit.colors;
   // The train moves with a transform (which the phone's graphics chip handles) and not by changing its position,
   // which made it judder. For that the track's width has to be known.

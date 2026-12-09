@@ -41,6 +41,23 @@ So a student is not faced with every verb and word on day one, the teacher can r
 
 A verb block is twelve verbs of one level, most frequent first (34 blocks); a word block is one ten-word pack (15 packs). Blocks are defined in `src/data/blocks.ts`. While it is on, the student's verb gym, verb games and word-pack list only use released blocks. Homework the teacher assigns always opens, and words already in a student's deck stay there if a pack is locked again. The choice is stored on the student's settings row (`stepped`, `unlocked`), so it needs no backend change. Covered by `tests/blocks.test.ts` and `scripts/release-e2e.cjs`.
 
+## Learning support (reading, spelling and timing help)
+
+For learners who find reading, spelling or timed work hard, for example with dyslexia. Each switch can be turned on by the learner in **Settings → Learning support**, or by the teacher on the student's page (**Learning support → Set up**). The student's own choice wins, on or off, so they stay in control. Nothing about a learner's diagnosis is stored: only which switches are on.
+
+- **Read aloud.** A "Read aloud" button on each question (verb practice, word review, homework, lesson material): the instruction is read in an English voice and the Spanish in the learner's Spanish voice, with the gap read as a pause. A **reading pen**: press and hold (select) any text, then tap "Read aloud". Text marked `lang="es"` is read in Spanish; other text is guessed line by line.
+- **Read questions out.** Each new question is read out by itself (never before the learner's first tap).
+- **Easier reading.** Bigger text (112.5%), more space between letters, words and lines, one plain sans-serif typeface and no italics.
+- **Page colour.** A soft cream, yellow, peach, blue or green behind the page and the cards.
+- **Kind spelling.** A slip of one letter in a word of five letters or more (two in eight or more) counts as right: "Right — check the spelling", with the right spelling shown, the differing letters marked, and extra letters crossed out of what was typed. It never forgives another real form of the verb (wrong person or tense) or a short word. It is graded like an accent slip, so the card still comes back a little sooner.
+- **Less typing.** A verb set has at most two typed forms and one typed gap; the rest become choosing, listening and tapping words in order. A missed question comes back as a choice instead of typing. Written homework gets a **Say it** button that types what the learner says (where the browser offers speech recognition).
+- **Shorter sets.** Verb sets of 8 questions instead of 12.
+- **More time.** Timed games and quick questions last half as long again.
+- **Coloured endings** (for everyone). In the verb tables the part of each form that changes is in colour.
+- **Reminders for the teacher.** On the student's page she can tick reminders (a heads-up before asking for an answer on the spot; one instruction at a time; material before the lesson; a recording or summary after; pictures, colour and mind maps; typing instead of handwriting; extra time). They show on her notes for each lesson with that student. The student can read them too.
+
+Where it lives: switches in `Settings.support` (the learner) and `StudentSettings.support` / `supportTips` (the teacher; kept when another setting is saved, like topics). No backend change was needed: the server stores the student settings row as it is. Code: `src/lib/support.tsx`, `src/lib/supportOptions.ts`, `src/components/SupportSettings.tsx`, `src/screens/teach/StudentSupport.tsx`. Test: `scripts/support-e2e.cjs`.
+
 ## Phone notifications
 
 Students and the teacher can turn on notifications per device (the prompt on their home screen, or the account page). It uses standard Web Push, so it needs no app store: on Android and desktop it works in the browser; on iPhone and iPad the person first adds the app to the Home Screen (Share, then Add to Home Screen) and turns notifications on from there. The app shows those steps when it detects an iPhone that has not done so.

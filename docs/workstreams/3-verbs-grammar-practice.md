@@ -12,14 +12,16 @@ What the student practises on their own: verbs, sentences, words, games and the 
 - Students see one consistent level on every screen.
 - "Reflexive or not" drill, built on verb-bank verbs and on what each student has open; teachers can search the verb bank to release single verbs.
 - Personal practice: the teacher ticks what a student loves (golf, tennis, classic cars and more) and their sentences, growing sentences, new words and games come from it. Students can also write what they are into in their own words. Interests chosen at sign-up or on the Me page (including golf, tennis and classic cars) drive practice too.
+- Learning support (for reading and spelling difficulties such as dyslexia): read aloud and a reading pen, questions read out, easier reading and a page colour, kind spelling, less typing, shorter sets and more time. Set by the learner in Settings or by the teacher on the student's page, with reminders for the teacher on her lesson notes. See PLATFORM.md, "Learning support".
 
 ## Where
-`src/screens/Verbs.tsx`, `VerbFamilies.tsx`, `src/data/` (verbs, families, ladders, vocab, blocks, topics), `src/lib/exercises.ts`, `src/lib/platform/level.ts`, `useLevelAccess.ts`, `src/screens/teach/ReleaseBlocks.tsx`, `LevelAccess.tsx`.
+`src/screens/Verbs.tsx`, `VerbFamilies.tsx`, `src/data/` (verbs, families, ladders, vocab, blocks, topics), `src/lib/exercises.ts`, `src/lib/platform/level.ts`, `useLevelAccess.ts`, `src/screens/teach/ReleaseBlocks.tsx`, `LevelAccess.tsx`, learning support in `src/lib/support.tsx`, `src/lib/supportOptions.ts`, `src/components/SupportSettings.tsx`, `src/screens/teach/StudentSupport.tsx`.
 
 ## Check
-`npx vitest run tests/ladders.test.ts tests/families.test.ts`, then `scripts/verbs-e2e.cjs`, `families-e2e.cjs`, `sentence-e2e.cjs`, `release-e2e.cjs`, `level-shown-e2e.cjs`.
+`npx vitest run tests/ladders.test.ts tests/families.test.ts`, then `scripts/verbs-e2e.cjs`, `families-e2e.cjs`, `sentence-e2e.cjs`, `release-e2e.cjs`, `level-shown-e2e.cjs`, `support-e2e.cjs`.
 
 ## Open
+- Learning support does not yet reach the city stories, the lesson room or the grammar games' timers beyond the shared game clock; word packs could be shown as a mind map.
 - The Spanish written for ladders, families and topics needs Dina's proofread.
 - Topics personalise the verb gym, memory cards and most arcade games, but not grammar drills, the grammar games or the city stories. A new topic has to be written in `src/data/topics.ts`.
 - Banked words from lessons are a list; only those the app already has a card for become flashcards.

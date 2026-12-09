@@ -178,6 +178,8 @@ export interface PlanInput {
   sentence?: number;
   /** What the student loves (data/topics.ts): sentences come from these topics whenever there is one for the verb. */
   topics?: string[];
+  /** Learning support "less typing": at most two typed forms and one typed gap; the rest become choosing, listening or tapping. */
+  lessTyping?: boolean;
 }
 
 /** Picks which verbs to practise: due → weak → in-progress → new (by frequency, within level). */
@@ -213,7 +215,7 @@ const KIND_PREF: Record<Activity, ExKind[]> = {
 };
 
 /** Builds a varied session. Preferences tilt the mix but every learner sees every kind. */
-export function buildSession({ state, focus, tense, length = 12, now = Date.now(), rng = Math.random, mode, maxLevel = null, allowed = null, sentence, topics }: PlanInput): Exercise[] {
+export function buildSession({ state, focus, tense, length = 12, now = Date.now(), rng = Math.random, mode, maxLevel = null, allowed = null, sentence, topics, lessTyping }: PlanInput): Exercise[] {
   const region = state.profile?.region ?? 'spain';
   if (mode === 'ser-estar') {
     const items = shuffle(SER_ESTAR, rng).slice(0, Math.min(length, SER_ESTAR.length));
@@ -285,7 +287,12 @@ export function buildSession({ state, focus, tense, length = 12, now = Date.now(
   }
   const themedVerbs = Object.keys(themed);
   let k = 0;
-  const picks = deck.slice(0, length).sort((a, b) => order(a) - order(b));
+  const lighter = (list: ExKind[]) => {
+    if (!lessTyping) return list;
+    let typed = 0, gaps = 0;
+    return list.map((k, n): ExKind => (k === 'type' ? (++typed <= 2 ? k : n % 2 ? 'listen' : 'choice') : k === 'context' ? (++gaps <= 1 ? k : n % 2 ? 'build' : 'fix') : k));
+  };
+  const picks = lighter(deck.slice(0, length)).sort((a, b) => order(a) - order(b));
   for (const kind of picks) {
     let inf = known.length && ['context', 'build', 'fix', 'translate'].includes(kind) ? known[k++ % known.length] : verbs[i++ % verbs.length];
     const wantsSentence = ['context', 'build', 'fix', 'translate'].includes(kind) && tense === 'present';
@@ -296,12 +303,19 @@ export function buildSession({ state, focus, tense, length = 12, now = Date.now(
     const own = wantsSentence && themed[inf] && rng() < 0.8 ? themed[inf] : null;
     const ex = own ? own[Math.floor(rng() * own.length)] : examples.length ? examples[Math.floor(rng() * examples.length)] : undefined;
     const person = persons[Math.floor(rng() * persons.length)];
-    const typed: Exercise = { kind: 'type', verb: inf, tense, person, pronoun: '' };
+    const typedForm: Exercise = { kind: 'type', verb: inf, tense, person, pronoun: '' };
+    // When a question cannot be made (no example sentence, too few forms) it becomes a typed form; with "less typing"
+    // on, a choice between forms instead.
+    const typed: Exercise = (() => {
+      if (!lessTyping) return typedForm;
+      const options = formOptions(verb, tense, person, region, rng);
+      return options.length >= 2 ? { kind: 'choice', verb: inf, tense, person, options, pronoun: '' } : typedForm;
+    })();
     const needsExample = ['context', 'build', 'fix', 'translate'].includes(kind);
     if (needsExample && (!ex || tense !== 'present')) { out.push(typed); continue; }
     switch (kind) {
       case 'type':
-        out.push(typed);
+        out.push(typedForm);
         break;
       case 'choice':
       case 'listen': {

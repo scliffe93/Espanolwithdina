@@ -1,4 +1,5 @@
 import { DEMO_TEACHER_ID } from './types';
+import { cleanSupport, cleanTips } from '../supportOptions';
 import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, requestDetails, type FreeWindow, type LessonFormat } from '../../../supabase/functions/_shared/availability';
 import type { AppState } from '../../types';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
@@ -148,7 +149,20 @@ export type LibraryInput = Omit<LibraryPlan, 'id' | 'teacherId' | 'createdAt' | 
 export interface LessonInput { id?: string; studentId: string; title: string; date?: string; notes?: string; blocks: LessonBlock[]; live: LessonPlan['live'] }
 
 /** What the teacher saves for a student. The whole row is replaced, so pass every field you want to keep. */
-export interface StudentSettingsInput { studentId: string; maxLevel: StudentSettings['maxLevel']; note?: string; stepped?: boolean; unlocked?: string[]; verified?: StudentSettings['verified']; notYet?: StudentSettings['notYet']; sentence?: number; verbs?: string[]; topics?: string[] }
+export interface StudentSettingsInput { studentId: string; maxLevel: StudentSettings['maxLevel']; note?: string; stepped?: boolean; unlocked?: string[]; verified?: StudentSettings['verified']; notYet?: StudentSettings['notYet']; sentence?: number; verbs?: string[]; topics?: string[]; support?: StudentSettings['support']; supportTips?: string[] }
+
+/**
+ * Learning support is set on its own, like topics: a save that does not mention it keeps what the student has.
+ * Only the switches that are on are stored, and only known tips.
+ */
+export async function keptSupport(input: StudentSettingsInput, current: () => Promise<StudentSettings | null>): Promise<Pick<StudentSettings, 'support' | 'supportTips'>> {
+  const prev = input.support === undefined || input.supportTips === undefined ? await current().catch(() => null) : null;
+  const raw = input.support ?? prev?.support;
+  const tips = input.supportTips ?? prev?.supportTips ?? [];
+  const support = cleanSupport(raw);
+  const okTips = cleanTips(tips);
+  return { ...(support ? { support } : {}), ...(okTips.length ? { supportTips: okTips } : {}) };
+}
 
 /** A tidy payment notice: short method and note, nothing else. */
 export function paymentReport(at: string, info: { method?: string; note?: string } = {}): NonNullable<Invoice['paymentReported']> {
@@ -628,7 +642,8 @@ export class DemoBackend implements PlatformBackend {
     // Topics are set on their own; a save that does not mention them keeps the ones the student has.
     const kept = input.topics ?? (await this.studentSettings(input.studentId).catch(() => null))?.topics;
     const topics = [...new Set(kept ?? [])].slice(0, 6);
-    const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}) };
+    const support = await keptSupport(input, () => this.studentSettings(input.studentId));
+    const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}), ...support };
     await this.commit((d) => { d.students = [...(d.students ?? []).filter((x) => x.studentId !== s.studentId), s]; });
     return s;
   }

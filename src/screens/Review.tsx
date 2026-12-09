@@ -1,4 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { ReadAloud, useSupport } from '../lib/support';
+import { SpellingDiff } from '../components/SpellingDiff';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember';
 import { Icon } from '../components/Icon';
@@ -10,7 +12,7 @@ import { withinLevel } from '../lib/platform/level';
 import { useLevelAccess } from '../lib/platform/useLevelAccess';
 import { useRoute } from '../lib/router';
 import { useSay } from '../hooks/useSpeech';
-import { checkAnswer, classifyVerbError, CATEGORY_TIP } from '../lib/answer';
+import { checkAnswer, classifyVerbError, kindSlip, CATEGORY_TIP } from '../lib/answer';
 import { DAY_MS } from '../lib/dates';
 import { navigate } from '../lib/router';
 import { mastery, type Grade } from '../lib/srs';
@@ -61,11 +63,12 @@ function toItem(card: SrsCard, region: import('../types').Region): Item | null {
 
 function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void }) {
   const { update } = useStore();
+  const { support } = useSupport();
   const say = useSay();
   const [i, setI] = useState(0);
   const [phase, setPhase] = useState<'learn' | 'ask' | 'result'>(items[0]?.isNew ? 'learn' : 'ask');
   const [value, setValue] = useState('');
-  const [res, setRes] = useState<{ ok: boolean; accent: boolean; category?: ErrorCategory } | null>(null);
+  const [res, setRes] = useState<{ ok: boolean; accent: boolean; category?: ErrorCategory; given?: string } | null>(null);
   const [hint, setHint] = useState(false);
   const [score, setScore] = useState({ ok: 0, total: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,10 +78,12 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
 
   const check = (given: string) => {
     const r = checkAnswer(given, it.answers);
-    const ok = r !== 'wrong';
-    const accent = r === 'accent';
+    let ok = r !== 'wrong';
+    let accent = r === 'accent';
     let category: ErrorCategory | undefined = ok ? (accent ? 'accents' : undefined) : 'vocabulary';
     if (!ok && it.verb && given) category = classifyVerbError(VERB_BY_INF[it.verb.inf], it.verb.tense, it.verb.person, given);
+    // Kind spelling (learning support): a slip in a long enough word counts as right, and the right spelling is shown.
+    if (!ok && support.kindSpelling && given && it.answers.some((a) => kindSlip(given, a, category))) { ok = true; accent = true; category = 'spelling'; }
     const grade: Grade = !ok ? 0 : accent || hint ? 1 : 2;
     update((s) => recordAttempt(s, {
       key: it.key, grade, exerciseType: it.verb ? 'review-verb' : 'review-vocab', verb: it.verb?.inf, tense: it.verb?.tense,
@@ -86,7 +91,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
     }));
     setScore((s) => ({ ok: s.ok + (ok ? 1 : 0), total: s.total + 1 }));
     if (answers.current.length < 60) answers.current.push({ prompt: `${it.sub ? `${it.sub}: ` : ''}${it.prompt}`, expected: it.display, given, correct: ok, ...(category && !ok ? { category } : {}) });
-    setRes({ ok, accent, category });
+    setRes({ ok, accent, category, given });
     if (ok) sfx.correct(); else sfx.wrong();
     setPhase('result');
     say(it.display);
@@ -130,7 +135,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
           {phase === 'learn' ? (
             <>
               <p className="eyebrow">New word</p>
-              <h2 className="mt-2 font-display text-4xl font-semibold">{it.display}</h2>
+              <h2 className="mt-2 font-display text-4xl font-semibold" lang="es">{it.display}</h2>
               <p className="mt-1 text-lg text-ink-soft">{it.prompt}</p>
               <button className="ctrl mt-3" onClick={() => say(it.display)}><Icon name="volume" size={16} /> Listen</button>
               {it.regionNote && <p className="mt-3 rounded-2xl bg-azul-50 p-3 text-sm">{it.regionNote}</p>}
@@ -145,6 +150,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
             <>
               <p className="eyebrow">{it.sub}</p>
               <h2 className="mt-2 font-display text-3xl font-semibold">{it.prompt}</h2>
+              {phase === 'ask' && <ReadAloud parts={[{ text: `What is this in Spanish? ${it.sub ? `${it.sub}: ` : ''}${it.prompt}`, lang: 'en' }]} auto className="mt-2" />}
               <form className="mt-5 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (phase === 'ask' && value.trim()) check(value); }}>
                 <input ref={inputRef} autoFocus className="input text-lg" disabled={phase === 'result'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Type in Spanish" lang="es" autoCapitalize="off" autoComplete="off" aria-label="Your answer" />
                 {phase === 'ask' && <button className="btn-primary shrink-0" disabled={!value.trim()}>Check</button>}
@@ -156,7 +162,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
               )}
               {phase === 'result' && res && (
                 <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-2xl p-4 ${res.ok ? (res.accent ? 'bg-saffron-50' : 'bg-olive-50') : 'bg-terracotta-50'}`}>
-                  <p className="font-semibold">{res.ok ? (res.accent ? 'Correct — check the accent' : hint ? 'Correct with a hint' : '¡Eso es!') : 'Answer'}: <span className="font-display text-xl">{it.display}</span></p>
+                  <p className="font-semibold">{res.ok ? (res.category === 'spelling' ? 'Right — check the spelling' : res.accent ? 'Correct — check the accent' : hint ? 'Correct with a hint' : '¡Eso es!') : 'Answer'}: <span className="font-display text-xl">{res.category === 'spelling' && res.given ? <SpellingDiff given={res.given} expected={it.display} /> : it.display}</span></p>
                   {res.category && !res.ok && it.verb && <p className="mt-1 text-sm text-ink-soft">{CATEGORY_TIP[res.category]}</p>}
                   <div className="mt-3 flex gap-2"><button className="ctrl" onClick={() => say(it.display)}><Icon name="volume" size={16} /> Listen</button><button className="btn-dark" autoFocus onClick={next}>Next <Icon name="arrowRight" size={18} /></button></div>
                 </motion.div>

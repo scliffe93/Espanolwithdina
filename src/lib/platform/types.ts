@@ -9,7 +9,7 @@ export type { LessonBlock, LessonPlan, LessonWork, LessonAnswer, BlockType } fro
 // zone a lesson was scheduled in, so it can be shown as intended.
 // ───────────────────────────────────────────────────────────────
 
-import type { Cefr } from '../../types';
+import type { Cefr, LearningSupport } from '../../types';
 import type { Tense } from '../../data/verbs';
 import type { MaterialSet } from '../material';
 import type { GrammarMode } from '../../data/grammar';
@@ -348,6 +348,10 @@ export interface StudentSettings {
   sentence?: number;
   /** What the student loves (ids from data/topics.ts): their practice sentences and some new words come from these. */
   topics?: string[];
+  /** Learning support the teacher has switched on for this student (they can still change each one in Settings). */
+  support?: LearningSupport;
+  /** Reminders for the teacher about how this student learns best (ids from SUPPORT_TIPS in lib/support.tsx). Shown on her lesson notes. */
+  supportTips?: string[];
   updatedAt: string;
 }
 

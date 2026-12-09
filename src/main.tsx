@@ -8,6 +8,7 @@ import { UpdateWatcher } from './components/UpdateWatcher';
 import { PlatformProvider } from './lib/platform/context';
 import { installDiagnostics } from './lib/diagnostics';
 import { LanguageProvider } from './lib/i18n';
+import { SupportProvider } from './lib/support';
 import './index.css';
 
 installDiagnostics();
@@ -17,7 +18,7 @@ createRoot(document.getElementById('root')!).render(
     <StoreProvider>
       <AccountProvider>
         <PlatformProvider>
-          <LanguageProvider><App /></LanguageProvider>
+          <SupportProvider><LanguageProvider><App /></LanguageProvider></SupportProvider>
           <ReportIssue />
           <UpdateWatcher />
         </PlatformProvider>

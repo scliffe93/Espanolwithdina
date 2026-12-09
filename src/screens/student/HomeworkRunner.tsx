@@ -1,4 +1,6 @@
 import { motion } from 'motion/react';
+import { ReadAloud, partsOf, useSupport } from '../../lib/support';
+import { recognitionSupported, recognize, regionLang, type RecognitionHandle } from '../../lib/speech';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DinaArt } from '../../components/Dina';
 import { Icon } from '../../components/Icon';
@@ -92,6 +94,7 @@ function PromptCard({ h }: { h: Homework }) {
         <p className="eyebrow">Dina asks</p>
         {h.activity.prompt && <p lang="es" className="mt-1 font-display text-xl font-semibold leading-snug sm:text-2xl">{h.activity.prompt}</p>}
         {h.instructions.trim() ? <p className="mt-2 text-sm text-ink-soft">{h.instructions}</p> : !h.activity.prompt && <p className="mt-1 text-sm text-ink-soft">No extra instructions — just do the activity below.</p>}
+        <ReadAloud parts={[...(h.activity.prompt ? [{ text: h.activity.prompt, lang: 'es' as const }] : []), ...partsOf(h.instructions)]} className="mt-2" />
       </div>
     </section>
   );
@@ -138,7 +141,39 @@ function SubmitError({ error }: { error: string | null }) {
 
 // ── Written ─────────────────────────────────────────────────────
 
+/**
+ * Learning support "less typing": say a sentence and it is typed into the answer. The phone listens once per tap.
+ * Shown only where the browser offers speech recognition.
+ */
+function DictateButton({ onText }: { onText: (text: string) => void }) {
+  const { state } = useStore();
+  const [on, setOn] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const h = useRef<RecognitionHandle | null>(null);
+  useEffect(() => () => h.current?.stop(), []);
+  if (!recognitionSupported) return null;
+  const go = () => {
+    if (on) { h.current?.stop(); return; }
+    setNote(null);
+    let best = '';
+    h.current = recognize(regionLang(state.profile?.region ?? 'spain'), (alts, isFinal) => { best = alts[0] ?? best; if (isFinal) h.current?.stop(); }, (err) => {
+      setOn(false); h.current = null;
+      if (best.trim()) { const t = best.trim(); onText(t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')); }
+      else setNote(err === 'not-allowed' || err === 'service-not-allowed' ? 'The microphone is blocked. Allow it for this site in your phone’s settings, or type instead.' : 'I did not catch that. Tap and try again.');
+    });
+    if (!h.current) { setNote('Speaking is not available in this browser. Type instead.'); return; }
+    setOn(true);
+  };
+  return (
+    <>
+      <button type="button" className={`ctrl !px-3 ${on ? '!bg-terracotta !text-white' : ''}`} onClick={go} aria-pressed={on} data-testid="hw-dictate"><Icon name="mic" size={16} /> {on ? 'Listening… tap to stop' : 'Say it'}</button>
+      {note && <span className="w-full text-xs text-terracotta-dark">{note}</span>}
+    </>
+  );
+}
+
 function WrittenRunner({ h, now, readOnly }: { h: Homework; now: number; readOnly: boolean }) {
+  const { support } = useSupport();
   const { backend, bump } = usePlatform();
   const [text, setText] = useState(() => loadDraft(h.id)?.text ?? h.result?.text ?? '');
   const [savedAt, setSavedAt] = useState<number | null>(() => loadDraft(h.id)?.savedAt ?? null);
@@ -207,7 +242,7 @@ function WrittenRunner({ h, now, readOnly }: { h: Homework; now: number; readOnl
           <label htmlFor="hw-text" className="font-semibold">Your answer, in Spanish</label>
           <span className="text-sm tabular-nums text-ink-mute" aria-live="polite" data-testid="hw-words">{words}{target ? ` / ${target}` : ''} words</span>
         </div>
-        <div className="mt-2"><AccentBar target={ref} value={text} onChange={(v) => { setText(v); setDirty(true); }} disabled={readOnly} /></div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5"><AccentBar target={ref} value={text} onChange={(v) => { setText(v); setDirty(true); }} disabled={readOnly} />{support.lessTyping && !readOnly && <DictateButton onText={(said) => { setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${said}` : said)); setDirty(true); }} />}</div>
         <textarea id="hw-text" ref={ref} lang="es" className="input mt-3 min-h-[220px] resize-y leading-relaxed" value={text} onChange={(e) => { setText(e.target.value); setDirty(true); }} placeholder="Escribe aquí…" spellCheck disabled={readOnly} data-testid="hw-text" />
         {target > 0 && (
           <div className="mt-2">

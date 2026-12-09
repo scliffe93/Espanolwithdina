@@ -1,4 +1,6 @@
 import { motion } from 'motion/react';
+import { ReadAloud, partsOf } from '../../lib/support';
+import type { SpeechPart } from '../../lib/speech';
 import { useRef, useState } from 'react';
 import { DinaArt } from '../../components/Dina';
 import { Icon } from '../../components/Icon';
@@ -115,6 +117,7 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
             <p className="eyebrow">From “{set.title}”</p>
             <p lang="es" className="mt-1 text-sm leading-relaxed text-ink-soft">{set.excerpt}{set.excerpt.length >= 600 ? '…' : ''}</p>
             {h.instructions.trim() && <p className="mt-2 text-sm"><b>Dina says:</b> {h.instructions}</p>}
+            <ReadAloud parts={[{ text: set.excerpt, lang: 'es' }, ...partsOf(h.instructions)]} className="mt-2" />
           </div>
         </section>
         {h.result && (
@@ -146,6 +149,7 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
         <p className="eyebrow">{i + 1}/{items.length} · {MATERIAL_KIND_LABEL[item.kind]}</p>
         <div className="w-32"><Bar value={(i + (answer ? 1 : 0)) / items.length} /></div>
       </div>
+      <ReadAloud key={i} parts={materialParts(item)} auto={!answer && item.kind !== 'dictation'} className="mt-2" />
       <div className="mt-4">
         {item.kind === 'cloze' && (
           <div>
@@ -223,4 +227,20 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
       )}
     </section>
   );
+}
+
+/** What "Read aloud" says for one exercise: the instruction in English, the Spanish in the Spanish voice. */
+function materialParts(item: MaterialItem): SpeechPart[] {
+  const en = (text: string): SpeechPart => ({ text, lang: 'en' });
+  const es = (text: string): SpeechPart => ({ text, lang: 'es' });
+  switch (item.kind) {
+    case 'cloze': return [en('Choose the missing form.'), es(`${item.before} … ${item.after}`), en(`The verb means ${item.en}. The choices are:`), es(item.options.join(', '))];
+    case 'build': return [en('Tap the words in order. The words are:'), es(item.tiles.join(', '))];
+    case 'dictation': return [en('Listen, then type what you hear.')];
+    case 'vocab': return [en('What does this mean?'), es(item.es), en(`The choices are: ${item.options.join(', ')}.`)];
+    case 'question': return [en('Answer the question.'), es(item.prompt)];
+    case 'gap': return [en('Fill the gap.'), es(item.sentence.replace(/_{2,}/g, ' … '))];
+    case 'choice': return [es(item.prompt), en('The choices are:'), es(item.options.join(', '))];
+    default: return [];
+  }
 }

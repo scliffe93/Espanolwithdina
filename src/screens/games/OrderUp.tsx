@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
+import { timeScale, useSupport } from '../../lib/support';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Character } from '../../components/Character';
 import { Icon } from '../../components/Icon';
@@ -39,6 +40,7 @@ export function orderPhrase(items: [FoodItem, number][], region: Region): string
 interface Order { id: number; items: [FoodItem, number][]; text: string; customer: string }
 
 function Counter({ api }: { api: GameApi }) {
+  const { support } = useSupport();
   const { state } = useStore();
   const say = useSay();
   const speaking = useTtsSpeaking();
@@ -73,9 +75,10 @@ function Counter({ api }: { api: GameApi }) {
   // patience countdown
   useEffect(() => {
     if (!api.playing || verdict) return;
-    const iv = setInterval(() => setPatience((p) => p - 0.25), 250);
+    const step = 0.25 / timeScale(support); // "more time": patience runs down more slowly
+    const iv = setInterval(() => setPatience((p) => p - step), 250);
     return () => clearInterval(iv);
-  }, [api.playing, verdict, order.id]);
+  }, [api.playing, verdict, order.id, support.moreTime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (patience <= 0 && !verdict) serve(true);

@@ -104,3 +104,20 @@ html[data-city='valencia'] body { background-image: url("data:image/svg+xml,%3Cs
 
 /* The countdown bar in the typing game: it drains with a transform, which stays smooth on a phone. */
 @keyframes lwd-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* Learning support (src/lib/support.tsx). Easier reading: bigger text, more space between letters, words and
+   lines, one plain sans-serif typeface and no italics. The tint is a soft colour behind the page and the cards. */
+html[data-easy-read] { font-size: 112.5%; }
+html[data-easy-read] body { letter-spacing: 0.03em; word-spacing: 0.14em; line-height: 1.7; }
+html[data-easy-read] :is(p, li, dd, label, blockquote) { line-height: 1.7; }
+html[data-easy-read] :is(h1, h2, h3, .font-display) { font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif; letter-spacing: 0.01em; }
+html[data-easy-read] :is(em, i, .italic) { font-style: normal; }
+html[data-easy-read] :is(em, i) { font-weight: 600; }
+html[data-easy-read] .text-justify { text-align: left; }
+html[data-tint='cream'] { --tint: 251 243 220; }
+html[data-tint='yellow'] { --tint: 253 246 195; }
+html[data-tint='peach'] { --tint: 252 230 214; }
+html[data-tint='blue'] { --tint: 227 238 249; }
+html[data-tint='green'] { --tint: 228 242 225; }
+html[data-tint] body { background-color: rgb(var(--tint)); }
+html[data-tint] :is(.card, .sheet-box, .sheet-full) { background-color: rgb(var(--tint) / 0.92); }

@@ -1,4 +1,5 @@
 import { useT } from '../../lib/i18n';
+import { timeScale, useSupport } from '../../lib/support';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { conjugate, verbKey, type Tense, type Verb } from '../../data/verbs';
@@ -41,7 +42,8 @@ function Keys({ api }: { api: GameApi }) {
   const [value, setValue] = useState('');
   const [result, setResult] = useState<'right' | 'wrong' | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const seconds = Math.max(5, 10 - (api.hud.level - 1) * 0.7);
+  const { support } = useSupport();
+  const seconds = Math.max(5, 10 - (api.hud.level - 1) * 0.7) * timeScale(support);
   const attempt = { key: verbKey(round.verb.inf, round.tense, round.person), exerciseType: 'game-type', verb: round.verb.inf, tense: round.tense };
   const label = `${round.pronoun} ${round.answer}`;
 

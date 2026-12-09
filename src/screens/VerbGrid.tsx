@@ -1,9 +1,10 @@
 import { useT } from '../lib/i18n';
+import { useSupport } from '../lib/support';
 import { useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { TENSES, VERB_BY_INF, conjugate, personShort, type Tense, type Verb } from '../data/verbs';
 import { useSay } from '../hooks/useSpeech';
-import { CATEGORY_LABEL, checkAnswer, classifyVerbError } from '../lib/answer';
+import { CATEGORY_LABEL, checkAnswer, classifyVerbError, kindSlip } from '../lib/answer';
 import { personsWithForm, pickVerbs } from '../lib/exercises';
 import { confetti, sfx } from '../lib/fx';
 import { useHomeworkCompletion } from '../lib/platform/homework';
@@ -55,6 +56,7 @@ interface Cell { verb: string; person: number; answer: string; blank: boolean }
  * whether it is regular, so the patterns can be seen across verbs.
  */
 export function VerbGrid({ tense, focus, maxLevel, allowed, onExit }: { tense: Tense; focus?: string[]; maxLevel: Cefr | null; allowed: Set<string> | null; onExit: () => void }) {
+  const { support } = useSupport();
   const { state, update } = useStore();
   const say = useSay();
   const hw = useHomeworkCompletion();
@@ -108,9 +110,12 @@ export function VerbGrid({ tense, focus, maxLevel, allowed, onExit }: { tense: T
     const attempts: { key: string; verb: string; grade: 0 | 1 | 2; mistake?: { expected: string; given: string; category: ErrorCategory; context: string } }[] = [];
     for (const c of blanks) {
       const k = `${c.verb}|${c.person}`, given = (values[k] ?? '').trim();
-      const r = checkAnswer(given, [c.answer]);
+      const r0 = checkAnswer(given, [c.answer]);
+      const cat0: ErrorCategory = r0 === 'accent' ? 'accents' : given ? classifyVerbError(VERB_BY_INF[c.verb], tense, c.person, given) : 'other';
+      // Kind spelling (learning support): a slip in a long enough word is marked like an accent slip, not wrong.
+      const r = r0 === 'wrong' && support.kindSpelling && given && kindSlip(given, c.answer, cat0) ? 'accent' : r0;
       result[k] = r === 'correct' ? 'right' : r === 'accent' ? 'accent' : 'wrong';
-      const category: ErrorCategory = r === 'accent' ? 'accents' : given ? classifyVerbError(VERB_BY_INF[c.verb], tense, c.person, given) : 'other';
+      const category: ErrorCategory = r0 === 'wrong' && r === 'accent' ? 'spelling' : cat0;
       attempts.push({ key: verbKey(c.verb, tense, c.person), verb: c.verb, grade: r === 'correct' ? 2 : r === 'accent' ? 1 : 0, mistake: r === 'correct' ? undefined : { expected: c.answer, given, category, context: `Grid drill · ${c.verb}` } });
     }
     // One save for the whole table.

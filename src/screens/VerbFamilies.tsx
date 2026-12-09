@@ -1,10 +1,11 @@
 import { motion } from 'motion/react';
+import { useSupport } from '../lib/support';
 import { useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { BOOT, FAMILIES, FAMILY_BY_ID, PRONOUNS, familyRound, stemForm, type Family, type FamilyId, type FamilyQuestion } from '../data/families';
 import { VERB_BY_INF, verbKey } from '../data/verbs';
 import { useSay } from '../hooks/useSpeech';
-import { checkAnswer } from '../lib/answer';
+import { checkAnswer, classifyVerbError, kindSlip } from '../lib/answer';
 import { confetti, haptic, sfx } from '../lib/fx';
 import { recordAttempt, updateDay } from '../lib/state';
 import { useStore } from '../lib/store';
@@ -84,6 +85,7 @@ export function VerbFamilies({ onExit, vosotros = true }: { onExit: () => void; 
 }
 
 function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; vosotros: boolean; onAgain: () => void; onExit: () => void }) {
+  const { support } = useSupport();
   const { update } = useStore();
   const say = useSay();
   const questions = useMemo(() => familyRound(10, Math.random, only, vosotros), [only, vosotros]);
@@ -147,7 +149,7 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
             <p className="mt-3 text-lg text-ink-soft"><span lang="es">{q.model.inf}</span> <Icon name="arrowRight" size={14} className="inline" /> <b lang="es" className="text-ink">{PRONOUNS[q.person].split(' / ')[0]} {q.model.form}</b></p>
             <p className="mt-2 font-display text-3xl font-semibold"><span lang="es">{q.verb.inf}</span> <Icon name="arrowRight" size={20} className="inline text-ink-mute" /> <span lang="es" className="text-ink-mute">{PRONOUNS[q.person].split(' / ')[0]}</span> <span className="inline-block min-w-[5ch] border-b-2 border-dashed border-terracotta">&nbsp;</span></p>
             <p className="text-ink-mute">{q.verb.en}</p>
-            <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!answer && typed.trim()) give(q, checkAnswer(typed, [q.answer]) !== 'wrong', typed.trim()); }}>
+            <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!answer && typed.trim()) give(q, checkAnswer(typed, [q.answer]) !== 'wrong' || (!!support.kindSpelling && !!VERB_BY_INF[q.verb.inf] && kindSlip(typed, q.answer, classifyVerbError(VERB_BY_INF[q.verb.inf], 'present', q.person, typed))), typed.trim()); }}>
               <input lang="es" aria-label="Your answer" className="input min-w-0 flex-1 text-lg" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!!answer} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="Type the form" data-testid="family-typed" data-answer={q.answer} />
               <button type="submit" className="btn-primary" disabled={!!answer || !typed.trim()}>Check</button>
             </form>

@@ -273,6 +273,37 @@ export function speak(text: string, opts: SpeakOptions): Promise<void> {
   return run();
 }
 
+/** Some text in Spanish and some in English (an instruction, then the question). */
+export interface SpeechPart { text: string; lang: 'es' | 'en' }
+
+/**
+ * Reads parts one after another: Spanish in the learner's voice, English in the device's English voice.
+ * Stops as soon as anything else speaks or the voice is stopped.
+ */
+export async function speakParts(parts: SpeechPart[], opts: SpeakOptions): Promise<void> {
+  if (opts.auto && !interacted) return; // nothing may play before the first tap, and a held line would be only the last part
+  for (const p of parts) {
+    const text = p.lang === 'es' ? speakable(p.text) : p.text;
+    if (!text.trim()) continue;
+    const done = speak(text, p.lang === 'en' ? { ...opts, lang: 'en-GB', rate: Math.max(0.85, opts.rate ?? 0.95) } : opts);
+    const mine = generation;
+    await done;
+    if (mine !== generation) return;
+  }
+}
+
+/** A best guess at whether a piece of text is Spanish, for reading out text the app has not marked. */
+export function looksSpanish(text: string): boolean {
+  if (/[ñáéíóúü¿¡]/i.test(text)) return true;
+  const words = text.toLowerCase().match(/[a-zñáéíóúü]+/g) ?? [];
+  if (!words.length) return false;
+  const es = words.filter((w) => SPANISH_WORDS.has(w)).length;
+  const en = words.filter((w) => ENGLISH_WORDS.has(w)).length;
+  return es > en;
+}
+const SPANISH_WORDS = new Set('el la los las un una de del que y en es son está están estoy soy eres somos yo tú él ella usted nosotros nosotras vosotros vosotras ellos ellas ustedes mi mis tu tus su sus por para con sin pero muy más hay se me te le lo nos al como cuando donde qué quién hola gracias sí no también ya bien mal tengo tiene tienen hace voy va vamos quiero puedo'.split(' '));
+const ENGLISH_WORDS = new Set('the a an of to and in is are am was were be you your he she it we they i my his her our their this that with for on at as not do does did have has can will what which who how when where tap choose type the word answer sentence each form match pick write say listen read'.split(' '));
+
 export function stopSpeaking() {
   generation++;
   if (ttsSupported) window.speechSynthesis.cancel();

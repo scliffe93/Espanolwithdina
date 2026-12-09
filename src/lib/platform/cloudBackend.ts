@@ -1,7 +1,7 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput } from './backend';
+import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
 import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
@@ -424,7 +424,8 @@ class CloudBackend implements PlatformBackend {
     // Topics are set on their own; a save that does not mention them keeps the ones the student has.
     const kept = input.topics ?? (await this.studentSettings(input.studentId).catch(() => null))?.topics;
     const topics = [...new Set(kept ?? [])].slice(0, 6);
-    const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}) };
+    const support = await keptSupport(input, () => this.studentSettings(input.studentId));
+    const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}), ...support };
     return this.put('student', s.id, s.studentId, s);
   }
 

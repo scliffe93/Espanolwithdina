@@ -10,11 +10,14 @@ import { VerbGrid } from './VerbGrid';
 import { VerbFamilies } from './VerbFamilies';
 import { recognitionSupported, recognize, regionLang, type RecognitionHandle } from '../lib/speech';
 import { allVerbMastery } from '../lib/analytics';
-import { CATEGORY_LABEL, CATEGORY_TIP, checkAnswer, classifyVerbError, normalize } from '../lib/answer';
+import { CATEGORY_LABEL, CATEGORY_TIP, checkAnswer, classifyVerbError, kindSlip, normalize } from '../lib/answer';
+import { ReadAloud, useSupport } from '../lib/support';
+import { SpellingDiff, TypedDiff } from '../components/SpellingDiff';
+import type { SpeechPart } from '../lib/speech';
 import { levelIndex } from '../lib/assessmentScore';
 import { LADDER_BY_ID, SENTENCE_STEPS, parseRung } from '../data/ladders';
 import { TOPICS, matchTopics, ownTopics, toggleOwnTopic, topicsOf } from '../data/topics';
-import { EX_LABEL, buildSession, cardKeyFor, pronounFor, shuffle, type Exercise } from '../lib/exercises';
+import { EX_LABEL, buildSession, cardKeyFor, formOptions, pronounFor, shuffle, type Exercise } from '../lib/exercises';
 import { navigate } from '../lib/router';
 import { addSpeakingAttempt, completeLesson, recordAttempt } from '../lib/state';
 import { useStore } from '../lib/store';
@@ -68,6 +71,41 @@ function promptFor(ex: Exercise): string {
   }
 }
 
+/**
+ * A verb form with the part that changes in colour: the stem stays plain and the ending (or, for an irregular
+ * form, everything after the shared start) is coloured, so the pattern is easy to see and remember.
+ */
+function ColouredForm({ inf, form }: { inf: string; form: string }) {
+  const words = form.split(' ');
+  const last = words.pop() ?? '';
+  const stem = inf.replace(/se$/, '').slice(0, -2);
+  let n = 0;
+  while (n < stem.length && n < last.length && stem[n] === last[n]) n++;
+  if (n === 0 || n === last.length) return <>{form}</>;
+  return <>{words.length ? words.join(' ') + ' ' : ''}{last.slice(0, n)}<span className="text-terracotta">{last.slice(n)}</span></>;
+}
+
+/** What "Read aloud" says for a question: the instruction in English, the Spanish in the Spanish voice. A gap is a pause. */
+function readPartsFor(ex: Exercise): SpeechPart[] {
+  const en = (text: string): SpeechPart => ({ text, lang: 'en' });
+  const es = (text: string): SpeechPart => ({ text, lang: 'es' });
+  const tenseLabel = (x: Tense) => TENSES.find((y) => y.id === x)?.label.toLowerCase() ?? x;
+  const gap = ' … ';
+  switch (ex.kind) {
+    case 'type': return [en('Type the form.'), es(`${ex.pronoun}${gap}${ex.verb}`), en(`${PERSONS_EN[ex.person]}, ${tenseLabel(ex.tense)}.`)];
+    case 'choice': return [en('Choose the form.'), es(`${ex.pronoun}${gap}${ex.verb}`), en(`${tenseLabel(ex.tense)}. The choices are:`), es((ex.options ?? []).join(', '))];
+    case 'listen': return [en('Listen, then choose the form you heard.')];
+    case 'match': return [en(`Match each pronoun with its form of`), es(ex.verb), en(tenseLabel(ex.tense) + '.')];
+    case 'context': { const pe = parseExample(ex.example); return [en('Fill the gap.'), es(`${pe.before}${gap}${pe.after}`), en(ex.example.en), en('The verb is'), es(ex.verb)]; }
+    case 'build': return [en('Tap the words in order to make:'), en(ex.example.en), en('The words are:'), es(ex.tiles.join(', '))];
+    case 'fix': { const pe = parseExample(ex.example); return [en('Find the mistake in:'), es(`${pe.before}${ex.wrong}${pe.after}`), en(ex.example.en), en('Which form should replace the mistake?'), es(ex.options.join(', '))]; }
+    case 'translate': return [en('Choose the correct Spanish for:'), en(ex.example.en), ...ex.options.map(es)];
+    case 'serEstar': return [en('Ser or estar?'), es(`${ex.item.before}${gap}${ex.item.after}`), en(ex.item.en)];
+    case 'grammar': return [es(`${ex.item.before}${gap}${ex.item.after}`), ...(ex.item.hint ? [es(ex.item.hint)] : []), en(ex.item.en), en('The choices are:'), es(ex.item.options.join(', '))];
+    case 'extend': { const rung = LADDER_BY_ID[ex.ladder].rungs[ex.rung]; const pr = parseRung(rung); return [en('Add what is missing.'), es(`${pr.before}${gap}${pr.after}`), en(rung.en)]; }
+  }
+}
+
 type LogRow = { verb: string; correct: boolean; category?: ErrorCategory; focus?: FocusTag; expected: string; given: string; prompt: string };
 
 // A session in progress is kept for this tab, so a reload or the phone putting the app to sleep does not lose it.
@@ -85,7 +123,8 @@ function clearSaved() { try { sessionStorage.removeItem(SAVED); } catch { /* ign
 
 function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exercises: Exercise[]; tense: Tense; onExit: () => void; onAgain?: () => void; resume?: { i: number; log: LogRow[] } }) {
   const { t, stage } = useT();
-  const { update } = useStore();
+  const { state, update } = useStore();
+  const { support } = useSupport();
   const say = useSay();
   const [queue, setQueue] = useState<Exercise[]>(initial);
   const [i, setI] = useState(resume?.i ?? 0);
@@ -128,7 +167,11 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
     // Revisit a mistake once; a retry that is also wrong is left for spaced repetition (no endless loops).
     if (!r.correct && card && !requeued.current.has(i) && ex.kind !== 'serEstar' && ex.kind !== 'grammar' && ex.kind !== 'extend' && !(ex as { retry?: boolean }).retry) {
       requeued.current.add(i);
-      setQueue((q) => [...q, { kind: 'type', verb: verbInf, tense: card.tense, person: card.person, pronoun: (ex as { pronoun?: string }).pronoun || pronounFor(VERB_BY_INF[verbInf], card.person), retry: true } as Exercise]);
+      const pronoun = (ex as { pronoun?: string }).pronoun || pronounFor(VERB_BY_INF[verbInf], card.person);
+      // With "less typing" on, the second go is a choice between forms instead of typing it.
+      const options = support.lessTyping ? formOptions(VERB_BY_INF[verbInf], card.tense, card.person, state.profile?.region ?? 'spain') : [];
+      const again = options.length >= 2 ? { kind: 'choice' as const, verb: verbInf, tense: card.tense, person: card.person, options, pronoun, retry: true } : { kind: 'type' as const, verb: verbInf, tense: card.tense, person: card.person, pronoun, retry: true };
+      setQueue((q) => [...q, again as unknown as Exercise]);
     }
     if (r.correct) sfx.correct(); else { sfx.wrong(); haptic([30, 30, 30]); }
     // The answer is read out just after the chime, not on top of it: the two together made the voice cut out.
@@ -209,6 +252,7 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
         <Bar value={(i + (result ? 1 : 0)) / queue.length} color="bg-olive" />
         <span className="text-sm tabular-nums text-ink-mute">{i + 1}/{queue.length}</span>
       </div>
+      <ReadAloud key={i} parts={readPartsFor(ex)} auto={!result && ex.kind !== 'listen'} className="-mt-3 mb-3" />
       <AnimatePresence>
         <motion.div key={i} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }}>
           <p className="eyebrow">{ex.kind === 'grammar' ? GRAMMAR_MODES.find((m) => m.id === ex.mode)?.[stage >= 2 ? 'es' : 'label'] : t(EX_LABEL[ex.kind])}{verb && <> · <span className="normal-case tracking-normal">{verb.inf} — {verb.en}</span></>}</p>
@@ -221,9 +265,9 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className={`mt-6 rounded-3xl p-5 ring-1 ${result.correct ? (result.accentOnly ? 'bg-saffron-50 ring-saffron/40' : 'bg-olive-50 ring-olive/30') : 'bg-terracotta-50 ring-terracotta/30'}`} role="status">
             <p className="flex items-center gap-2 text-lg font-semibold">
               <Icon name={result.correct ? 'check' : 'info'} />
-              {result.correct ? (result.accentOnly ? 'Correct — watch the accent' : hintUsed ? 'Correct (with a hint)' : '¡Correcto!') : t('Not quite')}
+              {result.correct ? (result.accentOnly ? (result.category === 'spelling' ? 'Right — check the spelling' : 'Correct — watch the accent') : hintUsed ? 'Correct (with a hint)' : '¡Correcto!') : t('Not quite')}
             </p>
-            {(!result.correct || result.accentOnly) && <p className="mt-1">{t('Answer:')} <b>{result.expected}</b>{result.given && <span className="text-ink-mute"> · you wrote “{result.given}”</span>}</p>}
+            {(!result.correct || result.accentOnly) && <p className="mt-1">{t('Answer:')} {result.correct && result.given ? <SpellingDiff given={result.given} expected={result.expected} /> : <b>{result.expected}</b>}{result.given && <span className="text-ink-mute"> · you wrote “{result.category === 'spelling' ? <TypedDiff given={result.given} expected={result.expected} /> : result.given}”</span>}</p>}
             {result.category && !result.correct && !(result.category === 'other' && result.explain) && <p className="mt-2 text-sm"><b>{CATEGORY_LABEL[result.category]}.</b> {CATEGORY_TIP[result.category]}</p>}
             {result.explain && <p className="mt-2 text-sm text-ink-soft">{result.explain}</p>}
             {!result.correct && verb && cardKeyFor(ex) && (
@@ -313,7 +357,7 @@ function TypeInput({ onSubmit, locked, placeholder, verb, answer, cardKey, onHin
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (v.trim()) onSubmit(v); }} className="mt-5">
       <div className="flex gap-2">
-        <input ref={ref} autoFocus disabled={locked} className="input text-xl" value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} lang="es" aria-label="Your answer" />
+        <input ref={ref} autoFocus disabled={locked} className="input text-xl" value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} lang="es" aria-label="Your answer" data-answer={answer} />
         {recognitionSupported && micOk && <button type="button" className={`btn-ghost shrink-0 !px-3.5 ${listening ? '!bg-terracotta !text-white' : ''}`} disabled={locked} onClick={listen} aria-label={listening ? 'Stop listening' : 'Say your answer'} aria-pressed={listening} data-testid="say-answer"><Icon name="mic" size={20} /></button>}
         <button className="btn-primary shrink-0" disabled={locked || !v.trim()}>{t('Check')}</button>
       </div>
@@ -345,14 +389,19 @@ function Options({ options, onPick, locked, answer, picked }: { options: string[
 function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: boolean; onSubmit: (r: Result) => void; onHint: () => void }) {
   const { t } = useT();
   const say = useSay();
+  const { support } = useSupport();
   const [picked, setPicked] = useState<string | null>(null);
+  // Kind spelling (learning support): a slip in a long enough word counts as right, with the right spelling shown.
+  const slip = (given: string, expected: string, category?: string) => !!support.kindSpelling && !!given && kindSlip(given, expected, category);
 
   const conjResult = (verb: Verb, tense: Tense, person: number, given: string, sayText: string): Result => {
     const answer = conjugate(verb, tense, person);
     const res = checkAnswer(given, [answer]);
     if (res === 'correct') return { correct: true, expected: answer, given, sayText };
     if (res === 'accent') return { correct: true, accentOnly: true, expected: answer, given, category: 'accents', sayText };
-    return { correct: false, expected: answer, given, category: given ? classifyVerbError(verb, tense, person, given) : 'other', sayText };
+    const category = given ? classifyVerbError(verb, tense, person, given) : 'other';
+    if (slip(given, answer, category)) return { correct: true, accentOnly: true, expected: answer, given, category: 'spelling', sayText };
+    return { correct: false, expected: answer, given, category, sayText };
   };
 
   switch (ex.kind) {
@@ -382,8 +431,11 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
           </div>
           <TypeInput locked={locked} verb={verb} answer={pe.answer} cardKey={cardKeyFor(ex)!.key} onHint={onHint} placeholder={t('Fill the gap')} onSubmit={(v) => {
             const res = checkAnswer(v, [pe.answer]);
-            const r = res === 'wrong'
-              ? { correct: false, expected: pe.answer, given: v, category: v ? classifyVerbError(verb, 'present', ex.person, v) : ('other' as ErrorCategory), sayText: pe.plain }
+            const category = v ? classifyVerbError(verb, 'present', ex.person, v) : ('other' as ErrorCategory);
+            const r = res === 'wrong' && slip(v, pe.answer, category)
+              ? { correct: true, accentOnly: true, category: 'spelling' as ErrorCategory, expected: pe.answer, given: v, sayText: pe.plain }
+              : res === 'wrong'
+              ? { correct: false, expected: pe.answer, given: v, category, sayText: pe.plain }
               : { correct: true, accentOnly: res === 'accent', category: res === 'accent' ? ('accents' as ErrorCategory) : undefined, expected: pe.answer, given: v, sayText: pe.plain };
             onSubmit(r);
           }} />
@@ -486,7 +538,9 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
           </div>
           <ExtendInput locked={locked} placeholder={t('Type what is missing')} onSubmit={(v) => {
             const res = checkAnswer(v, [pr.add]);
-            onSubmit(res === 'wrong'
+            onSubmit(res === 'wrong' && slip(v, pr.add)
+              ? { correct: true, accentOnly: true, category: 'spelling', expected: pr.add, given: v, sayText: pr.plain }
+              : res === 'wrong'
               ? { correct: false, expected: pr.add, given: v, category: ex.rung === 0 ? 'other' : 'other', sayText: pr.plain }
               : { correct: true, accentOnly: res === 'accent', category: res === 'accent' ? 'accents' : undefined, expected: pr.add, given: v, sayText: pr.plain });
           }} />
@@ -639,7 +693,7 @@ function VerbSheet({ verb, onClose, onPractise }: { verb: Verb | null; onClose: 
           return (
             <button key={p} onClick={() => say(`${verb.pronominal ? '' : personLabel(p).split(' ')[0]} ${f}`)} className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-left ring-1 ring-ink/5 hover:ring-ink/20">
               <span className="text-ink-mute">{pron}</span>
-              <span className="flex items-center gap-2 font-semibold">{f} <Icon name="volume" size={16} className="text-ink-mute" /></span>
+              <span className="flex items-center gap-2 font-semibold" lang="es"><ColouredForm inf={verb.inf} form={f} /> <Icon name="volume" size={16} className="text-ink-mute" /></span>
             </button>
           );
         })}
@@ -745,6 +799,7 @@ export function Verbs({ params }: { params: URLSearchParams }) {
   const masteryBy = Object.fromEntries(mastery.map((m) => [m.inf, m]));
   // The teacher's level ceiling: tenses above it are locked, unless this is homework the teacher set (?hw=).
   const access = useLevelAccess();
+  const { support } = useSupport();
   const ceiling = params.get('hw') ? null : access.maxLevel;
   // Gradual release: only the verb blocks the teacher has released (homework is never restricted).
   const released = params.get('hw') ? null : access.verbs;
@@ -760,7 +815,7 @@ export function Verbs({ params }: { params: URLSearchParams }) {
     if (!opts.mode && tenseLocked(TENSES.find((x) => x.id === t)!)) return;
     const f = opts.focus ?? (focus.length ? focus : undefined);
     setSaved(null); setRound((r) => r + 1);
-    setSession({ ex: buildSession({ state, focus: f, tense: t, mode: opts.mode, maxLevel: ceiling, allowed: released, sentence: access.sentence, topics: access.topics }), tense: t, again: { focus: f, mode: opts.mode } });
+    setSession({ ex: buildSession({ state, focus: f, tense: t, mode: opts.mode, maxLevel: ceiling, allowed: released, sentence: access.sentence, topics: access.topics, length: support.shortSets ? 8 : undefined, lessTyping: support.lessTyping }), tense: t, again: { focus: f, mode: opts.mode } });
   };
 
   // Deep links (coach, scene completion) start a session immediately.
@@ -877,7 +932,7 @@ export function Verbs({ params }: { params: URLSearchParams }) {
       <section className="mt-5" data-testid="verbs-ways">
         <h2 className="mb-3 text-xl font-semibold"><span className="mr-2 inline-grid h-7 w-7 place-items-center rounded-full bg-terracotta text-sm font-bold text-white">2</span>Ways to practise</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
-          <WayCard primary icon="play" title="Session" text={`Twelve mixed questions in the ${tenseNow.label.toLowerCase()}, ending with a sentence that grows.`} onClick={() => start()} testid="way-session" />
+          <WayCard primary icon="play" title="Session" text={`${support.shortSets ? 'Eight' : 'Twelve'} mixed questions in the ${tenseNow.label.toLowerCase()}, ending with a sentence that grows.`} onClick={() => start()} testid="way-session" />
           <WayCard icon="edit" tone="bg-azul-50 text-azul" title={t('Grid drill: fill in the table')} text="Several verbs side by side. Fill in every person, with regular and irregular marked." onClick={() => setGrid(true)} testid="open-grid" />
           <WayCard icon="sparkle" tone="bg-olive-50 text-olive" title="Verb families" text="Verbs that change the same way, grouped: e → ie, o → ue, e → i, and the special yo forms. With a game." onClick={() => setFamilies(true)} testid="open-families" badge="New" />
         </div>

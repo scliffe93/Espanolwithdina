@@ -86,6 +86,29 @@ export interface TeacherInfo {
   email: string;
 }
 
+/**
+ * Learning support: ways the app can make reading, spelling and timing easier. Each can be switched on by the
+ * learner in Settings, or by the teacher for a student (the learner's own choice wins). See src/lib/support.tsx.
+ */
+export interface LearningSupport {
+  /** A "Read aloud" button on each question and instruction, and a reading pen for any text. */
+  readAloud?: boolean;
+  /** Each new question is read out by itself. */
+  autoRead?: boolean;
+  /** Larger text with more space between letters, words and lines; no italics. */
+  easyRead?: boolean;
+  /** A soft colour behind the page (absent = none). */
+  tint?: 'none' | 'cream' | 'blue' | 'yellow' | 'green' | 'peach';
+  /** Timed games and quick questions give half as much time again. */
+  moreTime?: boolean;
+  /** A small spelling slip counts as right, with the right spelling shown and the letters that differ marked. */
+  kindSpelling?: boolean;
+  /** More choosing and saying, less typing, in practice sessions. */
+  lessTyping?: boolean;
+  /** Shorter practice sets (8 questions instead of 12). */
+  shortSets?: boolean;
+}
+
 export interface Settings {
   streaksEnabled: boolean;
   guideVoice: boolean;
@@ -96,6 +119,8 @@ export interface Settings {
   voiceURI?: string;
   /** How much of the app's own wording is in Spanish (absent = automatic, following the learner's level). */
   appLanguage?: 'auto' | 'en' | 'some' | 'most' | 'all';
+  /** The learner's own learning-support choices. A value set here wins over the teacher's. */
+  support?: LearningSupport;
 }
 
 /** Spaced-repetition card. Keys: `verb:hablar|present|0` or `vocab:cafe`. */

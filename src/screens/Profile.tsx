@@ -1,6 +1,7 @@
 import { TOPICS, interestForTopic, ownTopics, toggleOwnTopic } from '../data/topics';
 import { NotificationsCard } from '../components/NotificationsCard';
 import { Troubleshooting } from '../components/Troubleshooting';
+import { SupportCard } from '../components/SupportSettings';
 import { LevelRating } from '../components/LevelRating';
 import { getIssues } from '../lib/diagnostics';
 import { APP_LANGUAGES, type AppLanguage } from '../lib/i18n';
@@ -307,6 +308,7 @@ export function ProfileScreen({ onboarding = false }: { onboarding?: boolean }) 
 
           {!onboarding && (
             <>
+              <SupportCard />
               <Section title="Settings">
                 <div className="grid gap-4">
                   <label className="flex items-center justify-between gap-4">

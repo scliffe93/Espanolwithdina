@@ -2,6 +2,7 @@ import { LessonRequests } from './Availability';
 import { NotificationsCard } from '../../components/NotificationsCard';
 import { motion } from 'motion/react';
 import { InvoiceNudge } from './InvoiceNudge';
+import { SupportReminders } from './StudentSupport';
 import { LessonBrief, lastLessonBefore } from './LessonBrief';
 import { levelReadiness, shouldSuggest } from '../../lib/levelUp';
 import { overallLevel } from '../../lib/platform/level';
@@ -43,7 +44,10 @@ export function Today() {
   // Lessons of the last month, to know when each student's previous lesson was (the brief covers the time since).
   const past = usePlatformQuery((b) => b.bookings({ from: new Date(Date.parse(range.from) - 35 * 86_400_000).toISOString(), to: range.from }), [range.from]);
   const briefFor = (b: Booking, open: boolean) => (b.status === 'scheduled' && students.data && homework.data
-    ? <LessonBrief name={people.find((p) => p.id === b.studentId)?.firstName ?? 'them'} state={progress[b.studentId] ?? null} homework={homework.data.filter((h) => h.studentId === b.studentId)} since={lastLessonBefore([...(past.data ?? []), ...(bookings.data ?? [])], b.studentId, Date.parse(b.startsAt))} startOpen={open} />
+    ? <>
+        <LessonBrief name={people.find((p) => p.id === b.studentId)?.firstName ?? 'them'} state={progress[b.studentId] ?? null} homework={homework.data.filter((h) => h.studentId === b.studentId)} since={lastLessonBefore([...(past.data ?? []), ...(bookings.data ?? [])], b.studentId, Date.parse(b.startsAt))} startOpen={open} />
+        <SupportReminders tips={settings.data?.[people.findIndex((p) => p.id === b.studentId)]?.supportTips} className="mt-2" />
+      </>
     : null);
   const activity = usePlatformQuery((b) => b.activity({ limit: 12 }));
   const { run, busy, error } = useAction();

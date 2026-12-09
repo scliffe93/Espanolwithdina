@@ -1,4 +1,5 @@
 import { useT } from '../../lib/i18n';
+import { timeScale, useSupport } from '../../lib/support';
 import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon';
@@ -44,8 +45,11 @@ function Popup({ text, x, y }: { text: string; x: number; y: number }) {
  * set when the game is embedded somewhere else (the pitch page), where the arcade and
  * the review screen don't apply.
  */
-export function GameShell({ id, duration = 60, lives: startLives = 3, onExit, children }: { id: GameInfo['id']; duration?: number; lives?: number; onExit?: () => void; children: (api: GameApi) => ReactNode }) {
+export function GameShell({ id, duration: baseDuration = 60, lives: startLives = 3, onExit, children }: { id: GameInfo['id']; duration?: number; lives?: number; onExit?: () => void; children: (api: GameApi) => ReactNode }) {
   const info = GAMES.find((g) => g.id === id)!;
+  // Learning support "more time": the round lasts half as long again.
+  const { support } = useSupport();
+  const duration = Math.round(baseDuration * timeScale(support));
   const { t } = useT();
   const { state, update } = useStore();
   const [phase, setPhase] = useState<'intro' | 'countdown' | 'play' | 'paused' | 'over'>('intro');

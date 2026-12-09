@@ -1,4 +1,5 @@
 import { motion } from 'motion/react';
+import { timeScale, useSupport } from '../../lib/support';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GRAMMAR_DRILLS, GRAMMAR_MODE_BY_ID, type GrammarItem, type GrammarMode } from '../../data/grammar';
 import { shuffle } from '../../lib/exercises';
@@ -17,7 +18,8 @@ function Dash({ api, mode }: { api: GameApi; mode: Mode }) {
   const idx = useRef(0);
   const [round, setRound] = useState<{ id: number; it: GrammarItem; options: string[] }>(() => ({ id: 0, it: items[0], options: shuffle(items[0].options) }));
   const [picked, setPicked] = useState<string | null>(null);
-  const seconds = Math.max(6, 12 - (api.hud.level - 1) * 0.8);
+  const { support } = useSupport();
+  const seconds = Math.max(6, 12 - (api.hud.level - 1) * 0.8) * timeScale(support);
   const it = round.it;
   const full = `${it.before} ${it.answer} ${it.after}`.replace(/\s+/g, ' ').trim();
   const next = () => { idx.current++; const n = items[idx.current % items.length]; setPicked(null); setRound({ id: idx.current, it: n, options: shuffle(n.options) }); };
