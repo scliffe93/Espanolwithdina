@@ -117,7 +117,7 @@ export function AvailabilityEditor({ open, onClose }: { open: boolean; onClose: 
 export function LessonRequests({ people, zone, className = '' }: { people: Person[]; zone: string; className?: string }) {
   const { backend } = usePlatform();
   const { notify } = useStore();
-  const { run, busy } = useAction();
+  const { run, busy, error } = useAction();
   const q = usePlatformQuery((b) => b.lessonRequests().catch(() => [] as LessonRequest[]));
   useRefresh(q.reload);
   const [accepting, setAccepting] = useState<LessonRequest | null>(null);
@@ -133,6 +133,17 @@ export function LessonRequests({ people, zone, className = '' }: { people: Perso
     const ok = await run(() => backend.answerLessonRequest(r.id, { status: 'accepted', bookingId: b.id }));
     if (ok) { q.reload(); notify('Request accepted', `${nameOf(r.studentId)}’s lesson is booked for ${fmtDateTime(r.startsAt, zone)}.`); }
   };
+  // A request to move a lesson: one tap moves it (the student is told it has moved) and marks the request accepted.
+  const moveIt = async (r: LessonRequest) => {
+    if (!backend || !r.moveOf) return;
+    const ok = await run(async () => {
+      const lesson = (await backend.bookings({ studentId: r.studentId, includeCancelled: true })).find((b) => b.id === r.moveOf);
+      if (!lesson || lesson.status !== 'scheduled') throw new Error('That lesson is no longer booked, so it cannot be moved. Decline the request instead.');
+      if (lesson.startsAt !== r.startsAt) await backend.updateBooking(lesson.id, { startsAt: r.startsAt });
+      return backend.answerLessonRequest(r.id, { status: 'accepted', bookingId: lesson.id });
+    }, people, zone);
+    if (ok) { q.reload(); notify('Lesson moved', `${nameOf(r.studentId)}’s lesson is now ${fmtDateTime(r.startsAt, zone)}.`); }
+  };
   const decline = async (r: LessonRequest) => {
     if (!backend) return;
     const ok = await run(() => backend.answerLessonRequest(r.id, { status: 'declined', reply }));
@@ -146,14 +157,17 @@ export function LessonRequests({ people, zone, className = '' }: { people: Perso
           <li key={r.id} className="rounded-2xl bg-cream-100 p-3" data-testid="lesson-request">
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
-                <p><b>{nameOf(r.studentId)}</b> · {fmtDateTime(r.startsAt, zone)} · {r.durationMin} min</p>
+                {r.moveOf
+                  ? <p><b>{nameOf(r.studentId)}</b> asks to move a lesson to <b>{fmtDateTime(r.startsAt, zone)}</b> · {r.durationMin} min</p>
+                  : <p><b>{nameOf(r.studentId)}</b> · {fmtDateTime(r.startsAt, zone)} · {r.durationMin} min</p>}
                 <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-ink-soft" data-testid="request-details">
+                  {r.moveOf && r.fromStartsAt && <span className="inline-flex items-center gap-1"><Icon name="clock" size={13} /> Booked now for {fmtDateTime(r.fromStartsAt, zone)}</span>}
                   <span className="inline-flex items-center gap-1"><Icon name={r.format === 'in-person' ? 'pin' : 'video'} size={13} /> {r.format === 'in-person' ? `Face to face${r.location ? `: ${r.location}` : ''}` : 'Online'}</span>
-                  {r.topic && <span><b className="font-medium text-ink">Wants to work on:</b> {r.topic}</span>}
+                  {r.topic && <span><b className="font-medium text-ink">{r.moveOf ? 'Lesson:' : 'Wants to work on:'}</b> {r.topic}</span>}
                 </p>
                 {r.note && <p className="mt-0.5 text-sm text-ink-soft">“{r.note}”</p>}
               </div>
-              <button type="button" className="btn-dark !py-1.5 !text-sm" disabled={busy} onClick={() => setAccepting(r)} data-testid="request-accept"><Icon name="check" size={14} /> Accept</button>
+              <button type="button" className="btn-dark !py-1.5 !text-sm" disabled={busy} onClick={() => (r.moveOf ? void moveIt(r) : setAccepting(r))} data-testid="request-accept"><Icon name="check" size={14} /> {r.moveOf ? 'Move it' : 'Accept'}</button>
               <button type="button" className="ctrl !py-1.5" disabled={busy} onClick={() => { setDeclining(declining === r.id ? null : r.id); setReply(''); }} data-testid="request-decline">Decline</button>
             </div>
             {declining === r.id && (
@@ -165,6 +179,7 @@ export function LessonRequests({ people, zone, className = '' }: { people: Perso
           </li>
         ))}
       </ul>
+      {error && <p role="alert" className="mt-2 rounded-xl bg-terracotta-50 px-3 py-2 text-sm text-terracotta-dark" data-testid="request-error">{error}</p>}
       <BookingForm open={!!accepting} onClose={() => setAccepting(null)} people={people} prefill={accepting && at ? { studentId: accepting.studentId, date: at.date, time: at.time, zone, durationMin: accepting.durationMin, topic: (accepting.topic || accepting.note || 'Lesson').slice(0, 80), format: accepting.format ?? 'online', location: accepting.format === 'in-person' ? accepting.location ?? '' : '', notes: accepting.note ? `From ${nameOf(accepting.studentId)}: ${accepting.note}` : '' } : undefined} viewZone={zone} onSaved={(b) => void accepted(b)} />
     </section>
   );

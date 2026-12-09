@@ -141,7 +141,7 @@ export const platformApi = {
   reportInvoicePaid: <T>(token: string, id: string, info: { method?: string; note?: string }) => request<{ record: T }>('platform/invoices/report-paid', { token, body: { id, ...info } }),
   newFile: (token: string, file: { name: string; mime: string; size: number }) => request<{ file: { id: string; name: string; mime: string; size: number }; uploadUrl: string }>('platform/files', { token, body: file }),
   fileUrl: (token: string, id: string) => request<{ url: string }>(`platform/files/${encodeURIComponent(id)}`, { token }),
-  slots: <T>(token: string) => request<T>('platform/slots', { token }),
+  slots: <T>(token: string, moveOf?: string) => request<T>(moveOf ? `platform/slots?move=${encodeURIComponent(moveOf)}` : 'platform/slots', { token }),
   remove: (token: string, id: string) => request<void>('platform/records/delete', { method: 'POST', token, body: { id } }),
   addStudent: (token: string, input: { username: string; firstName: string; password?: string }) => request<{ user: PlatformPerson; recoveryCode: string; password?: string }>('platform/students', { token, body: input }),
 };

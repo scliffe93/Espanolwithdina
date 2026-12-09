@@ -236,7 +236,7 @@ export function LessonDetails({ b, dark, hideDate }: { b: Booking; dark?: boolea
 }
 
 /** A lesson in the calendar list. */
-export function LessonCard({ b, now, index = 0 }: { b: Booking; now: number; index?: number }) {
+export function LessonCard({ b, now, index = 0, actions }: { b: Booking; now: number; index?: number; actions?: ReactNode }) {
   const zone = browserZone();
   const d = new Date(b.startsAt);
   const cancelled = b.status === 'cancelled';
@@ -260,6 +260,7 @@ export function LessonCard({ b, now, index = 0 }: { b: Booking; now: number; ind
           <div className="mt-3 flex flex-wrap gap-2">
             {link && <a className="ctrl" href={b.location.trim()} target="_blank" rel="noopener noreferrer"><Icon name="video" size={15} /> Join the lesson</a>}
             <button className="ctrl" onClick={() => downloadIcs(b)}><Icon name="download" size={15} /> Add to calendar (.ics)</button>
+            {actions}
           </div>
         )}
       </div>

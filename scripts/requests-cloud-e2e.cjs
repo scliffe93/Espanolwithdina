@@ -47,6 +47,24 @@ async function login(p, user) {
   ok(/Booked/.test(await s.getByTestId('my-requests').innerText()) && (await s.getByTestId('cal-mine').count()) === 1, 'the student sees it booked, and in their calendar');
   const left = await api('platform/slots', null, d.token);
   ok(left.slots.length === slots.slots.length - 1, 'the booked time is no longer offered');
+
+  // The student asks to move that lesson; Dina moves it with one tap; the server has it at the new time.
+  await s.goto(BASE + '#/student/calendar'); await s.waitForTimeout(2500);
+  await s.getByTestId('lesson-move').first().click();
+  await s.locator('[data-testid="booking-calendar"][data-moving="true"]').waitFor({ timeout: 5000 }); await s.waitForTimeout(1500);
+  for (let i = 0; i < 3 && (await s.getByTestId('cal-slot').count()) === 0; i++) { await s.getByTestId('cal-week-next').click(); await s.waitForTimeout(300); }
+  await s.getByTestId('cal-slot').nth(1).click(); await s.getByTestId('request-note').fill('Ese día trabajo'); await s.getByTestId('request-send').click(); await s.waitForTimeout(1800);
+  ok((await s.getByTestId('move-asked').count()) === 1 && /Move to/.test(await s.getByTestId('my-requests').innerText()), 'the move request is saved on the server and the lesson says a new time was asked for');
+  const asked = (await api('platform/records?kind=request', null, d.token)).records.find((r) => r.moveOf && r.status === 'pending');
+  await t.reload(); await t.waitForTimeout(3000);
+  ok(/asks to move a lesson/.test(await t.getByTestId('lesson-request').innerText()), 'Dina sees the move request');
+  await t.getByTestId('request-accept').click(); await t.waitForTimeout(2500);
+  ok((await t.getByTestId('lesson-request').count()) === 0 && (await t.getByTestId('request-error').count()) === 0, 'Move it clears the request');
+  const bk = (await api('platform/records?kind=booking', null, d.token)).records.find((x) => x.id === asked?.moveOf);
+  ok(!!asked && bk && bk.startsAt === asked.startsAt && bk.status === 'scheduled', 'the lesson is at the new time on the server');
+  ok((await api('platform/slots', null, d.token)).slots.length === left.slots.length, 'the old time is free again and the new one taken');
+  await s.reload(); await s.waitForTimeout(3000);
+  ok(/Moved/.test(await s.getByTestId('my-requests').innerText()), 'the student sees it moved');
   ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors[0] : ''}`);
   await b.close();
 })();

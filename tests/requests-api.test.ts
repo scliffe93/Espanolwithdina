@@ -113,3 +113,67 @@ describe('what a student asks for', () => {
     expect((await ask('req-f2f-0004', info.slots[1].startsAt, { format: 'online', topic: 'El pasado' })).json.record).toMatchObject({ format: 'online', topic: 'El pasado' });
   });
 });
+
+describe('asking to move a lesson', () => {
+  const lesson = (startsAt: string, extra: Record<string, unknown> = {}) => ({ startsAt, durationMin: 60, tz: 'Europe/Madrid', format: 'in-person', location: 'Café Nero', topic: 'El pasado', prepNotes: '', status: 'scheduled', ...extra });
+  it('a student sees where their lesson could go, asks for one of those times, and the teacher moves it', async () => {
+    const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam'); const ana = await register('anneka', 'Anneka');
+    await put(dina.token, 'config', `config-${dina.id}`, dina.id, { availability: hours });
+    // Sam's lesson sits in Dina's hours: Wednesday 9 Dec at 18:00 Madrid.
+    expect((await put(dina.token, 'booking', 'bk-sam-000001', sam.id, lesson('2026-12-09T17:00:00.000Z'))).status).toBe(200);
+    const normal = (await call('platform/slots', { token: sam.token })).json;
+    expect(normal.moves).toBe(true);
+    expect(normal.slots.map((x: { startsAt: string }) => x.startsAt)).not.toContain('2026-12-09T17:00:00.000Z');
+    // For moving it, its own time is not in the way: 19:00 that day is free, and so is the hour before.
+    const m = await call('platform/slots?move=bk-sam-000001', { token: sam.token });
+    expect(m.json.moving).toEqual({ id: 'bk-sam-000001', startsAt: '2026-12-09T17:00:00.000Z', durationMin: 60 });
+    expect(m.json.slots.map((x: { startsAt: string }) => x.startsAt)).toEqual(expect.arrayContaining(['2026-12-09T16:00:00.000Z', '2026-12-09T18:00:00.000Z', '2026-12-16T16:00:00.000Z']));
+    // Nobody else can look at moving it, or ask to.
+    expect((await call('platform/slots?move=bk-sam-000001', { token: ana.token })).status).toBe(404);
+    const ask = (who: { token: string; id: string }, id: string, startsAt: string, extra: Record<string, unknown> = {}) => put(who.token, 'request', id, who.id, { moveOf: 'bk-sam-000001', startsAt, durationMin: 60, status: 'pending', ...extra });
+    expect((await ask(ana, 'req-ana-00001', '2026-12-16T16:00:00.000Z')).status).toBe(404);
+    // Not a free time, or a time that is not one of her steps.
+    expect((await ask(sam, 'req-sam-0009', '2026-12-10T16:00:00.000Z')).status).toBe(409);
+    expect((await ask(sam, 'req-sam-0008', '2026-12-16T16:30:00.000Z')).status).toBe(409);
+    // A free time: the server records the old time, and keeps the lesson's length, type, place and topic (whatever the app sent).
+    const r = await ask(sam, 'req-sam-0001', '2026-12-16T16:00:00.000Z', { durationMin: 30, format: 'online', location: 'elsewhere', topic: 'other', note: 'Tengo que trabajar el miércoles' });
+    expect(r.status).toBe(200);
+    expect(r.json.record).toMatchObject({ moveOf: 'bk-sam-000001', fromStartsAt: '2026-12-09T17:00:00.000Z', startsAt: '2026-12-16T16:00:00.000Z', durationMin: 60, format: 'in-person', location: 'Café Nero', topic: 'El pasado', note: 'Tengo que trabajar el miércoles', status: 'pending' });
+    // That new time is now taken for everyone else; and the same lesson cannot be asked about twice.
+    expect((await call('platform/slots', { token: ana.token })).json.slots.map((x: { startsAt: string }) => x.startsAt)).not.toContain('2026-12-16T16:00:00.000Z');
+    expect((await ask(sam, 'req-sam-0002', '2026-12-16T17:00:00.000Z')).status).toBe(409);
+    // Accepting is refused until the lesson itself is at the time asked (so an old app cannot book a second lesson).
+    expect((await put(dina.token, 'request', 'req-sam-0001', sam.id, { status: 'accepted', bookingId: 'bk-sam-000001' })).status).toBe(409);
+    await put(dina.token, 'booking', 'bk-sam-000009', sam.id, lesson('2026-12-16T16:00:00.000Z', { topic: 'Second lesson' }));
+    expect((await put(dina.token, 'request', 'req-sam-0001', sam.id, { status: 'accepted', bookingId: 'bk-sam-000009' })).status).toBe(409);
+    await put(dina.token, 'booking', 'bk-sam-000009', sam.id, lesson('2026-12-16T16:00:00.000Z', { status: 'cancelled' }));
+    // Dina moves the lesson to the time asked and marks the request accepted.
+    expect((await put(dina.token, 'booking', 'bk-sam-000001', sam.id, lesson('2026-12-16T16:00:00.000Z'))).status).toBe(200);
+    const a = await put(dina.token, 'request', 'req-sam-0001', sam.id, { status: 'accepted', bookingId: 'bk-sam-000001' });
+    expect(a.json.record).toMatchObject({ status: 'accepted', moveOf: 'bk-sam-000001' });
+    const left = (await call('platform/slots', { token: ana.token })).json.slots.map((x: { startsAt: string }) => x.startsAt);
+    expect(left).toContain('2026-12-09T17:00:00.000Z'); // the old time is free again
+    expect(left).not.toContain('2026-12-16T16:00:00.000Z');
+  });
+
+  it('only lessons still ahead and still booked can be moved; declining leaves the lesson where it was', async () => {
+    const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam');
+    await put(dina.token, 'config', `config-${dina.id}`, dina.id, { availability: hours });
+    await put(dina.token, 'booking', 'bk-sam-000001', sam.id, lesson('2026-12-09T17:00:00.000Z'));
+    await put(dina.token, 'booking', 'bk-sam-000002', sam.id, lesson('2026-12-07T06:00:00.000Z'));
+    await put(dina.token, 'booking', 'bk-sam-000003', sam.id, lesson('2026-12-10T17:00:00.000Z', { status: 'cancelled' }));
+    expect((await call('platform/slots?move=bk-sam-000002', { token: sam.token })).status).toBe(400); // already started
+    expect((await call('platform/slots?move=bk-sam-000003', { token: sam.token })).status).toBe(400); // cancelled
+    expect((await put(sam.token, 'request', 'req-sam-0001', sam.id, { moveOf: 'bk-sam-000003', startsAt: '2026-12-16T16:00:00.000Z', durationMin: 60, status: 'pending' })).status).toBe(400);
+    // Students still cannot change a lesson themselves.
+    expect((await put(sam.token, 'booking', 'bk-sam-000001', sam.id, lesson('2026-12-16T16:00:00.000Z'))).status).toBe(403);
+    const r = await put(sam.token, 'request', 'req-sam-0002', sam.id, { moveOf: 'bk-sam-000001', startsAt: '2026-12-16T16:00:00.000Z', durationMin: 60, status: 'pending' });
+    expect(r.status).toBe(200);
+    const d = await put(dina.token, 'request', 'req-sam-0002', sam.id, { status: 'declined', reply: 'Ese día no puedo' });
+    expect(d.json.record).toMatchObject({ status: 'declined', reply: 'Ese día no puedo', moveOf: 'bk-sam-000001' });
+    const bookings = (await call('platform/records?kind=booking', { token: sam.token })).json.records as { id: string; startsAt: string }[];
+    expect(bookings.find((b) => b.id === 'bk-sam-000001')?.startsAt).toBe('2026-12-09T17:00:00.000Z');
+    // Once answered, they can ask again.
+    expect((await put(sam.token, 'request', 'req-sam-0003', sam.id, { moveOf: 'bk-sam-000001', startsAt: '2026-12-16T17:00:00.000Z', durationMin: 60, status: 'pending' })).status).toBe(200);
+  });
+});

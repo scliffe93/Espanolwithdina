@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanAvailability, freeSlots, isFreeSlot, requestDetails, type Availability } from '../supabase/functions/_shared/availability';
+import { cleanAvailability, freeSlots, isFreeSlot, isFreeTime, requestDetails, type Availability } from '../supabase/functions/_shared/availability';
 
 // Monday 7 December 2026, 08:00 in Madrid (07:00 UTC).
 const NOW = Date.UTC(2026, 11, 7, 7, 0);
@@ -23,6 +23,23 @@ describe('free lesson slots', () => {
     expect(shown.some((x) => x.startsWith('Wed 9 Dec'))).toBe(false);
     expect(shown.some((x) => x.startsWith('Mon 14 Dec'))).toBe(false);
     expect(shown.filter((x) => x.startsWith('Mon 21 Dec'))).toEqual(['Mon 21 Dec, 09:00', 'Mon 21 Dec, 11:00']);
+  });
+  it('for moving a longer lesson: the usual start times, each with room for the whole lesson', () => {
+    // A 90-minute lesson: Monday 09:00–12:00 fits it at 09:00 and 10:00 (not 11:00); Wednesday 17:00–19:00 at 17:00 only.
+    const s = freeSlots(av(), [], NOW, 300, 90);
+    expect(s.filter((x) => madrid(x.startsAt).startsWith('Mon 14 Dec')).map((x) => madrid(x.startsAt))).toEqual(['Mon 14 Dec, 09:00', 'Mon 14 Dec, 10:00']);
+    expect(s.filter((x) => madrid(x.startsAt).startsWith('Wed 9 Dec')).map((x) => madrid(x.startsAt))).toEqual(['Wed 9 Dec, 17:00']);
+    expect(s.every((x) => x.durationMin === 90)).toBe(true);
+    // Something at 10:45 rules out 10:00 for 90 minutes but not 09:00.
+    const busy = [{ startsAt: '2026-12-14T09:45:00Z', durationMin: 15 }];
+    expect(isFreeTime(av(), busy, '2026-12-14T08:00:00.000Z', 90, NOW)).toBe(true);
+    expect(isFreeTime(av(), busy, '2026-12-14T09:00:00.000Z', 90, NOW)).toBe(false);
+    // Not on her usual steps, or past the end of her hours.
+    expect(isFreeTime(av(), [], '2026-12-14T08:30:00.000Z', 90, NOW)).toBe(false);
+    expect(isFreeTime(av(), [], '2026-12-14T10:00:00.000Z', 90, NOW)).toBe(false);
+    // A new request still has to be her usual length.
+    expect(isFreeSlot(av(), [], '2026-12-14T08:00:00.000Z', 90, NOW)).toBe(false);
+    expect(isFreeSlot(av(), [], '2026-12-14T08:00:00.000Z', 60, NOW)).toBe(true);
   });
   it('offers nothing when closed or with no hours', () => {
     expect(freeSlots(av({ open: false }), [], NOW)).toEqual([]);

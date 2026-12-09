@@ -1,5 +1,5 @@
 import { DEMO_TEACHER_ID } from './types';
-import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, requestDetails, type LessonFormat } from '../../../supabase/functions/_shared/availability';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, isFreeTime, requestDetails, type LessonFormat } from '../../../supabase/functions/_shared/availability';
 import type { AppState } from '../../types';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
 import { FILE_MAX_BYTES, fileMime } from './types';
@@ -19,8 +19,17 @@ import { checkBlock, cleanPlan, emptyWork, studentView, type LessonBlock, type L
 // ───────────────────────────────────────────────────────────────
 
 /** What a student sees when asking for a lesson. */
-export interface SlotsInfo { open: boolean; slotMin: number; tz: string; weeksAhead: number; noticeHours: number; slots: Slot[]; /** Missing from a server before lesson types. */ formats?: LessonFormat[]; inPersonNote?: string }
-export interface LessonRequestInput { startsAt: string; durationMin: number; format?: LessonFormat; location?: string; topic?: string; note?: string; tz?: string }
+export interface SlotsInfo {
+  open: boolean; slotMin: number; tz: string; weeksAhead: number; noticeHours: number; slots: Slot[];
+  /** Missing from a server before lesson types. */
+  formats?: LessonFormat[]; inPersonNote?: string;
+  /** Whether students can ask to move a lesson (missing from a server before that). */
+  moves?: boolean;
+  /** When the slots were asked for to move a lesson: that lesson. */
+  moving?: { id: string; startsAt: string; durationMin: number };
+}
+/** A new lesson, or with `moveOf` a new time for a lesson already booked (which keeps its length, type and place). */
+export interface LessonRequestInput { startsAt: string; durationMin: number; format?: LessonFormat; location?: string; topic?: string; note?: string; tz?: string; moveOf?: string }
 
 export class PlatformError extends Error {
   constructor(public code: 'forbidden' | 'not_found' | 'overlap' | 'invalid' | 'offline', message: string, public extra: Record<string, unknown> = {}) {
@@ -37,7 +46,7 @@ export interface PlatformBackend {
   studentProgress(studentId: string): Promise<AppState | null>;
   bookings(opts?: { studentId?: string; from?: string; to?: string; includeCancelled?: boolean }): Promise<Booking[]>;
   /** The lesson times students can ask for, from the teacher's hours (never who has the other times). */
-  lessonSlots(): Promise<SlotsInfo>;
+  lessonSlots(opts?: { moveOf?: string }): Promise<SlotsInfo>;
   /** Lesson requests: the teacher sees all, a student their own. Newest first. */
   lessonRequests(opts?: { studentId?: string }): Promise<LessonRequest[]>;
   /** A student asks for one of the free slots. */
@@ -217,13 +226,23 @@ export class DemoBackend implements PlatformBackend {
     return list.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }
 
-  async lessonSlots(): Promise<SlotsInfo> {
+  async lessonSlots(opts: { moveOf?: string } = {}): Promise<SlotsInfo> {
     const av = cleanAvailability(this.data.config?.availability);
     const open = av.open && av.weekly.length > 0;
-    return { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), slots: open ? freeSlots(av, this.busyTimes(), this.now()) : [] };
+    const moving = opts.moveOf ? this.lessonToMove(opts.moveOf) : null;
+    const slots = !open ? [] : moving ? freeSlots(av, this.busyTimes(moving.id), this.now(), 300, moving.durationMin) : freeSlots(av, this.busyTimes(), this.now());
+    return { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, moves: true, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), ...(moving ? { moving: { id: moving.id, startsAt: moving.startsAt, durationMin: moving.durationMin } } : {}), slots };
   }
-  private busyTimes(exceptId = '') {
-    return [...this.data.bookings.filter((b) => b.status === 'scheduled'), ...(this.data.requests ?? []).filter((r) => r.status === 'pending' && r.id !== exceptId)].map((b) => ({ startsAt: b.startsAt, durationMin: b.durationMin }));
+  private busyTimes(...exceptIds: string[]) {
+    return [...this.data.bookings.filter((b) => b.status === 'scheduled' && !exceptIds.includes(b.id)), ...(this.data.requests ?? []).filter((r) => r.status === 'pending' && !exceptIds.includes(r.id))].map((b) => ({ startsAt: b.startsAt, durationMin: b.durationMin }));
+  }
+  /** A lesson a student asks to move: theirs, still booked, and not started yet. */
+  private lessonToMove(id: string) {
+    const b = this.data.bookings.find((x) => x.id === id && (this.isTeacher() || x.studentId === this.actor.id));
+    if (!b) throw new PlatformError('not_found', 'Lesson not found.');
+    if (b.status !== 'scheduled') throw new PlatformError('invalid', 'That lesson is not booked any more.');
+    if (!(Date.parse(b.startsAt) > this.now())) throw new PlatformError('invalid', 'That lesson has already started.');
+    return b;
   }
   async lessonRequests(opts: { studentId?: string } = {}) {
     let list = (this.data.requests ?? []).filter((r) => this.isTeacher() || r.studentId === this.actor.id);
@@ -233,6 +252,7 @@ export class DemoBackend implements PlatformBackend {
   async requestLesson(input: LessonRequestInput) {
     if (this.isTeacher()) throw new PlatformError('forbidden', 'Students ask for lessons; you can book one directly.');
     const av = cleanAvailability(this.data.config?.availability);
+    if (input.moveOf) return this.requestMove(input, av);
     if (!isFreeSlot(av, this.busyTimes(), input.startsAt, input.durationMin, this.now())) throw new PlatformError('invalid', 'That time is no longer free. Please choose another.');
     if ((this.data.requests ?? []).filter((r) => r.studentId === this.actor.id && r.status === 'pending').length >= MAX_PENDING_REQUESTS) throw new PlatformError('invalid', `You already have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one.`);
     const details = requestDetails(input as unknown as Record<string, unknown>, av);
@@ -240,6 +260,18 @@ export class DemoBackend implements PlatformBackend {
     const r: LessonRequest = { id: uid(), studentId: this.actor.id, teacherId: this.data.people.find((p) => p.role === 'teacher')?.id, startsAt: new Date(Date.parse(input.startsAt)).toISOString(), durationMin: input.durationMin, tz: input.tz ?? '', ...details, status: 'pending', createdAt: this.iso(), updatedAt: this.iso() };
     await this.commit((d) => { d.requests = [...(d.requests ?? []), r]; });
     await this.logActivity('lesson', `Lesson requested: ${new Date(r.startsAt).toUTCString().slice(0, 22)}`, r.studentId);
+    return r;
+  }
+  private async requestMove(input: LessonRequestInput, av: ReturnType<typeof cleanAvailability>) {
+    const b = this.lessonToMove(input.moveOf!);
+    const waiting = (this.data.requests ?? []).filter((r) => r.studentId === this.actor.id && r.status === 'pending');
+    if (waiting.some((r) => r.moveOf === b.id)) throw new PlatformError('invalid', 'You have already asked to move this lesson. Cancel that request first.');
+    if (!av.open || !isFreeTime(av, this.busyTimes(b.id), input.startsAt, b.durationMin, this.now())) throw new PlatformError('invalid', 'That time is no longer free. Please choose another.');
+    if (waiting.length >= MAX_PENDING_REQUESTS) throw new PlatformError('invalid', `You already have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one.`);
+    const note = (input.note ?? '').trim().slice(0, 300), topic = b.topic.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const r: LessonRequest = { id: uid(), studentId: this.actor.id, teacherId: b.teacherId, startsAt: new Date(Date.parse(input.startsAt)).toISOString(), durationMin: b.durationMin, tz: input.tz ?? '', moveOf: b.id, fromStartsAt: b.startsAt, format: b.format === 'in-person' ? 'in-person' : 'online', ...(b.format === 'in-person' && b.location ? { location: b.location.slice(0, 120) } : {}), ...(topic ? { topic } : {}), ...(note ? { note } : {}), status: 'pending', createdAt: this.iso(), updatedAt: this.iso() };
+    await this.commit((d) => { d.requests = [...(d.requests ?? []), r]; });
+    await this.logActivity('lesson', `Asked to move a lesson to ${new Date(r.startsAt).toUTCString().slice(0, 22)}`, r.studentId);
     return r;
   }
   async cancelLessonRequest(id: string) {
@@ -254,6 +286,10 @@ export class DemoBackend implements PlatformBackend {
     this.assertTeacher();
     const cur = (this.data.requests ?? []).find((r) => r.id === id);
     if (!cur) throw new PlatformError('not_found', 'Request not found.');
+    if (answer.status === 'accepted' && cur.moveOf) {
+      const bk = this.data.bookings.find((b) => b.id === cur.moveOf);
+      if (answer.bookingId !== cur.moveOf || !bk || bk.status !== 'scheduled' || Date.parse(bk.startsAt) !== Date.parse(cur.startsAt)) throw new PlatformError('invalid', 'This asks to move a lesson already booked. Move that lesson to the time asked, then accept.');
+    }
     const next: LessonRequest = { ...cur, status: answer.status, ...(answer.status === 'declined' && answer.reply?.trim() ? { reply: answer.reply.trim().slice(0, 300) } : {}), ...(answer.bookingId ? { bookingId: answer.bookingId } : {}), updatedAt: this.iso() };
     await this.commit((d) => { d.requests = (d.requests ?? []).map((r) => (r.id === id ? next : r)); });
     return next;

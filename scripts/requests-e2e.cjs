@@ -82,6 +82,35 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await go('#/student/calendar'); await p.waitForTimeout(800);
   ok((await p.getByTestId('cal-mine').count()) >= 1 && /Speaking for my trip/.test(await p.locator('main').innerText()), 'the accepted lesson is in Sam’s calendar and lessons');
 
+  // Sam asks to move a lesson to another of Dina's free times; Dina moves it with one tap.
+  ok((await p.locator('button[data-testid="cal-mine"]').count()) >= 1, 'Sam’s lessons in the calendar can be tapped to change the time');
+  const moveCard = p.locator('li[aria-label]').filter({ has: p.getByTestId('lesson-move') }).first();
+  const movedTopic = (await moveCard.getAttribute('aria-label')).split(',')[0];
+  await moveCard.getByTestId('lesson-move').click();
+  await p.locator('[data-testid="booking-calendar"][data-moving="true"]').waitFor({ timeout: 5000 }); await p.waitForTimeout(800);
+  ok(/Choose a new time/.test(await p.getByTestId('booking-calendar').innerText()) && /could move to/.test(await p.getByTestId('move-banner').innerText()), `Change the time opens the calendar to choose a new time (${(await p.getByTestId('move-banner').innerText()).trim()})`);
+  for (let i = 0; i < 3 && (await p.getByTestId('cal-slot').count()) === 0; i++) { await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300); }
+  await p.getByTestId('booking-calendar').screenshot({ path: OUT + '/requests-move-calendar.png' });
+  await p.getByTestId('cal-slot').first().click(); await p.getByTestId('request-sheet').waitFor();
+  ok((await p.getByTestId('move-summary').count()) === 1 && (await p.getByTestId('request-format-in-person').count()) === 0 && (await p.getByTestId('request-topic').count()) === 0, 'moving asks only for a note: the lesson keeps its length, type and place');
+  await p.getByTestId('request-note').fill('Tengo que trabajar tarde');
+  await p.locator('[role=dialog]').screenshot({ path: OUT + '/requests-move-sheet.png' });
+  await p.getByTestId('request-send').click(); await p.waitForTimeout(1200);
+  const moveReq = p.locator('[data-testid="my-request"][data-status="pending"]').filter({ hasText: 'Move to' });
+  ok((await moveReq.count()) === 1 && (await p.getByTestId('move-asked').count()) === 1 && (await p.locator('[data-testid="booking-calendar"][data-moving="true"]').count()) === 0, 'the request waits, and the lesson says a new time has been asked for');
+  const target = ((await moveReq.innerText()).match(/Move to (.+?) · was/) || [])[1];
+
+  await as('dina'); await go('#/teach');
+  const moveRow = p.getByTestId('lesson-request').filter({ hasText: 'asks to move a lesson' }); await moveRow.first().waitFor({ timeout: 8000 });
+  const moveText = await moveRow.innerText();
+  ok(/Booked now for/.test(moveText) && /Tengo que trabajar tarde/.test(moveText) && /Move it/.test(moveText), 'Dina sees the old time, the new time and the note');
+  await p.getByTestId('lesson-requests').screenshot({ path: OUT + '/requests-move-teacher.png' });
+  await moveRow.getByTestId('request-accept').click(); await p.waitForTimeout(1500);
+  ok((await p.getByTestId('lesson-requests').count()) === 0 && (await p.getByTestId('request-error').count()) === 0, 'one tap moves the lesson and clears the request');
+
+  await as('sam'); await go('#/student/calendar'); await p.waitForTimeout(800);
+  ok(/Moved/.test(await p.getByTestId('my-requests').innerText()) && !!target && (await p.locator(`li[aria-label^="${movedTopic}, ${target}"]`).count()) === 1, `Sam sees the lesson at its new time (${movedTopic}: ${target})`);
+
   // The two reflexive drills: forms first, then reflexive or not.
   await go('#/verbs');
   { const m = await p.locator('main').innerText(); ok(/Reflexive verbs/i.test(m) && /Reflexive or not/i.test(m), 'the verb gym has both reflexive drills'); }

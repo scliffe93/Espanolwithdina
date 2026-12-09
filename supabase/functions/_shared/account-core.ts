@@ -21,7 +21,7 @@ import { followUpFor, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
-import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, requestDetails, type Busy } from './availability.ts';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, isFreeTime, requestDetails, type Busy } from './availability.ts';
 
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -551,9 +551,18 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     // Lesson requests: the teacher whose hours students ask for, her hours, and the times already taken.
     const mainTeacher = async () => (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher' order by created_at limit 1"))[0]?.id ?? null;
     const availabilityOf = async (teacherId: string) => { const rows = await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'config' and id = $1", [`config-${teacherId}`]); return cleanAvailability(rows[0] ? parseRow(rows[0]).availability : null); };
-    const busyTimes = async (teacherId: string, exceptId = ''): Promise<Busy[]> => {
+    const busyTimes = async (teacherId: string, ...exceptIds: string[]): Promise<Busy[]> => {
       const rows = await db.query<{ data: unknown; kind: string }>("select data, kind from public.lwd_platform where (kind = 'booking' and teacher_id = $1) or kind = 'request'", [teacherId]);
-      return rows.map((r) => ({ kind: r.kind, d: parseRow(r) })).filter(({ kind, d }) => d.id !== exceptId && (kind === 'booking' ? d.status === 'scheduled' : d.status === 'pending')).map(({ d }) => ({ startsAt: str(d.startsAt), durationMin: Number(d.durationMin) || 0 }));
+      return rows.map((r) => ({ kind: r.kind, d: parseRow(r) })).filter(({ kind, d }) => !exceptIds.includes(str(d.id)) && (kind === 'booking' ? d.status === 'scheduled' : d.status === 'pending')).map(({ d }) => ({ startsAt: str(d.startsAt), durationMin: Number(d.durationMin) || 0 }));
+    };
+    // A lesson a student asks to move: theirs (any lesson, for the teacher), still booked, and not started yet.
+    const lessonToMove = async (bookingId: string) => {
+      const rows = await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'booking' and id = $1 and (student_id = $2 or $3::boolean)", [bookingId, user.id, isTeacher]);
+      if (!rows[0]) throw new HttpError(404, 'not_found', 'Lesson not found.');
+      const bk = parseRow(rows[0]);
+      if (bk.status !== 'scheduled') throw new HttpError(400, 'invalid', 'That lesson is not booked any more.');
+      if (!(Date.parse(str(bk.startsAt)) > now())) throw new HttpError(400, 'invalid', 'That lesson has already started.');
+      return bk;
     };
     const studentExists = async (id: string) => UUID.test(id) && (await db.query("select 1 from public.lwd_users where id = $1 and role = 'student'", [id])).length > 0;
     const qs = new URL(req.url).searchParams;
@@ -642,7 +651,11 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       if (!teacherId) return { status: 200, json: { open: false, slots: [] } };
       const av = await availabilityOf(teacherId);
       const open = av.open && av.weekly.length > 0;
-      return { status: 200, json: { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), slots: open ? freeSlots(av, await busyTimes(teacherId), now()) : [] } };
+      // ?move=<lesson id>: the times that lesson could move to (its own length, and its own time counts as free).
+      const moveOf = qs.get('move') ?? '';
+      const moving = moveOf ? await lessonToMove(moveOf) : null;
+      const slots = !open ? [] : moving ? freeSlots(av, await busyTimes(teacherId, moveOf), now(), 300, Number(moving.durationMin) || av.slotMin) : freeSlots(av, await busyTimes(teacherId), now());
+      return { status: 200, json: { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, moves: true, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), ...(moving ? { moving: { id: moveOf, startsAt: str(moving.startsAt), durationMin: Number(moving.durationMin) } } : {}), slots } };
     }
 
     if (path === 'platform/records' && method === 'GET') {
@@ -688,7 +701,18 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         const teacherId = isTeacher ? user.id : await mainTeacher();
         if (!teacherId) throw new HttpError(400, 'invalid', 'There is no teacher to ask yet.');
         const status = str(rec.status);
-        if (!isTeacher && !prev) {
+        if (!isTeacher && !prev && str(rec.moveOf)) {
+          // Asking to move one of their lessons to another free time. It keeps its length, type and place.
+          if (status !== 'pending') throw new HttpError(400, 'invalid', 'A new request starts as waiting.');
+          const moveOf = str(rec.moveOf), bk = await lessonToMove(moveOf), startsAt = str(rec.startsAt), durationMin = Number(bk.durationMin);
+          const waiting = (await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'request' and student_id = $1", [user.id])).map(parseRow).filter((d) => d.status === 'pending');
+          if (waiting.some((d) => d.moveOf === moveOf)) throw new HttpError(409, 'already_asked', 'You have already asked to move this lesson. Cancel that request first.');
+          const av = await availabilityOf(teacherId);
+          if (!av.open || !isFreeTime(av, await busyTimes(teacherId, id, moveOf), startsAt, durationMin, now())) throw new HttpError(409, 'taken', 'That time is no longer free. Please choose another.');
+          if (waiting.length >= MAX_PENDING_REQUESTS) throw new HttpError(429, 'too_many', `You already have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one.`);
+          const note = str(rec.note).trim().slice(0, 300), topic = str(bk.topic).replace(/\s+/g, ' ').trim().slice(0, 120);
+          rec = { id, studentId, teacherId, startsAt: new Date(Date.parse(startsAt)).toISOString(), durationMin, tz: str(rec.tz).slice(0, 64), moveOf, fromStartsAt: str(bk.startsAt), format: bk.format === 'in-person' ? 'in-person' : 'online', ...(bk.format === 'in-person' && str(bk.location) ? { location: str(bk.location).slice(0, 120) } : {}), ...(topic ? { topic } : {}), ...(note ? { note } : {}), status: 'pending', createdAt: iso(now()), updatedAt: iso(now()) };
+        } else if (!isTeacher && !prev) {
           if (status !== 'pending') throw new HttpError(400, 'invalid', 'A new request starts as waiting.');
           const startsAt = str(rec.startsAt), durationMin = Number(rec.durationMin);
           const av = await availabilityOf(teacherId);
@@ -704,6 +728,11 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         } else {
           if (!prev) throw new HttpError(404, 'not_found', 'Unknown request.');
           if (status !== 'accepted' && status !== 'declined') throw new HttpError(400, 'invalid', 'Accept or decline the request.');
+          if (status === 'accepted' && prev.moveOf) {
+            // Accepting a move means the lesson itself has moved: never a second lesson booked beside it.
+            const bk = (await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'booking' and id = $1", [str(prev.moveOf)])).map(parseRow)[0];
+            if (str(rec.bookingId) !== str(prev.moveOf) || !bk || bk.status !== 'scheduled' || Date.parse(str(bk.startsAt)) !== Date.parse(str(prev.startsAt))) throw new HttpError(409, 'not_moved', 'This asks to move a lesson already booked. Move that lesson to the time asked, then accept.');
+          }
           rec = { ...prev, id, studentId, teacherId, status, ...(status === 'declined' && str(rec.reply).trim() ? { reply: str(rec.reply).trim().slice(0, 300) } : {}), ...(status === 'accepted' && str(rec.bookingId) ? { bookingId: str(rec.bookingId).slice(0, 64) } : {}), updatedAt: iso(now()) };
         }
       }
@@ -776,7 +805,11 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
           const was = (prev?.live as { on?: boolean } | undefined)?.on === true, is = (rec.live as { on?: boolean }).on === true;
           if (is && !was) msg = { title: `${from} has opened your lesson`, body: `${clip(rec.title)}. Tap to join on this device.`, url: `#/student/room/${id}`, tag: `lesson-${id}` };
         } else if (kind === 'request') {
-          if (rec.status === 'declined' && prev?.status === 'pending') msg = { title: 'Lesson request declined', body: clip(rec.reply) || `${from} can’t do that time. Open the app to choose another.`, url: '#/student', tag: `req-${id}` };
+          if (rec.status === 'declined' && prev?.status === 'pending') {
+            msg = prev.moveOf
+              ? { title: 'Time change not possible', body: clip(rec.reply) || `${from} can’t move your lesson to that time, so it stays as booked.`, url: '#/student/calendar', tag: `req-${id}` }
+              : { title: 'Lesson request declined', body: clip(rec.reply) || `${from} can’t do that time. Open the app to choose another.`, url: '#/student', tag: `req-${id}` };
+          }
         } else if (kind === 'student') {
           const had = new Set(Array.isArray(prev?.unlocked) ? (prev!.unlocked as unknown[]) : []);
           const added = rec.stepped === true && Array.isArray(rec.unlocked) ? (rec.unlocked as unknown[]).filter((x) => !had.has(x)) : [];
@@ -791,8 +824,9 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       if (kind === 'request' && !isTeacher && !prev) {
         const teachers = (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher'")).map((r) => r.id);
         const tz = (await availabilityOf(str(rec.teacherId))).tz;
-        const when = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(str(rec.startsAt)));
-        await notify(teachers, { title: `Lesson request from ${user.first_name}`, body: `${when}, ${rec.format === 'in-person' ? `face to face (${clip(rec.location, 40)})` : 'online'}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
+        const fmt = (at: unknown) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(str(at)));
+        if (rec.moveOf) await notify(teachers, { title: `${user.first_name} asks to move a lesson`, body: `From ${fmt(rec.fromStartsAt)} to ${fmt(rec.startsAt)}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
+        else await notify(teachers, { title: `Lesson request from ${user.first_name}`, body: `${fmt(rec.startsAt)}, ${rec.format === 'in-person' ? `face to face (${clip(rec.location, 40)})` : 'online'}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
       }
       return { status: 200, json: { record: rec } };
     }

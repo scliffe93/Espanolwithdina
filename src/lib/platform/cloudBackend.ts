@@ -97,8 +97,8 @@ class CloudBackend implements PlatformBackend {
     return [...list].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   }
 
-  async lessonSlots(): Promise<SlotsInfo> {
-    return this.wrap(() => platformApi.slots<SlotsInfo>(this.token));
+  async lessonSlots(opts: { moveOf?: string } = {}): Promise<SlotsInfo> {
+    return this.wrap(() => platformApi.slots<SlotsInfo>(this.token, opts.moveOf));
   }
   /** Requests change from the other side at any time, so they are always fetched fresh, never from the cache. */
   private freshRequests(studentId?: string) {
@@ -109,6 +109,7 @@ class CloudBackend implements PlatformBackend {
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
   async requestLesson(input: LessonRequestInput) {
+    if (input.moveOf) return this.put<LessonRequest>('request', `req-${uid()}`, this.actor.id, { id: '', studentId: this.actor.id, moveOf: input.moveOf, startsAt: input.startsAt, durationMin: input.durationMin, note: input.note ?? '', tz: input.tz ?? '', status: 'pending', createdAt: '', updatedAt: '' });
     return this.put<LessonRequest>('request', `req-${uid()}`, this.actor.id, { id: '', studentId: this.actor.id, startsAt: input.startsAt, durationMin: input.durationMin, ...(input.format ? { format: input.format } : {}), ...(input.location ? { location: input.location } : {}), ...(input.topic ? { topic: input.topic } : {}), note: input.note ?? '', tz: input.tz ?? '', status: 'pending', createdAt: '', updatedAt: '' });
   }
   async cancelLessonRequest(id: string) {

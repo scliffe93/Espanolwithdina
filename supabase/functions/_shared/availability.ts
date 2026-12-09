@@ -51,6 +51,9 @@ export interface LessonRequest {
   /** The teacher's answer when she declines. */
   reply?: string;
   bookingId?: string;
+  /** Set when the student asks to move a lesson already booked: that lesson's id, and its time when they asked. */
+  moveOf?: string;
+  fromStartsAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -103,8 +106,10 @@ const weekday = (date: string) => { const d = new Date(`${date}T12:00:00Z`).getU
 /**
  * Every lesson a student could ask for: the teacher's weekly hours cut into lessons of her length, from the notice
  * period until her horizon, leaving out blocked times and anything overlapping a lesson or a request already made.
+ * `lengthMin` is for moving a lesson of another length: the times still start on her usual steps, but each must
+ * have room for the whole lesson.
  */
-export function freeSlots(av: Availability, busy: Busy[], nowMs: number, limit = 300): Slot[] {
+export function freeSlots(av: Availability, busy: Busy[], nowMs: number, limit = 300, lengthMin = av.slotMin): Slot[] {
   if (!av.open || !av.weekly.length) return [];
   const earliest = nowMs + av.noticeHours * 3_600_000;
   const today = localDate(nowMs, av.tz);
@@ -115,23 +120,28 @@ export function freeSlots(av: Availability, busy: Busy[], nowMs: number, limit =
     const blocks = av.blocked.filter((b) => b.from <= date && date <= b.to);
     if (blocks.some((b) => !b.start)) continue; // the whole day is blocked
     for (const w of av.weekly.filter((x) => x.day === weekday(date)).sort((a, b) => a.start.localeCompare(b.start))) {
-      for (let t = mins(w.start); t + av.slotMin <= mins(w.end); t += av.slotMin) {
+      for (let t = mins(w.start); t + lengthMin <= mins(w.end); t += av.slotMin) {
         const hh = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-        const start = zonedMs(date, hh, av.tz), end = start + av.slotMin * 60_000;
+        const start = zonedMs(date, hh, av.tz), end = start + lengthMin * 60_000;
         if (start < earliest) continue;
-        if (blocks.some((b) => t < mins(b.end!) && mins(b.start!) < t + av.slotMin)) continue;
+        if (blocks.some((b) => t < mins(b.end!) && mins(b.start!) < t + lengthMin)) continue;
         if (taken.some(([s, e]) => start < e && s < end)) continue;
-        if (!out.some((o) => Date.parse(o.startsAt) === start)) out.push({ startsAt: new Date(start).toISOString(), durationMin: av.slotMin });
+        if (!out.some((o) => Date.parse(o.startsAt) === start)) out.push({ startsAt: new Date(start).toISOString(), durationMin: lengthMin });
       }
     }
   }
   return out.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, limit);
 }
 
-/** Whether a student may ask for exactly this lesson now. */
+/** Whether a student may ask for exactly this lesson now: one of her free times, of her usual length. */
 export function isFreeSlot(av: Availability, busy: Busy[], startsAt: string, durationMin: number, nowMs: number): boolean {
+  return durationMin === av.slotMin && isFreeTime(av, busy, startsAt, durationMin, nowMs);
+}
+
+/** Whether a lesson of this length could start at this time (used when moving a lesson, which keeps its length). */
+export function isFreeTime(av: Availability, busy: Busy[], startsAt: string, durationMin: number, nowMs: number): boolean {
   const at = Date.parse(startsAt);
-  return Number.isFinite(at) && freeSlots(av, busy, nowMs, 2000).some((s) => Date.parse(s.startsAt) === at && s.durationMin === durationMin);
+  return Number.isFinite(at) && durationMin >= 5 && durationMin <= 600 && freeSlots(av, busy, nowMs, Infinity, durationMin).some((s) => Date.parse(s.startsAt) === at);
 }
 
 /**
