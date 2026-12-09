@@ -100,6 +100,18 @@ describe('choosing a time and length freely', () => {
     // A lesson can run from one set of hours into the next when they touch.
     expect(isFreeSlot(flex({ weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '12:00', end: '14:00' }] }), [], iso('2026-12-14T11:30'), 60, NOW)).toBe(true);
   });
+  it('on the half hours even when that leaves a gap too short for another lesson', () => {
+    // Tuesday 15 Dec: free from 08:30 to 13:00, with an hour's lesson booked at 08:30.
+    const tue = flex({ weekly: [{ day: 2, start: '08:30', end: '13:00' }] });
+    const busy = [{ startsAt: iso('2026-12-15T08:30'), durationMin: 60 }];
+    expect(isFreeSlot(tue, busy, iso('2026-12-15T10:30'), 60, NOW)).toBe(true); // leaves 09:30–10:30 free
+    expect(isFreeSlot(tue, busy, iso('2026-12-15T10:30'), 90, NOW)).toBe(true); // an hour and a half, to 12:00
+    expect(isFreeSlot(tue, busy, iso('2026-12-15T09:00'), 60, NOW)).toBe(false); // runs into the 08:30 lesson
+    const [w] = freeWindows(tue, busy, NOW).filter((x) => x.startsAt.startsWith('2026-12-15'));
+    const hh = (m: number) => startTimes(w, m, 30, 'Europe/Madrid').map((t) => madrid(new Date(t).toISOString()).slice(-5));
+    expect(hh(60)).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30', '12:00']);
+    expect(hh(90)).toEqual(['09:30', '10:00', '10:30', '11:00', '11:30']);
+  });
   it('lists the start times in a stretch for a length, on the clock or from the stretch’s own start', () => {
     const w = { startsAt: iso('2026-12-14T09:10'), endsAt: iso('2026-12-14T11:00') };
     expect(startTimes(w, 45, 30, 'Europe/Madrid').map((t) => madrid(new Date(t).toISOString()).slice(-5))).toEqual(['09:30', '10:00']);
