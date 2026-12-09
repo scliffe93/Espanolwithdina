@@ -1,7 +1,7 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput } from './backend';
+import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
 import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
@@ -108,8 +108,8 @@ class CloudBackend implements PlatformBackend {
     const list = await this.freshRequests(this.isTeacher() ? opts.studentId : undefined);
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
-  async requestLesson(input: { startsAt: string; durationMin: number; note?: string; tz?: string }) {
-    return this.put<LessonRequest>('request', `req-${uid()}`, this.actor.id, { id: '', studentId: this.actor.id, startsAt: input.startsAt, durationMin: input.durationMin, note: input.note ?? '', tz: input.tz ?? '', status: 'pending', createdAt: '', updatedAt: '' });
+  async requestLesson(input: LessonRequestInput) {
+    return this.put<LessonRequest>('request', `req-${uid()}`, this.actor.id, { id: '', studentId: this.actor.id, startsAt: input.startsAt, durationMin: input.durationMin, ...(input.format ? { format: input.format } : {}), ...(input.location ? { location: input.location } : {}), ...(input.topic ? { topic: input.topic } : {}), note: input.note ?? '', tz: input.tz ?? '', status: 'pending', createdAt: '', updatedAt: '' });
   }
   async cancelLessonRequest(id: string) {
     const cur = (await this.freshRequests()).find((r) => r.id === id);

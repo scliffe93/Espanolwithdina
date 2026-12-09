@@ -21,7 +21,7 @@ import { followUpFor, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
-import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, type Busy } from './availability.ts';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, requestDetails, type Busy } from './availability.ts';
 
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -642,7 +642,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       if (!teacherId) return { status: 200, json: { open: false, slots: [] } };
       const av = await availabilityOf(teacherId);
       const open = av.open && av.weekly.length > 0;
-      return { status: 200, json: { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, slots: open ? freeSlots(av, await busyTimes(teacherId), now()) : [] } };
+      return { status: 200, json: { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), slots: open ? freeSlots(av, await busyTimes(teacherId), now()) : [] } };
     }
 
     if (path === 'platform/records' && method === 'GET') {
@@ -691,10 +691,13 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         if (!isTeacher && !prev) {
           if (status !== 'pending') throw new HttpError(400, 'invalid', 'A new request starts as waiting.');
           const startsAt = str(rec.startsAt), durationMin = Number(rec.durationMin);
-          if (!isFreeSlot(await availabilityOf(teacherId), await busyTimes(teacherId, id), startsAt, durationMin, now())) throw new HttpError(409, 'taken', 'That time is no longer free. Please choose another.');
+          const av = await availabilityOf(teacherId);
+          if (!isFreeSlot(av, await busyTimes(teacherId, id), startsAt, durationMin, now())) throw new HttpError(409, 'taken', 'That time is no longer free. Please choose another.');
+          const details = requestDetails(rec, av);
+          if ('error' in details) throw new HttpError(400, 'invalid', details.error);
           const waiting = (await db.query<{ data: unknown }>("select data from public.lwd_platform where kind = 'request' and student_id = $1", [user.id])).map(parseRow).filter((d) => d.status === 'pending');
           if (waiting.length >= MAX_PENDING_REQUESTS) throw new HttpError(429, 'too_many', `You already have ${MAX_PENDING_REQUESTS} requests waiting. Wait for an answer, or cancel one.`);
-          rec = { id, studentId, teacherId, startsAt: new Date(Date.parse(startsAt)).toISOString(), durationMin, tz: str(rec.tz).slice(0, 64), note: str(rec.note).trim().slice(0, 300), status: 'pending', createdAt: iso(now()), updatedAt: iso(now()) };
+          rec = { id, studentId, teacherId, startsAt: new Date(Date.parse(startsAt)).toISOString(), durationMin, tz: str(rec.tz).slice(0, 64), ...details, status: 'pending', createdAt: iso(now()), updatedAt: iso(now()) };
         } else if (!isTeacher) {
           if (prev!.status !== 'pending' || status !== 'cancelled') throw new HttpError(400, 'invalid', 'Only a waiting request can be cancelled.');
           rec = { ...prev!, id, studentId, status: 'cancelled', updatedAt: iso(now()) };
@@ -789,7 +792,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         const teachers = (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher'")).map((r) => r.id);
         const tz = (await availabilityOf(str(rec.teacherId))).tz;
         const when = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(str(rec.startsAt)));
-        await notify(teachers, { title: `Lesson request from ${user.first_name}`, body: `${when}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
+        await notify(teachers, { title: `Lesson request from ${user.first_name}`, body: `${when}, ${rec.format === 'in-person' ? `face to face (${clip(rec.location, 40)})` : 'online'}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
       }
       return { status: 200, json: { record: rec } };
     }

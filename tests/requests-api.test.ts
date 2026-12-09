@@ -92,3 +92,24 @@ describe('lesson requests', () => {
     expect((await put(dina.token, 'request', 'req-sam-0001', sam.id, { status: 'pending' })).status).toBe(400);
   });
 });
+
+describe('what a student asks for', () => {
+  it('online or face to face as the teacher offers, where to meet, and what to work on reach her', async () => {
+    const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam');
+    await put(dina.token, 'config', `config-${dina.id}`, dina.id, { availability: { ...hours, formats: ['online', 'in-person'], inPersonNote: 'Leeds city centre' } });
+    const info = (await call('platform/slots', { token: sam.token })).json;
+    expect(info).toMatchObject({ formats: ['online', 'in-person'], inPersonNote: 'Leeds city centre' });
+    const at = info.slots[0].startsAt;
+    const ask = (id: string, startsAt: string, data: Record<string, unknown>) => put(sam.token, 'request', id, sam.id, { startsAt, durationMin: 60, status: 'pending', ...data });
+    expect((await ask('req-f2f-0001', at, { format: 'in-person', location: '' })).status).toBe(400);
+    const r = await ask('req-f2f-0002', at, { format: 'in-person', location: 'Café Nero, Briggate', topic: 'Speaking for my trip', note: 'Vale' });
+    expect(r.status).toBe(200);
+    expect(r.json.record).toMatchObject({ format: 'in-person', location: 'Café Nero, Briggate', topic: 'Speaking for my trip', note: 'Vale' });
+    const seen = (await call('platform/records?kind=request', { token: dina.token })).json.records[0];
+    expect(seen).toMatchObject({ format: 'in-person', location: 'Café Nero, Briggate', topic: 'Speaking for my trip' });
+    // When she only offers online, a face-to-face request is refused.
+    await put(dina.token, 'config', `config-${dina.id}`, dina.id, { availability: { ...hours, formats: ['online'] } });
+    expect((await ask('req-f2f-0003', info.slots[1].startsAt, { format: 'in-person', location: 'Leeds' })).status).toBe(400);
+    expect((await ask('req-f2f-0004', info.slots[1].startsAt, { format: 'online', topic: 'El pasado' })).json.record).toMatchObject({ format: 'online', topic: 'El pasado' });
+  });
+});

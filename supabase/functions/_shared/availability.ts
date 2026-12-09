@@ -23,7 +23,12 @@ export interface Availability {
   noticeHours: number;
   /** How far ahead students can ask. */
   weeksAhead: number;
+  /** Which kinds of lesson she offers. */
+  formats: LessonFormat[];
+  /** For face-to-face lessons: where she teaches, shown to students (e.g. "Leeds city centre, or your home nearby"). */
+  inPersonNote?: string;
 }
+export type LessonFormat = 'online' | 'in-person';
 export interface Busy { startsAt: string; durationMin: number }
 export interface Slot { startsAt: string; durationMin: number }
 
@@ -36,6 +41,11 @@ export interface LessonRequest {
   durationMin: number;
   /** The student's own time zone, for showing it back to them. */
   tz?: string;
+  /** Online or face to face, and for face to face where the student would like to meet. */
+  format?: LessonFormat;
+  location?: string;
+  /** What the student would like to work on. */
+  topic?: string;
   note?: string;
   status: RequestStatus;
   /** The teacher's answer when she declines. */
@@ -45,7 +55,7 @@ export interface LessonRequest {
   updatedAt: string;
 }
 
-export const DEFAULT_AVAILABILITY: Availability = { open: false, weekly: [], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 4 };
+export const DEFAULT_AVAILABILITY: Availability = { open: false, weekly: [], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 4, formats: ['online', 'in-person'] };
 export const MAX_PENDING_REQUESTS = 3;
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -65,7 +75,9 @@ export function cleanAvailability(raw: unknown): Availability {
     .map((b) => ({ from: str(b.from), to: str(b.to) || str(b.from), ...(HHMM.test(str(b.start)) && HHMM.test(str(b.end)) && mins(str(b.start)) < mins(str(b.end)) ? { start: str(b.start), end: str(b.end) } : {}), ...(str(b.note).trim() ? { note: str(b.note).trim().slice(0, 80) } : {}) }))
     .filter((b) => DATE.test(b.from) && DATE.test(b.to) && b.from <= b.to);
   const tz = knownZone(str(r.tz)) ? str(r.tz) : DEFAULT_AVAILABILITY.tz;
-  return { open: r.open === true, weekly, blocked, slotMin: num(r.slotMin, 15, 180, 60), tz, noticeHours: num(r.noticeHours, 0, 24 * 14, 24), weeksAhead: num(r.weeksAhead, 1, 12, 4) };
+  const formats = Array.isArray(r.formats) ? (['online', 'in-person'] as LessonFormat[]).filter((f) => (r.formats as unknown[]).includes(f)) : (['online', 'in-person'] as LessonFormat[]);
+  const inPersonNote = str(r.inPersonNote).trim().slice(0, 160);
+  return { open: r.open === true, weekly, blocked, slotMin: num(r.slotMin, 15, 180, 60), tz, noticeHours: num(r.noticeHours, 0, 24 * 14, 24), weeksAhead: num(r.weeksAhead, 1, 12, 4), formats: formats.length ? formats : ['online'], ...(inPersonNote ? { inPersonNote } : {}) };
 }
 
 /** Offset (minutes east of UTC) of `zone` at the instant `utcMs`. */
@@ -120,4 +132,18 @@ export function freeSlots(av: Availability, busy: Busy[], nowMs: number, limit =
 export function isFreeSlot(av: Availability, busy: Busy[], startsAt: string, durationMin: number, nowMs: number): boolean {
   const at = Date.parse(startsAt);
   return Number.isFinite(at) && freeSlots(av, busy, nowMs, 2000).some((s) => Date.parse(s.startsAt) === at && s.durationMin === durationMin);
+}
+
+/**
+ * The details a student gives with a request, checked against what the teacher offers: online or face to face (one
+ * she offers), where to meet for face to face, and what they would like to work on. Returns an error message or the
+ * clean details.
+ */
+export function requestDetails(raw: Record<string, unknown>, av: Availability): { error: string } | { format: LessonFormat; location?: string; topic?: string; note?: string } {
+  const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  const format = (raw.format === 'in-person' ? 'in-person' : raw.format === 'online' ? 'online' : av.formats[0]) as LessonFormat;
+  if (!av.formats.includes(format)) return { error: format === 'in-person' ? 'Dina is not offering face-to-face lessons at the moment.' : 'Dina is only offering face-to-face lessons at the moment.' };
+  const location = str(raw.location, 120), topic = str(raw.topic, 120), note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 300) : '';
+  if (format === 'in-person' && location.length < 3) return { error: 'Say where you would like to meet for a face-to-face lesson.' };
+  return { format, ...(format === 'in-person' ? { location } : {}), ...(topic ? { topic } : {}), ...(note ? { note } : {}) };
 }

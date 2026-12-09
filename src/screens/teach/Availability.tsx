@@ -80,6 +80,17 @@ export function AvailabilityEditor({ open, onClose }: { open: boolean; onClose: 
           <button type="button" className="ctrl mt-2" onClick={() => set({ blocked: [...av.blocked, { from: today, to: today }] })} data-testid="blocked-add"><Icon name="plus" size={13} /> Block out time</button>
         </section>
 
+        <section>
+          <p className="mb-2 font-semibold">Lessons you offer</p>
+          <div className="flex flex-wrap gap-4">
+            {([['online', 'Online'], ['in-person', 'Face to face']] as const).map(([f, label]) => (
+              <label key={f} className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-terracotta" checked={av.formats.includes(f)} onChange={(e) => set({ formats: e.target.checked ? [...new Set([...av.formats, f])] : av.formats.filter((x) => x !== f) })} data-testid={`availability-format-${f}`} /> {label}</label>
+            ))}
+          </div>
+          {av.formats.length === 0 && <p className="mt-1 text-terracotta-dark">Tick at least one, or students will only be offered online lessons.</p>}
+          {av.formats.includes('in-person') && <input className="input mt-2 !py-2" value={av.inPersonNote ?? ''} onChange={(e) => set({ inPersonNote: e.target.value })} maxLength={160} placeholder="Where you teach face to face, shown to students: e.g. Leeds city centre, or your home nearby" data-testid="availability-inperson-note" />}
+        </section>
+
         <section className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1"><span className="font-semibold">Lesson length</span>
             <select className="input !py-2" value={av.slotMin} onChange={(e) => set({ slotMin: Number(e.target.value) })} data-testid="availability-length">{LENGTHS.map((m) => <option key={m} value={m}>{m} minutes</option>)}</select></label>
@@ -134,7 +145,14 @@ export function LessonRequests({ people, zone, className = '' }: { people: Perso
         {waiting.map((r) => (
           <li key={r.id} className="rounded-2xl bg-cream-100 p-3" data-testid="lesson-request">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="min-w-0 flex-1"><b>{nameOf(r.studentId)}</b> · {fmtDateTime(r.startsAt, zone)} · {r.durationMin} min{r.note && <span className="block text-sm text-ink-soft">“{r.note}”</span>}</p>
+              <div className="min-w-0 flex-1">
+                <p><b>{nameOf(r.studentId)}</b> · {fmtDateTime(r.startsAt, zone)} · {r.durationMin} min</p>
+                <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-ink-soft" data-testid="request-details">
+                  <span className="inline-flex items-center gap-1"><Icon name={r.format === 'in-person' ? 'pin' : 'video'} size={13} /> {r.format === 'in-person' ? `Face to face${r.location ? `: ${r.location}` : ''}` : 'Online'}</span>
+                  {r.topic && <span><b className="font-medium text-ink">Wants to work on:</b> {r.topic}</span>}
+                </p>
+                {r.note && <p className="mt-0.5 text-sm text-ink-soft">“{r.note}”</p>}
+              </div>
               <button type="button" className="btn-dark !py-1.5 !text-sm" disabled={busy} onClick={() => setAccepting(r)} data-testid="request-accept"><Icon name="check" size={14} /> Accept</button>
               <button type="button" className="ctrl !py-1.5" disabled={busy} onClick={() => { setDeclining(declining === r.id ? null : r.id); setReply(''); }} data-testid="request-decline">Decline</button>
             </div>
@@ -147,7 +165,7 @@ export function LessonRequests({ people, zone, className = '' }: { people: Perso
           </li>
         ))}
       </ul>
-      <BookingForm open={!!accepting} onClose={() => setAccepting(null)} people={people} prefill={accepting && at ? { studentId: accepting.studentId, date: at.date, time: at.time, zone, durationMin: accepting.durationMin, topic: accepting.note ? accepting.note.slice(0, 80) : 'Lesson' } : undefined} viewZone={zone} onSaved={(b) => void accepted(b)} />
+      <BookingForm open={!!accepting} onClose={() => setAccepting(null)} people={people} prefill={accepting && at ? { studentId: accepting.studentId, date: at.date, time: at.time, zone, durationMin: accepting.durationMin, topic: (accepting.topic || accepting.note || 'Lesson').slice(0, 80), format: accepting.format ?? 'online', location: accepting.format === 'in-person' ? accepting.location ?? '' : '', notes: accepting.note ? `From ${nameOf(accepting.studentId)}: ${accepting.note}` : '' } : undefined} viewZone={zone} onSaved={(b) => void accepted(b)} />
     </section>
   );
 }

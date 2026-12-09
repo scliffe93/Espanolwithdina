@@ -1,4 +1,4 @@
-import { RequestLesson } from './RequestLesson';
+import { BookingCalendar } from './RequestLesson';
 import { Icon } from '../../components/Icon';
 import { Empty, PageHeader } from '../../components/ui';
 import { browserZone, zoneLabel } from '../../lib/platform/time';
@@ -35,7 +35,7 @@ export function Calendar() {
     <div data-testid="student-calendar">
       <PageHeader eyebrow="Agenda · Lessons" title="My lessons" subtitle={`Times in ${zoneLabel(browserZone())}.`} right={<DemoChip />} />
       <StudentNav page="calendar" />
-      <RequestLesson className="mb-4" />
+      <BookingCalendar className="mb-4" />
       {error && <ErrorCard error={error} retry={reload} />}
       {!error && loading && !data && <Loading />}
       {data && !data.bookings.length && (

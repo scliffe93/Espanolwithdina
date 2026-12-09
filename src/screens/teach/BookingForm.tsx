@@ -17,6 +17,9 @@ export interface BookingPrefill {
   zone?: string;
   durationMin?: number;
   topic?: string;
+  format?: Booking['format'];
+  location?: string;
+  notes?: string;
 }
 
 /**
@@ -71,10 +74,10 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
       setZone(z);
       setDuration(prefill?.durationMin ?? 60);
       setCustom(!!prefill?.durationMin && !DURATIONS.includes(prefill.durationMin));
-      setFormat('online');
-      setLocation('');
+      setFormat(prefill?.format ?? 'online');
+      setLocation(prefill?.location ?? '');
       setTopic(prefill?.topic ?? '');
-      setNotes('');
+      setNotes(prefill?.notes ?? '');
     }
     // Reset only when the sheet opens or switches to another lesson.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,6 +1,6 @@
 import type { LessonPlan, LessonWork } from '../../../supabase/functions/_shared/lesson';
 import type { Availability, LessonRequest } from '../../../supabase/functions/_shared/availability';
-export type { Availability, LessonRequest, RequestStatus, Slot, WeeklyHours, BlockedTime } from '../../../supabase/functions/_shared/availability';
+export type { Availability, LessonFormat, LessonRequest, RequestStatus, Slot, WeeklyHours, BlockedTime } from '../../../supabase/functions/_shared/availability';
 export type { LessonBlock, LessonPlan, LessonWork, LessonAnswer, BlockType } from '../../../supabase/functions/_shared/lesson';
 // ───────────────────────────────────────────────────────────────
 // Learning with Dina — teaching platform data model.

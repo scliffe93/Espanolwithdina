@@ -22,6 +22,7 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   const rows = p.getByTestId('availability-row');
   for (let i = 0; i < 5; i++) { await rows.nth(i).getByLabel('Day').selectOption(String(i + 1)); await rows.nth(i).getByLabel('From').fill('09:00'); await rows.nth(i).getByLabel('Until').fill('12:00'); }
   await p.getByTestId('availability-length').selectOption('60');
+  await p.getByTestId('availability-inperson-note').fill('Leeds city centre');
   const preview = await p.getByTestId('availability-preview').innerText();
   const offered = Number((preview.match(/ask for (\d+) lesson/) || [])[1]);
   ok(offered >= 30, `the editor previews what students will be offered (${preview.slice(0, 90)})`);
@@ -31,30 +32,42 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await p.getByTestId('availability-editor').screenshot({ path: OUT + '/requests-hours.png' });
   await p.getByTestId('availability-save').click(); await p.waitForTimeout(1200);
 
-  // Sam asks for the first free time, then asks for and cancels another.
+  // Sam sees Dina's calendar and asks for the first free time, face to face, saying where and what for.
   await as('sam'); await go('#/student');
   const card = p.getByTestId('request-lesson'); await card.waitFor({ timeout: 8000 });
-  ok(/free time/.test(await card.innerText()), `Sam sees how many free times there are (${(await card.innerText()).split('\n').slice(0, 2).join(' ')})`);
-  await p.getByTestId('request-open').click(); await p.getByTestId('request-sheet').waitFor();
-  const first = (await p.getByTestId('request-slot').first().innerText()).trim();
-  await p.getByTestId('request-slot').first().click(); await p.getByTestId('request-note').fill('Quiero practicar el pasado');
+  ok(/free time/.test(await card.innerText()) && /online or face to face/.test(await card.innerText()), `the home card says how many free times, online or face to face (${(await card.innerText()).split('\n').slice(0, 2).join(' ')})`);
+  await p.getByTestId('request-open').click(); await p.getByTestId('booking-calendar').waitFor({ timeout: 8000 }); await p.waitForTimeout(600);
+  // Late in the week (and with tomorrow blocked) this week can have only a few times left: use next week then.
+  if ((await p.getByTestId('cal-slot').count()) <= 5) { await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300); }
+  ok((await p.getByTestId('cal-slot').count()) > 5, `the calendar shows Dina's free times for the week (${await p.getByTestId('cal-slot').count()})`);
+  const weekLabel = await p.getByTestId('cal-week-label').innerText();
+  await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300);
+  ok((await p.getByTestId('cal-week-label').innerText()) !== weekLabel && (await p.getByTestId('cal-slot').count()) > 5, 'the next week can be shown');
+  await p.getByTestId('cal-week-prev').click(); await p.waitForTimeout(300);
+  await p.getByTestId('booking-calendar').screenshot({ path: OUT + '/requests-calendar.png' });
+  await p.getByTestId('cal-slot').first().click(); await p.getByTestId('request-sheet').waitFor();
+  await p.getByTestId('request-format-in-person').click();
+  ok(await p.getByTestId('request-send').isDisabled(), 'face to face needs a place to meet before it can be sent');
+  await p.getByTestId('request-location').fill('Café Nero, Briggate'); await p.getByTestId('request-topic').fill('Speaking for my trip'); await p.getByTestId('request-note').fill('Quiero practicar el pasado');
   await p.locator('[role=dialog]').screenshot({ path: OUT + '/requests-choose.png' });
   await p.getByTestId('request-send').click(); await p.waitForTimeout(1200);
-  ok((await p.getByTestId('my-request').count()) === 1 && /Waiting for Dina/.test(await p.getByTestId('my-requests').innerText()), `the request is waiting (${first})`);
-  await p.getByTestId('request-open').click(); await p.getByTestId('request-slot').nth(1).click(); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
-  await p.getByTestId('my-request').filter({ hasText: 'Waiting' }).getByTestId('request-cancel').first().click(); await p.waitForTimeout(900);
-  ok((await p.locator('[data-testid="my-request"][data-status="cancelled"]').count()) === 1, 'a waiting request can be cancelled');
-  await p.getByTestId('request-open').click(); await p.getByTestId('request-slot').nth(2).click(); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
-  ok((await p.locator('[data-testid="my-request"][data-status="pending"]').count()) === 2, 'Sam now has two requests waiting');
+  ok((await p.getByTestId('my-request').count()) === 1 && /Waiting for Dina/.test(await p.getByTestId('my-requests').innerText()) && /Face to face/.test(await p.getByTestId('my-requests').innerText()), 'the request is waiting, face to face');
+  ok((await p.getByTestId('cal-requested').count()) === 1, 'the calendar marks the time asked for');
+  // Another, online; then one more that is cancelled.
+  await p.getByTestId('cal-slot').nth(1).click(); await p.getByTestId('request-format-online').click(); await p.getByTestId('request-topic').fill('El subjuntivo'); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
+  await p.getByTestId('cal-slot').nth(2).click(); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
+  await p.locator('[data-testid="my-request"][data-status="pending"]').filter({ hasNotText: 'Face to face' }).filter({ hasNotText: 'subjuntivo' }).getByTestId('request-cancel').click(); await p.waitForTimeout(900);
+  ok((await p.locator('[data-testid="my-request"][data-status="cancelled"]').count()) === 1 && (await p.locator('[data-testid="my-request"][data-status="pending"]').count()) === 2, 'a waiting request can be cancelled; two still wait');
 
-  // Dina sees them on Today: accepts the first by booking it, declines the second with a note.
+  // Dina sees them on Today, with everything she needs: accepts the face-to-face one by booking it, declines the other.
   await as('dina'); await go('#/teach');
   const reqs = p.getByTestId('lesson-request'); await reqs.first().waitFor({ timeout: 8000 });
-  ok((await reqs.count()) === 2 && /Sam/.test(await reqs.first().innerText()) && /Quiero practicar el pasado/.test(await reqs.first().innerText()), 'Dina sees both requests, with Sam’s note');
+  const firstReq = await reqs.first().innerText();
+  ok((await reqs.count()) === 2 && /Sam/.test(firstReq) && /Face to face: Café Nero, Briggate/.test(firstReq) && /Speaking for my trip/.test(firstReq) && /Quiero practicar el pasado/.test(firstReq), 'Dina sees the type, where, what for and the note');
   await p.getByTestId('lesson-requests').screenshot({ path: OUT + '/requests-teacher.png' });
   await reqs.first().getByTestId('request-accept').click(); await p.waitForTimeout(600);
   const dlg = p.locator('[role=dialog]');
-  ok(/Book lesson/.test(await dlg.innerText()), 'accepting opens the booking form, filled in');
+  ok((await dlg.getByRole('radio', { name: 'Face to face' }).getAttribute('aria-checked')) === 'true' && (await dlg.locator('#bk-location').inputValue()) === 'Café Nero, Briggate' && (await dlg.locator('#bk-topic').inputValue()) === 'Speaking for my trip' && /Quiero practicar/.test(await dlg.locator('#bk-notes').inputValue()), 'accepting opens the booking form filled in: face to face, the place, the topic and the note');
   await dlg.getByRole('button', { name: 'Book lesson' }).click(); await p.waitForTimeout(1500);
   ok((await p.getByTestId('lesson-request').count()) === 1, 'the accepted request leaves the list');
   await p.getByTestId('lesson-request').first().getByTestId('request-decline').click();
@@ -66,8 +79,8 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   const mine = await p.getByTestId('my-requests').innerText();
   ok(/Booked/.test(mine) && /Not possible/.test(mine) && /Ese día no puedo/.test(mine), 'Sam sees one booked and one declined, with Dina’s note');
   await p.getByTestId('request-lesson').screenshot({ path: OUT + '/requests-student.png' });
-  await go('#/student/calendar');
-  ok(/Lesson|Quiero practicar/.test(await p.locator('main').innerText()), 'the accepted lesson is in Sam’s lessons');
+  await go('#/student/calendar'); await p.waitForTimeout(800);
+  ok((await p.getByTestId('cal-mine').count()) >= 1 && /Speaking for my trip/.test(await p.locator('main').innerText()), 'the accepted lesson is in Sam’s calendar and lessons');
 
   // The two reflexive drills: forms first, then reflexive or not.
   await go('#/verbs');

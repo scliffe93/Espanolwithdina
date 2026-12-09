@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cleanAvailability, freeSlots, isFreeSlot, type Availability } from '../supabase/functions/_shared/availability';
+import { cleanAvailability, freeSlots, isFreeSlot, requestDetails, type Availability } from '../supabase/functions/_shared/availability';
 
 // Monday 7 December 2026, 08:00 in Madrid (07:00 UTC).
 const NOW = Date.UTC(2026, 11, 7, 7, 0);
-const av = (over: Partial<Availability> = {}): Availability => ({ open: true, weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 3, start: '17:00', end: '19:00' }], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 2, ...over });
+const av = (over: Partial<Availability> = {}): Availability => ({ open: true, weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 3, start: '17:00', end: '19:00' }], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 2, formats: ['online', 'in-person'], ...over });
 const madrid = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
 describe('free lesson slots', () => {
@@ -46,5 +46,22 @@ describe('free lesson slots', () => {
     expect(c.blocked).toEqual([{ from: '2026-12-24', to: '2026-12-26', note: 'Navidad' }]);
     expect(c).toMatchObject({ open: true, slotMin: 15, tz: 'Europe/Madrid', noticeHours: 0, weeksAhead: 12 });
     expect(cleanAvailability(null).open).toBe(false);
+  });
+});
+
+describe('what a student says with a request', () => {
+  it('online or face to face, only as the teacher offers, with a place to meet for face to face', () => {
+    expect(requestDetails({ format: 'online', topic: '  el pasado ', note: 'Hola' }, av())).toEqual({ format: 'online', topic: 'el pasado', note: 'Hola' });
+    expect(requestDetails({ format: 'in-person', location: 'Café Nero, Leeds', topic: 'speaking' }, av())).toEqual({ format: 'in-person', location: 'Café Nero, Leeds', topic: 'speaking' });
+    expect(requestDetails({ format: 'in-person', location: '' }, av())).toEqual({ error: 'Say where you would like to meet for a face-to-face lesson.' });
+    expect('error' in requestDetails({ format: 'in-person', location: 'Leeds' }, av({ formats: ['online'] }))).toBe(true);
+    expect('error' in requestDetails({ format: 'online' }, av({ formats: ['in-person'] }))).toBe(true);
+    // Nothing chosen: the first kind she offers. A place given for an online lesson is dropped.
+    expect(requestDetails({ location: 'Leeds' }, av({ formats: ['online'] }))).toEqual({ format: 'online' });
+  });
+  it('the teacher’s lesson types are cleaned too: at least one, and a short note on where', () => {
+    expect(cleanAvailability({ formats: ['in-person', 'carrier pigeon'], inPersonNote: ' Leeds ' })).toMatchObject({ formats: ['in-person'], inPersonNote: 'Leeds' });
+    expect(cleanAvailability({ formats: [] }).formats).toEqual(['online']);
+    expect(cleanAvailability({}).formats).toEqual(['online', 'in-person']);
   });
 });
