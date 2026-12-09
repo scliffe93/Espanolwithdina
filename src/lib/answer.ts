@@ -1,6 +1,6 @@
 import type { ErrorCategory } from '../types';
 import { conjugate, getActiveVariety, isCompound, TENSES, VERBS, type Tense, type Verb } from '../data/verbs';
-import { conjugateSimple, regularParticiple } from '../data/conjugation';
+import { conjugateSimple } from '../data/conjugation';
 import { VOCAB } from '../data/vocab';
 import { LADDER_BY_ID, LADDERS } from '../data/ladders';
 
@@ -74,14 +74,11 @@ function plainForm(inf: string, tense: Tense, person: number): string {
   if (tense === 'future') return i + ['é', 'ás', 'á', 'emos', 'éis', 'án'][person];
   if (tense === 'conditional') return i + ['ía', 'ías', 'ía', 'íamos', 'íais', 'ían'][person];
   const end = PLAIN_ENDINGS[tense]?.[type][person];
-  return end ? i.slice(0, -2) + end : '';
+  if (!end) return '';
+  // The spelling rules before e still apply (empecé, jugué, busqué): getting those wrong is spelling, not the verb.
+  const stem = type === 'ar' && /^[eé]/.test(end) ? i.slice(0, -2).replace(/[zgc]$/, (m) => ({ z: 'c', g: 'gu', c: 'qu' })[m] ?? m) : i.slice(0, -2);
+  return stem + end;
 }
-/** The gerund built straight from the infinitive (dormiendo, deciendo, leyendo). */
-function plainGerund(inf: string): string {
-  const i = stripAccents(inf), stem = i.slice(0, -2);
-  return i.endsWith('ar') ? `${stem}ando` : /[aeiou]$/.test(stem) ? `${stem}yendo` : `${stem}iendo`;
-}
-
 /** Diagnoses *why* a conjugation answer was wrong. */
 export function classifyVerbError(verb: Verb, tense: Tense, person: number, given: string): ErrorCategory {
   const g = normalize(given);
@@ -96,23 +93,16 @@ export function classifyVerbError(verb: Verb, tense: Tense, person: number, give
     const [aux, ...rest] = g.split(' ');
     const [expAux, ...expRest] = expected.split(' ');
     if (rest.join(' ') === expRest.join(' ') && aux !== expAux) return 'auxiliary';
-    if (aux === expAux) {
-      if (verb.group === 'regular') return 'spelling';
-      // The regular-looking gerund or participle (hacido, dormiendo, deciendo) is the irregular form not known;
-      // anything else a letter or two from the right one is a slip of the fingers (he esttado, estoy teneindo).
-      const part = stripAccents(rest.join(' ')), want = stripAccents(expRest.join(' '));
-      const plain = stripAccents(tense === 'progressive' ? plainGerund(verb.inf) : regularParticiple(verb.inf));
-      if (part === plain && plain !== want) return verb.group.startsWith('stem') ? 'stem-change' : 'irregular-verb';
-      return levenshtein(part, want) <= 2 ? 'spelling' : 'irregular-verb';
-    }
+    if (aux === expAux) return verb.group === 'regular' ? 'spelling' : 'irregular-verb';
   }
   if (tense !== 'present' && tense !== 'progressive' && tense !== 'negative-imperative' && !isCompound(tense) && !verb.pronominal && verb.group !== 'regular') {
     // Treated the verb as regular in a simple tense (tení for tuve, haceré for haré).
     const reg = normalize(conjugateSimple({ inf: verb.inf, group: 'regular', present: verb.present }, tense, person));
     // Also the form built straight from the infinitive, as if nothing about the verb were irregular (tenamos for
     // tengamos, teneré for tendré, hací for hice): the tables above keep a verb's irregular stems.
+    if (g === reg || stripAccents(g) === stripAccents(reg)) return verb.group.startsWith('stem') ? 'stem-change' : 'irregular-verb';
     const plain = plainForm(verb.inf, tense, person);
-    if (g === reg || stripAccents(g) === stripAccents(reg) || (plain && stripAccents(g) === stripAccents(plain))) return verb.group.startsWith('stem') ? 'stem-change' : 'irregular-verb';
+    if (plain && stripAccents(g) === stripAccents(plain)) return 'irregular-verb';
   }
 
   if (tense === 'present' && !verb.pronominal) {
@@ -183,6 +173,7 @@ export function spellingSlip(given: string, expected: string | undefined, catego
 
 const wordsOf = (s: string) => stripAccents(s.toLowerCase()).split(/[^a-zñ]+/).filter(Boolean);
 
+const ARTICLES = new Set(['el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas']);
 let known: Set<string> | null = null;
 /**
  * Every real Spanish word the app knows, without accents: each form of each verb in each tense (including the
@@ -200,10 +191,15 @@ function knownWords(): Set<string> {
     }
     for (const e of v.examples ?? []) add(e.es);
   }
-  // Vocabulary words and their plurals ("ventanas" for "ventana" is a number mistake, not a typo).
+  // Vocabulary words, and the plural of a one-word noun ("ventanas" for "ventana" is a number mistake, not a typo).
+  // Only for a single noun (with or without its article): little words in phrases have no plural ("con", "por").
   for (const item of VOCAB) for (const f of [item.es, item.mx, item.ar, item.co]) {
     if (!f) continue;
-    for (const w of wordsOf(f)) { set.add(w); set.add(/[aeiou]$/.test(w) ? `${w}s` : w.endsWith('z') ? `${w.slice(0, -1)}ces` : `${w}es`); }
+    const words = wordsOf(f);
+    words.forEach((w) => set.add(w));
+    const noun = ARTICLES.has(words[0]) ? words.slice(1) : words;
+    const w = noun[0];
+    if (noun.length === 1 && w.length >= 4 && !w.endsWith('s')) set.add(/[aeiou]$/.test(w) ? `${w}s` : w.endsWith('z') ? `${w.slice(0, -1)}ces` : `${w}es`);
   }
   for (const l of [...LADDERS, ...Object.values(LADDER_BY_ID)]) for (const r of l.rungs) add(r.es);
   known = set;
@@ -213,26 +209,41 @@ function knownWords(): Set<string> {
 type Op = { kind: 'sub'; a: string; b: string } | { kind: 'ins' | 'del'; c: string; doubled: boolean } | { kind: 'swap' };
 const VOWEL = /^[aeiou]$/;
 
-/** The edits that turn `typed` into `right` (a swap of two letters side by side counts as one edit). */
+/**
+ * The edits that turn `typed` into `right` (a swap of two letters side by side counts as one edit). Of the ways with
+ * the fewest edits, the one with the fewest changed vowels: "corieendo" for "corriendo" is a missed r and an e
+ * pressed twice, not two changed letters.
+ */
 function editsBetween(typed: string, right: string): Op[] {
   const a = [...typed], b = [...right];
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array<number>(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  const EDIT = 100; // one edit; a changed vowel adds 1, so fewer edits always wins and vowels only break ties
+  const vowelIf = (c: string, doubled: boolean) => (VOWEL.test(c) && !doubled ? 1 : 0);
+  const insDoubled = (i: number, j: number) => b[j - 1] === a[i - 1] || b[j] === a[i - 1];
+  const delDoubled = (j: number) => b[j - 2] === b[j - 1] || b[j] === b[j - 1];
+  const subCost = (i: number, j: number) => (a[i - 1] === b[j - 1] ? 0 : EDIT + (VOWEL.test(a[i - 1]) && VOWEL.test(b[j - 1]) ? 1 : 0));
+  const ins = (i: number, j: number) => EDIT + vowelIf(a[i - 1], insDoubled(i, j));
+  const del = (j: number) => EDIT + vowelIf(b[j - 1], delDoubled(j));
+  const swap = (i: number, j: number) => i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] && a[i - 1] !== a[i - 2];
+  const d = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = 1; i <= a.length; i++) d[i][0] = d[i - 1][0] + ins(i, 0);
+  for (let j = 1; j <= b.length; j++) d[0][j] = d[0][j - 1] + del(j);
   for (let i = 1; i <= a.length; i++)
     for (let j = 1; j <= b.length; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      d[i][j] = Math.min(d[i - 1][j] + ins(i, j), d[i][j - 1] + del(j), d[i - 1][j - 1] + subCost(i, j));
+      if (swap(i, j)) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + EDIT);
     }
   const ops: Op[] = [];
   let i = a.length, j = b.length;
   while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && a[i - 1] === b[j - 1] && d[i][j] === d[i - 1][j - 1]) { i--; j--; continue; }
-    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] && d[i][j] === d[i - 2][j - 2] + 1) { ops.push({ kind: 'swap' }); i -= 2; j -= 2; continue; }
-    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + 1) { ops.push({ kind: 'sub', a: a[i - 1], b: b[j - 1] }); i--; j--; continue; }
+    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + subCost(i, j)) {
+      if (a[i - 1] !== b[j - 1]) ops.push({ kind: 'sub', a: a[i - 1], b: b[j - 1] });
+      i--; j--; continue;
+    }
+    if (swap(i, j) && d[i][j] === d[i - 2][j - 2] + EDIT) { ops.push({ kind: 'swap' }); i -= 2; j -= 2; continue; }
     // A key pressed twice: the extra letter sits next to the same letter in the right word ("quiieres"). Judged
     // against the right word, so a vowel that does not belong there typed twice ("quiieremos") is not one.
-    if (i > 0 && d[i][j] === d[i - 1][j] + 1) { ops.push({ kind: 'ins', c: a[i - 1], doubled: b[j - 1] === a[i - 1] || b[j] === a[i - 1] }); i--; continue; }
-    ops.push({ kind: 'del', c: b[j - 1], doubled: b[j - 2] === b[j - 1] || b[j] === b[j - 1] }); j--;
+    if (i > 0 && d[i][j] === d[i - 1][j] + ins(i, j)) { ops.push({ kind: 'ins', c: a[i - 1], doubled: insDoubled(i, j) }); i--; continue; }
+    ops.push({ kind: 'del', c: b[j - 1], doubled: delDoubled(j) }); j--;
   }
   return ops;
 }

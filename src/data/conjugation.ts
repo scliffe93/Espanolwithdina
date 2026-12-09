@@ -287,7 +287,8 @@ export function regularGerund(inf: string, group: StemGroup): string {
   let stem = infStem(inf);
   if (type === 'ar') return stem + 'ando';
   if (type === 'ir') stem = weakIrStem(stem, group); // pidiendo, sintiendo, durmiendo
-  if (isVowel(stem.slice(-1)) || /uir$/.test(inf)) return (stem.endsWith('u') && type === 'ir' ? stem : stem) + 'yendo'; // leyendo, construyendo, oyendo
+  // The u in gu / qu is silent, so siguiendo and distinguiendo keep -iendo.
+  if (!/[gq]u$/.test(stem) && (isVowel(stem.slice(-1)) || /uir$/.test(inf))) return stem + 'yendo'; // leyendo, construyendo, oyendo
   return stem + 'iendo';
 }
 export function regularParticiple(inf: string): string {

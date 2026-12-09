@@ -41,13 +41,20 @@ describe('kind spelling', () => {
     expect(kindSlip('ventanas', 'ventana', 'vocabulary')).toBe(false);
     expect(kindSlip('la ventanas', 'la ventana', 'vocabulary')).toBe(false);
   });
-  it('a typo in the participle or gerund of an irregular verb is a slip; the made-regular form is not', () => {
+  it('a made-regular participle or gerund is the irregular verb, never a slip', () => {
     const cat = (inf: string, tense: Parameters<typeof classifyVerbError>[1], person: number, given: string) => classifyVerbError(VERB_BY_INF[inf], tense, person, given);
-    expect(cat('estar', 'perfect', 0, 'he esttado')).toBe('spelling');
-    expect(kindSlip('he esttado', 'he estado', cat('estar', 'perfect', 0, 'he esttado'))).toBe(true);
-    expect(cat('tener', 'progressive', 0, 'estoy teneindo')).toBe('spelling');
     expect(cat('hacer', 'perfect', 0, 'he hacido')).toBe('irregular-verb');
-    expect(cat('dormir', 'progressive', 0, 'estoy dormiendo')).toBe('stem-change');
+    expect(cat('hacer', 'perfect', 0, 'he hechos')).toBe('irregular-verb');
+    expect(cat('oír', 'progressive', 0, 'estoy oiendo')).toBe('irregular-verb');
+    expect(cat('decir', 'progressive', 0, 'estoy dijiendo')).toBe('irregular-verb');
+  });
+  it('two slips in a long word, read the way that changes no vowel', () => {
+    expect(kindSlip('estoy corieendo', 'estoy corriendo', 'spelling')).toBe(true); // a missed r and an e pressed twice
+    expect(kindSlip('estudaimmos', 'estudiamos', 'spelling')).toBe(true); // a swap and an m pressed twice
+  });
+  it('plurals only for single nouns, so a typo that happens to look like one is still a slip', () => {
+    expect(kindSlip('cones', 'comes', 'spelling')).toBe(true);
+    expect(kindSlip('hayes', 'haces', 'spelling')).toBe(true);
   });
   it('a form built straight from the infinitive is the irregular verb not known, not a slip', () => {
     const cat = (inf: string, tense: Parameters<typeof classifyVerbError>[1], person: number, given: string) => classifyVerbError(VERB_BY_INF[inf], tense, person, given);
@@ -55,6 +62,14 @@ describe('kind spelling', () => {
     expect(kindSlip('tenamos', 'tengamos', cat('tener', 'subjunctive', 3, 'tenamos'))).toBe(false);
     expect(cat('tener', 'future', 0, 'teneré')).toBe('irregular-verb');
     expect(cat('hacer', 'preterite', 0, 'hací')).toBe('irregular-verb');
+    expect(cat('poder', 'future', 0, 'poderé')).toBe('irregular-verb');
+    // The spelling rules before e are spelling, not the verb: "empezé" for "empecé" is a slip.
+    expect(cat('empezar', 'preterite', 0, 'empezé')).toBe('spelling');
+    expect(kindSlip('empezé', 'empecé', 'spelling')).toBe(true);
+  });
+  it('seguir and the other -guir verbs keep -iendo', () => {
+    expect(VERB_BY_INF.seguir.gerund).toBe('siguiendo');
+    expect(VERB_BY_INF.construir.gerund).toBe('construyendo');
   });
   it('marks the letters that differ', () => {
     expect(spellingMarks('tienses', 'tienes')).toEqual([false, false, false, false, false, false]);
