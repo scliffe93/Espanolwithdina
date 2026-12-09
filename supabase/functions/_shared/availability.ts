@@ -2,9 +2,11 @@
 // When students can ask for a lesson. The teacher gives her weekly hours
 // (Monday 9:00–12:00, Wednesday 17:00–20:00…) in her own time zone, blocks
 // out dates or parts of days (holidays, appointments), and chooses the
-// lesson length, how much notice she needs and how far ahead students can
-// look. Free slots are her hours cut into lessons, minus anything past the
-// notice, blocked, or overlapping a lesson or a pending request.
+// lesson lengths students may pick, how often lessons may start (every 15,
+// 30 or 60 minutes), how much notice she needs and how far ahead students
+// can look. Her free time is her hours minus anything inside the notice,
+// blocked, or taken by a lesson or a pending request; a student picks any
+// start time on her steps with room for the length they want.
 // Shared by the server (which checks every request) and the app.
 // ───────────────────────────────────────────────────────────────
 
@@ -15,8 +17,12 @@ export interface Availability {
   open: boolean;
   weekly: WeeklyHours[];
   blocked: BlockedTime[];
-  /** Lesson length offered, in minutes. */
+  /** Her usual lesson length, in minutes (picked first for students; one of `lengths`). */
   slotMin: number;
+  /** The lesson lengths students may choose, in minutes. */
+  lengths: number[];
+  /** Lessons may start every this many minutes on the clock, in her time zone (15, 30 or 60). */
+  stepMin: number;
   /** The teacher's time zone: her hours are in it. */
   tz: string;
   /** No requests for lessons starting sooner than this. */
@@ -31,6 +37,8 @@ export interface Availability {
 export type LessonFormat = 'online' | 'in-person';
 export interface Busy { startsAt: string; durationMin: number }
 export interface Slot { startsAt: string; durationMin: number }
+/** A stretch of free time. */
+export interface FreeWindow { startsAt: string; endsAt: string }
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
 export interface LessonRequest {
@@ -58,7 +66,9 @@ export interface LessonRequest {
   updatedAt: string;
 }
 
-export const DEFAULT_AVAILABILITY: Availability = { open: false, weekly: [], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 4, formats: ['online', 'in-person'] };
+export const LESSON_LENGTHS = [30, 45, 60, 90, 120];
+export const START_STEPS = [15, 30, 60];
+export const DEFAULT_AVAILABILITY: Availability = { open: false, weekly: [], blocked: [], slotMin: 60, lengths: [30, 45, 60, 90], stepMin: 30, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 4, formats: ['online', 'in-person'] };
 export const MAX_PENDING_REQUESTS = 3;
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -80,11 +90,17 @@ export function cleanAvailability(raw: unknown): Availability {
   const tz = knownZone(str(r.tz)) ? str(r.tz) : DEFAULT_AVAILABILITY.tz;
   const formats = Array.isArray(r.formats) ? (['online', 'in-person'] as LessonFormat[]).filter((f) => (r.formats as unknown[]).includes(f)) : (['online', 'in-person'] as LessonFormat[]);
   const inPersonNote = str(r.inPersonNote).trim().slice(0, 160);
-  return { open: r.open === true, weekly, blocked, slotMin: num(r.slotMin, 15, 180, 60), tz, noticeHours: num(r.noticeHours, 0, 24 * 14, 24), weeksAhead: num(r.weeksAhead, 1, 12, 4), formats: formats.length ? formats : ['online'], ...(inPersonNote ? { inPersonNote } : {}) };
+  // Lengths students may pick: hours saved before there was a choice offer the usual ones.
+  const picked = Array.isArray(r.lengths) ? [...new Set(r.lengths.map(Number))].filter((n) => LESSON_LENGTHS.includes(n)).sort((a, b) => a - b) : DEFAULT_AVAILABILITY.lengths;
+  const usual = num(r.slotMin, 15, 180, 60);
+  const lengths = picked.length ? picked : [usual];
+  const slotMin = lengths.includes(usual) ? usual : lengths.includes(60) ? 60 : lengths[0];
+  const stepMin = START_STEPS.includes(Number(r.stepMin)) ? Number(r.stepMin) : DEFAULT_AVAILABILITY.stepMin;
+  return { open: r.open === true, weekly, blocked, slotMin, lengths, stepMin, tz, noticeHours: num(r.noticeHours, 0, 24 * 14, 24), weeksAhead: num(r.weeksAhead, 1, 12, 4), formats: formats.length ? formats : ['online'], ...(inPersonNote ? { inPersonNote } : {}) };
 }
 
 /** Offset (minutes east of UTC) of `zone` at the instant `utcMs`. */
-function offset(zone: string, utcMs: number): number {
+export function offset(zone: string, utcMs: number): number {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utcMs)).map((x) => [x.type, x.value]));
   return Math.round((Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - utcMs) / 60_000);
 }
@@ -133,15 +149,72 @@ export function freeSlots(av: Availability, busy: Busy[], nowMs: number, limit =
   return out.sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, limit);
 }
 
-/** Whether a student may ask for exactly this lesson now: one of her free times, of her usual length. */
-export function isFreeSlot(av: Availability, busy: Busy[], startsAt: string, durationMin: number, nowMs: number): boolean {
-  return durationMin === av.slotMin && isFreeTime(av, busy, startsAt, durationMin, nowMs);
+type Span = [number, number];
+/** `parts` with `cut` taken out. */
+function without(parts: Span[], [cs, ce]: Span): Span[] {
+  return parts.flatMap(([s, e]): Span[] => (ce <= s || e <= cs ? [[s, e]] : ([[s, Math.min(e, cs)], [Math.max(s, ce), e]] as Span[]).filter(([a, b]) => b > a)));
 }
 
-/** Whether a lesson of this length could start at this time (used when moving a lesson, which keeps its length). */
+/**
+ * Her free time from the notice period until her horizon: her weekly hours, less blocked times and anything taken by
+ * a lesson or a pending request. Touching stretches are joined, so a lesson can run from one set of hours into the next.
+ */
+export function freeWindows(av: Availability, busy: Busy[], nowMs: number): FreeWindow[] {
+  if (!av.open || !av.weekly.length) return [];
+  const earliest = Math.ceil((nowMs + av.noticeHours * 3_600_000) / 60_000) * 60_000;
+  const today = localDate(nowMs, av.tz);
+  const taken = busy.map((b) => [Date.parse(b.startsAt), Date.parse(b.startsAt) + b.durationMin * 60_000] as Span).filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e));
+  let all: Span[] = [];
+  for (let i = 0; i <= av.weeksAhead * 7; i++) {
+    const date = addDays(today, i);
+    const blocks = av.blocked.filter((b) => b.from <= date && date <= b.to);
+    if (blocks.some((b) => !b.start)) continue; // the whole day is blocked
+    for (const w of av.weekly.filter((x) => x.day === weekday(date))) {
+      let parts: Span[] = [[zonedMs(date, w.start, av.tz), zonedMs(date, w.end, av.tz)]];
+      for (const b of blocks) parts = without(parts, [zonedMs(date, b.start!, av.tz), zonedMs(date, b.end!, av.tz)]);
+      all.push(...parts);
+    }
+  }
+  for (const t of taken) all = without(all, t);
+  all = without(all, [-Infinity, earliest]);
+  const merged: Span[] = [];
+  for (const [s, e] of all.sort((a, b) => a[0] - b[0])) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e); else merged.push([s, e]);
+  }
+  return merged.filter(([s, e]) => e - s >= 15 * 60_000).map(([s, e]) => ({ startsAt: new Date(s).toISOString(), endsAt: new Date(e).toISOString() }));
+}
+
+/** Whether an instant falls on her start steps (every `stepMin` minutes on the clock, in her time zone). */
+export function onStep(ms: number, stepMin: number, tz: string): boolean {
+  if (ms % 60_000 !== 0) return false;
+  const local = ms / 60_000 + offset(tz, ms);
+  return ((local % stepMin) + stepMin) % stepMin === 0;
+}
+
+/**
+ * The start times within a stretch of free time for a lesson of `durationMin`: every `stepMin` on the clock in `tz`
+ * (or, for an older server that only gave fixed times, every `stepMin` from the stretch's own start).
+ */
+export function startTimes(w: FreeWindow, durationMin: number, stepMin: number, tz: string, align: 'clock' | 'window' = 'clock'): number[] {
+  const s = Date.parse(w.startsAt), e = Date.parse(w.endsAt), out: number[] = [];
+  let t = Math.ceil(s / 60_000) * 60_000;
+  if (align === 'clock') { const r = (((t / 60_000 + offset(tz, t)) % stepMin) + stepMin) % stepMin; if (r) t += (stepMin - r) * 60_000; }
+  for (; t + durationMin * 60_000 <= e && out.length < 400; t += stepMin * 60_000) out.push(t);
+  return out;
+}
+
+/** Whether a student may ask for this new lesson now: a length she offers, starting on her steps, in her free time. */
+export function isFreeSlot(av: Availability, busy: Busy[], startsAt: string, durationMin: number, nowMs: number): boolean {
+  return av.lengths.includes(durationMin) && isFreeTime(av, busy, startsAt, durationMin, nowMs);
+}
+
+/** Whether a lesson of this length could start at this time (also used when moving a lesson, which keeps its length). */
 export function isFreeTime(av: Availability, busy: Busy[], startsAt: string, durationMin: number, nowMs: number): boolean {
   const at = Date.parse(startsAt);
-  return Number.isFinite(at) && durationMin >= 5 && durationMin <= 600 && freeSlots(av, busy, nowMs, Infinity, durationMin).some((s) => Date.parse(s.startsAt) === at);
+  if (!Number.isFinite(at) || !(durationMin >= 5 && durationMin <= 600) || !onStep(at, av.stepMin, av.tz)) return false;
+  const end = at + durationMin * 60_000;
+  return freeWindows(av, busy, nowMs).some((w) => Date.parse(w.startsAt) <= at && end <= Date.parse(w.endsAt));
 }
 
 /**

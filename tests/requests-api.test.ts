@@ -27,7 +27,8 @@ async function register(username: string, firstName = username) {
   return { token: r.json.token as string, id: r.json.user.id as string };
 }
 const put = (token: string, kind: string, id: string, studentId: string, data: Record<string, unknown>) => call('platform/records', { method: 'PUT', token, body: { kind, id, studentId, data } });
-const hours = { open: true, weekly: [{ day: 3, start: '17:00', end: '20:00' }], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 2 };
+// Fixed hour-long lessons on the hour; the flexible tests at the end let students choose.
+const hours = { open: true, weekly: [{ day: 3, start: '17:00', end: '20:00' }], blocked: [], slotMin: 60, lengths: [60], stepMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 2 };
 
 describe('lesson requests', () => {
   it('a student sees free slots only once the teacher opens her hours', async () => {
@@ -175,5 +176,29 @@ describe('asking to move a lesson', () => {
     expect(bookings.find((b) => b.id === 'bk-sam-000001')?.startsAt).toBe('2026-12-09T17:00:00.000Z');
     // Once answered, they can ask again.
     expect((await put(sam.token, 'request', 'req-sam-0003', sam.id, { moveOf: 'bk-sam-000001', startsAt: '2026-12-16T17:00:00.000Z', durationMin: 60, status: 'pending' })).status).toBe(200);
+  });
+});
+
+describe('choosing the time and length', () => {
+  it('students see her free time, and may ask for any length she offers on her half hours', async () => {
+    const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam'); const ana = await register('anneka', 'Anneka');
+    await put(dina.token, 'config', `config-${dina.id}`, dina.id, { availability: { ...hours, lengths: [30, 45, 60, 90], stepMin: 30 } });
+    const s = (await call('platform/slots', { token: sam.token })).json;
+    expect(s).toMatchObject({ stepMin: 30, lengths: [30, 45, 60, 90] });
+    expect(s.free).toEqual([{ startsAt: '2026-12-09T16:00:00.000Z', endsAt: '2026-12-09T19:00:00.000Z' }, { startsAt: '2026-12-16T16:00:00.000Z', endsAt: '2026-12-16T19:00:00.000Z' }]);
+    const ask = (who: { token: string; id: string }, id: string, startsAt: string, durationMin: number) => put(who.token, 'request', id, who.id, { startsAt, durationMin, status: 'pending' });
+    // Half an hour at 17:30 Madrid.
+    const r = await ask(sam, 'req-sam-0001', '2026-12-09T16:30:00.000Z', 30);
+    expect(r.status).toBe(200);
+    expect(r.json.record).toMatchObject({ startsAt: '2026-12-09T16:30:00.000Z', durationMin: 30 });
+    // Her free time now has a gap 17:30–18:00, and nobody can ask for anything overlapping it.
+    expect((await call('platform/slots', { token: ana.token })).json.free.slice(0, 2)).toEqual([{ startsAt: '2026-12-09T16:00:00.000Z', endsAt: '2026-12-09T16:30:00.000Z' }, { startsAt: '2026-12-09T17:00:00.000Z', endsAt: '2026-12-09T19:00:00.000Z' }]);
+    expect((await ask(ana, 'req-ana-0001', '2026-12-09T16:00:00.000Z', 45)).status).toBe(409);
+    expect((await ask(ana, 'req-ana-0002', '2026-12-09T16:00:00.000Z', 30)).status).toBe(200);
+    // 90 minutes from 18:00 fits; not on her half hours, a length she does not offer, or past her hours does not.
+    expect((await ask(ana, 'req-ana-0003', '2026-12-09T17:00:00.000Z', 90)).status).toBe(200);
+    expect((await ask(sam, 'req-sam-0002', '2026-12-16T16:15:00.000Z', 30)).status).toBe(409);
+    expect((await ask(sam, 'req-sam-0003', '2026-12-16T16:00:00.000Z', 120)).status).toBe(409);
+    expect((await ask(sam, 'req-sam-0004', '2026-12-16T18:30:00.000Z', 60)).status).toBe(409);
   });
 });

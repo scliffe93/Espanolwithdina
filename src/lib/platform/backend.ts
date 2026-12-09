@@ -1,5 +1,5 @@
 import { DEMO_TEACHER_ID } from './types';
-import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, isFreeTime, requestDetails, type LessonFormat } from '../../../supabase/functions/_shared/availability';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, requestDetails, type FreeWindow, type LessonFormat } from '../../../supabase/functions/_shared/availability';
 import type { AppState } from '../../types';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
 import { FILE_MAX_BYTES, fileMime } from './types';
@@ -27,6 +27,26 @@ export interface SlotsInfo {
   moves?: boolean;
   /** When the slots were asked for to move a lesson: that lesson. */
   moving?: { id: string; startsAt: string; durationMin: number };
+  /** Her free time to choose from, the lengths students may pick and how often lessons may start (missing from an older server). */
+  free?: FreeWindow[]; lengths?: number[]; stepMin?: number;
+  /** How start times line up: on the clock, or (older server, fixed lessons) from the start of each stretch. */
+  align?: 'clock' | 'window';
+}
+export type FreeTimeInfo = SlotsInfo & Required<Pick<SlotsInfo, 'free' | 'lengths' | 'stepMin' | 'align'>>;
+
+/**
+ * Free time to choose from, whichever server answered: an older one only lists fixed lessons, so those are joined
+ * into stretches that offer exactly the same times and length.
+ */
+export function withFreeTime(info: SlotsInfo): FreeTimeInfo {
+  if (info.free && info.lengths?.length && info.stepMin) return { ...info, free: info.free, lengths: info.lengths, stepMin: info.stepMin, align: 'clock' };
+  const free: FreeWindow[] = [];
+  for (const sl of [...info.slots].sort((a, b) => a.startsAt.localeCompare(b.startsAt))) {
+    const endsAt = new Date(Date.parse(sl.startsAt) + sl.durationMin * 60_000).toISOString(), last = free[free.length - 1];
+    if (last && Date.parse(last.endsAt) === Date.parse(sl.startsAt)) last.endsAt = endsAt; else free.push({ startsAt: sl.startsAt, endsAt });
+  }
+  const length = info.slots[0]?.durationMin ?? info.slotMin;
+  return { ...info, free, lengths: [length], stepMin: info.slotMin, align: 'window' };
 }
 /** A new lesson, or with `moveOf` a new time for a lesson already booked (which keeps its length, type and place). */
 export interface LessonRequestInput { startsAt: string; durationMin: number; format?: LessonFormat; location?: string; topic?: string; note?: string; tz?: string; moveOf?: string }
@@ -230,8 +250,10 @@ export class DemoBackend implements PlatformBackend {
     const av = cleanAvailability(this.data.config?.availability);
     const open = av.open && av.weekly.length > 0;
     const moving = opts.moveOf ? this.lessonToMove(opts.moveOf) : null;
-    const slots = !open ? [] : moving ? freeSlots(av, this.busyTimes(moving.id), this.now(), 300, moving.durationMin) : freeSlots(av, this.busyTimes(), this.now());
-    return { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, moves: true, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), ...(moving ? { moving: { id: moving.id, startsAt: moving.startsAt, durationMin: moving.durationMin } } : {}), slots };
+    const busy = moving ? this.busyTimes(moving.id) : this.busyTimes();
+    const free = open ? freeWindows(av, busy, this.now()) : [];
+    const slots = open ? freeSlots(av, busy, this.now(), 300, moving ? moving.durationMin : av.slotMin) : [];
+    return { open, slotMin: av.slotMin, stepMin: av.stepMin, lengths: moving ? [moving.durationMin] : av.lengths, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, moves: true, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), ...(moving ? { moving: { id: moving.id, startsAt: moving.startsAt, durationMin: moving.durationMin } } : {}), free, slots };
   }
   private busyTimes(...exceptIds: string[]) {
     return [...this.data.bookings.filter((b) => b.status === 'scheduled' && !exceptIds.includes(b.id)), ...(this.data.requests ?? []).filter((r) => r.status === 'pending' && !exceptIds.includes(r.id))].map((b) => ({ startsAt: b.startsAt, durationMin: b.durationMin }));

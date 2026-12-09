@@ -35,7 +35,7 @@ async function login(p, user) {
   await s.goto(BASE + '#/student'); await s.waitForTimeout(2500);
   ok(await s.getByTestId('request-lesson').count() === 1, 'the student sees “Ask Dina for a lesson”');
   await s.getByTestId('request-open').click(); await s.getByTestId('booking-calendar').waitFor({ timeout: 8000 }); await s.waitForTimeout(800);
-  await s.getByTestId('cal-slot').first().click(); await s.getByTestId('request-format-in-person').click(); await s.getByTestId('request-location').fill('Café Nero, Briggate'); await s.getByTestId('request-topic').fill('Para mi viaje'); await s.getByTestId('request-send').click(); await s.waitForTimeout(1800);
+  await s.getByTestId('cal-free').first().click({ position: { x: 8, y: 4 } }); await s.getByTestId('request-format-in-person').click(); await s.getByTestId('request-location').fill('Café Nero, Briggate'); await s.getByTestId('request-topic').fill('Para mi viaje'); await s.getByTestId('request-send').click(); await s.waitForTimeout(1800);
   ok(/Waiting for Dina/.test(await s.getByTestId('my-requests').innerText()), 'the request is saved on the server and shows as waiting');
   await t.goto(BASE + '#/teach'); await t.waitForTimeout(2500);
   ok((await t.getByTestId('lesson-request').count()) === 1 && /Para mi viaje/.test(await t.getByTestId('lesson-request').innerText()) && /Face to face: Café Nero, Briggate/.test(await t.getByTestId('lesson-request').innerText()), 'Dina sees it on her Today page, face to face, with where and what for');
@@ -52,8 +52,8 @@ async function login(p, user) {
   await s.goto(BASE + '#/student/calendar'); await s.waitForTimeout(2500);
   await s.getByTestId('lesson-move').first().click();
   await s.locator('[data-testid="booking-calendar"][data-moving="true"]').waitFor({ timeout: 5000 }); await s.waitForTimeout(1500);
-  for (let i = 0; i < 3 && (await s.getByTestId('cal-slot').count()) === 0; i++) { await s.getByTestId('cal-week-next').click(); await s.waitForTimeout(300); }
-  await s.getByTestId('cal-slot').nth(1).click(); await s.getByTestId('request-note').fill('Ese día trabajo'); await s.getByTestId('request-send').click(); await s.waitForTimeout(1800);
+  for (let i = 0; i < 3 && (await s.getByTestId('cal-free').count()) < 2; i++) { await s.getByTestId('cal-week-next').click(); await s.waitForTimeout(300); }
+  await s.getByTestId('cal-free').nth(1).click({ position: { x: 8, y: 4 } }); await s.getByTestId('request-note').fill('Ese día trabajo'); await s.getByTestId('request-send').click(); await s.waitForTimeout(1800);
   ok((await s.getByTestId('move-asked').count()) === 1 && /Move to/.test(await s.getByTestId('my-requests').innerText()), 'the move request is saved on the server and the lesson says a new time was asked for');
   const asked = (await api('platform/records?kind=request', null, d.token)).records.find((r) => r.moveOf && r.status === 'pending');
   await t.reload(); await t.waitForTimeout(3000);

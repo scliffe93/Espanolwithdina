@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cleanAvailability, freeSlots, isFreeSlot, isFreeTime, requestDetails, type Availability } from '../supabase/functions/_shared/availability';
+import { cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, onStep, requestDetails, startTimes, type Availability } from '../supabase/functions/_shared/availability';
 
 // Monday 7 December 2026, 08:00 in Madrid (07:00 UTC).
 const NOW = Date.UTC(2026, 11, 7, 7, 0);
-const av = (over: Partial<Availability> = {}): Availability => ({ open: true, weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 3, start: '17:00', end: '19:00' }], blocked: [], slotMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 2, formats: ['online', 'in-person'], ...over });
+// Fixed hour-long lessons on the hour (as before students could choose); the flexible tests below override these.
+const av = (over: Partial<Availability> = {}): Availability => ({ open: true, weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 3, start: '17:00', end: '19:00' }], blocked: [], slotMin: 60, lengths: [60], stepMin: 60, tz: 'Europe/Madrid', noticeHours: 24, weeksAhead: 2, formats: ['online', 'in-person'], ...over });
 const madrid = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
 
 describe('free lesson slots', () => {
@@ -61,8 +62,52 @@ describe('free lesson slots', () => {
     const c = cleanAvailability({ open: true, weekly: [{ day: 9, start: '9:00', end: '10:00' }, { day: 2, start: '10:00', end: '09:00' }, { day: 2, start: '10:00', end: '12:30' }], blocked: [{ from: 'soon' }, { from: '2026-12-24', to: '2026-12-26', note: 'Navidad' }], slotMin: 5, tz: 'Mars/Base', noticeHours: -3, weeksAhead: 99 });
     expect(c.weekly).toEqual([{ day: 2, start: '10:00', end: '12:30' }]);
     expect(c.blocked).toEqual([{ from: '2026-12-24', to: '2026-12-26', note: 'Navidad' }]);
-    expect(c).toMatchObject({ open: true, slotMin: 15, tz: 'Europe/Madrid', noticeHours: 0, weeksAhead: 12 });
+    expect(c).toMatchObject({ open: true, slotMin: 60, lengths: [30, 45, 60, 90], stepMin: 30, tz: 'Europe/Madrid', noticeHours: 0, weeksAhead: 12 });
     expect(cleanAvailability(null).open).toBe(false);
+  });
+  it('lengths and start steps: only ones on offer, the usual length always one of them', () => {
+    expect(cleanAvailability({ lengths: [90, 30, 30, 7, 'x'], stepMin: 15, slotMin: 60 })).toMatchObject({ lengths: [30, 90], stepMin: 15, slotMin: 30 });
+    expect(cleanAvailability({ lengths: [45, 60], slotMin: 45 })).toMatchObject({ lengths: [45, 60], slotMin: 45 });
+    expect(cleanAvailability({ lengths: [], slotMin: 90 })).toMatchObject({ lengths: [90], slotMin: 90 });
+    expect(cleanAvailability({ stepMin: 20 }).stepMin).toBe(30);
+  });
+});
+
+describe('choosing a time and length freely', () => {
+  const flex = (over: Partial<Availability> = {}) => av({ lengths: [30, 45, 60, 90], stepMin: 30, ...over });
+  const iso = (madridTime: string) => new Date(Date.parse(`${madridTime}:00+01:00`)).toISOString(); // Madrid is UTC+1 in December
+  it('her free time is her hours less what is taken, blocked or too soon; touching hours join up', () => {
+    const w = freeWindows(flex({ weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '12:00', end: '14:00' }, { day: 3, start: '17:00', end: '19:00' }], blocked: [{ from: '2026-12-21', to: '2026-12-21', start: '10:00', end: '11:00' }] }), [{ startsAt: iso('2026-12-14T10:15'), durationMin: 45 }], NOW);
+    expect(w.map((x) => `${madrid(x.startsAt)}–${madrid(x.endsAt).slice(-5)}`)).toEqual([
+      'Wed 9 Dec, 17:00–19:00',
+      'Mon 14 Dec, 09:00–10:15', 'Mon 14 Dec, 11:00–14:00',
+      'Wed 16 Dec, 17:00–19:00',
+      'Mon 21 Dec, 09:00–10:00', 'Mon 21 Dec, 11:00–14:00',
+    ]);
+    // The notice period cuts into a day: from Monday 7 Dec 08:00 with 26 hours' notice, Tuesday's hours start at 10:00.
+    const cut = freeWindows(flex({ weekly: [{ day: 2, start: '09:00', end: '12:00' }], noticeHours: 26, weeksAhead: 1 }), [], NOW);
+    expect(madrid(cut[0].startsAt)).toBe('Tue 8 Dec, 10:00');
+  });
+  it('a student may pick any length she offers, starting on her half hours, with room to finish', () => {
+    expect(isFreeSlot(flex(), [], iso('2026-12-14T09:30'), 30, NOW)).toBe(true);
+    expect(isFreeSlot(flex(), [], iso('2026-12-14T10:30'), 90, NOW)).toBe(true); // 10:30–12:00
+    expect(isFreeSlot(flex(), [], iso('2026-12-14T11:00'), 90, NOW)).toBe(false); // would end after 12:00
+    expect(isFreeSlot(flex(), [], iso('2026-12-14T10:15'), 30, NOW)).toBe(false); // not on her half hours
+    expect(isFreeSlot(flex(), [], iso('2026-12-14T09:00'), 120, NOW)).toBe(false); // a length she does not offer
+    expect(isFreeSlot(flex(), [{ startsAt: iso('2026-12-14T10:00'), durationMin: 60 }], iso('2026-12-14T09:30'), 45, NOW)).toBe(false); // runs into a lesson
+    expect(isFreeSlot(flex(), [{ startsAt: iso('2026-12-14T10:00'), durationMin: 60 }], iso('2026-12-14T09:30'), 30, NOW)).toBe(true); // ends as it starts
+    expect(isFreeSlot(flex({ stepMin: 15 }), [], iso('2026-12-14T10:15'), 45, NOW)).toBe(true);
+    // A lesson can run from one set of hours into the next when they touch.
+    expect(isFreeSlot(flex({ weekly: [{ day: 1, start: '09:00', end: '12:00' }, { day: 1, start: '12:00', end: '14:00' }] }), [], iso('2026-12-14T11:30'), 60, NOW)).toBe(true);
+  });
+  it('lists the start times in a stretch for a length, on the clock or from the stretch’s own start', () => {
+    const w = { startsAt: iso('2026-12-14T09:10'), endsAt: iso('2026-12-14T11:00') };
+    expect(startTimes(w, 45, 30, 'Europe/Madrid').map((t) => madrid(new Date(t).toISOString()).slice(-5))).toEqual(['09:30', '10:00']);
+    expect(startTimes(w, 60, 60, 'Europe/Madrid', 'window').map((t) => madrid(new Date(t).toISOString()).slice(-5))).toEqual(['09:10']);
+    expect(onStep(Date.parse(iso('2026-12-14T09:30')), 30, 'Europe/Madrid')).toBe(true);
+    expect(onStep(Date.parse(iso('2026-12-14T09:30')), 60, 'Europe/Madrid')).toBe(false);
+    // In a zone half an hour off, her half hours are still half hours.
+    expect(onStep(Date.parse(iso('2026-12-14T09:30')), 30, 'Asia/Kolkata')).toBe(true);
   });
 });
 

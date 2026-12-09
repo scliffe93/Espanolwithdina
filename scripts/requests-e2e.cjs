@@ -21,31 +21,48 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   for (let i = 0; i < 5; i++) await p.getByTestId('availability-add').click();
   const rows = p.getByTestId('availability-row');
   for (let i = 0; i < 5; i++) { await rows.nth(i).getByLabel('Day').selectOption(String(i + 1)); await rows.nth(i).getByLabel('From').fill('09:00'); await rows.nth(i).getByLabel('Until').fill('12:00'); }
-  await p.getByTestId('availability-length').selectOption('60');
+  // Lengths students may choose: the usual ones are on; she adds two hours, then takes it off again.
+  ok((await p.getByTestId('availability-length-60').getAttribute('aria-pressed')) === 'true' && (await p.getByTestId('availability-length-120').getAttribute('aria-pressed')) === 'false', 'students can choose 30 min to 1½ hours unless she changes it');
+  await p.getByTestId('availability-length-120').click(); ok(/2 hours/.test(await p.getByTestId('availability-preview').innerText()), 'adding a length shows in the preview');
+  await p.getByTestId('availability-length-120').click();
+  ok((await p.getByTestId('availability-step').inputValue()) === '30', 'lessons start on the hour and half hour unless she changes it');
   await p.getByTestId('availability-inperson-note').fill('Leeds city centre');
   const preview = await p.getByTestId('availability-preview').innerText();
-  const offered = Number((preview.match(/ask for (\d+) lesson/) || [])[1]);
-  ok(offered >= 30, `the editor previews what students will be offered (${preview.slice(0, 90)})`);
+  const offered = Number((preview.match(/see (\d+) hours?/) || [])[1]);
+  ok(offered >= 30, `the editor previews the free time students will see (${preview.slice(0, 110)})`);
   await p.getByTestId('blocked-add').click(); await p.waitForTimeout(200);
-  const after = Number(((await p.getByTestId('availability-preview').innerText()).match(/ask for (\d+) lesson/) || [])[1]);
-  ok(after <= offered, `blocking out a day never adds lessons (${offered} → ${after})`);
+  const after = Number(((await p.getByTestId('availability-preview').innerText()).match(/see (\d+) hours?/) || [])[1]);
+  ok(after <= offered, `blocking out a day never adds time (${offered} → ${after} hours)`);
   await p.getByTestId('availability-editor').screenshot({ path: OUT + '/requests-hours.png' });
   await p.getByTestId('availability-save').click(); await p.waitForTimeout(1200);
 
   // Sam sees Dina's calendar and asks for the first free time, face to face, saying where and what for.
   await as('sam'); await go('#/student');
   const card = p.getByTestId('request-lesson'); await card.waitFor({ timeout: 8000 });
-  ok(/free time/.test(await card.innerText()) && /online or face to face/.test(await card.innerText()), `the home card says how many free times, online or face to face (${(await card.innerText()).split('\n').slice(0, 2).join(' ')})`);
+  ok(/Free time on \d+ days?/.test(await card.innerText()) && /online or face to face/.test(await card.innerText()), `the home card says on how many days she is free, online or face to face (${(await card.innerText()).split('\n').slice(0, 2).join(' ')})`);
   await p.getByTestId('request-open').click(); await p.getByTestId('booking-calendar').waitFor({ timeout: 8000 }); await p.waitForTimeout(600);
-  // Late in the week (and with tomorrow blocked) this week can have only a few times left: use next week then.
-  if ((await p.getByTestId('cal-slot').count()) <= 5) { await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300); }
-  ok((await p.getByTestId('cal-slot').count()) > 5, `the calendar shows Dina's free times for the week (${await p.getByTestId('cal-slot').count()})`);
+  // Late in the week (and with tomorrow blocked) this week can have little left: use next week then.
+  const free = p.getByTestId('cal-free');
+  if ((await free.count()) < 3) { await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300); }
+  ok((await free.count()) >= 3, `the calendar shows Dina's free time for the week (${await free.count()} stretches)`);
   const weekLabel = await p.getByTestId('cal-week-label').innerText();
   await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300);
-  ok((await p.getByTestId('cal-week-label').innerText()) !== weekLabel && (await p.getByTestId('cal-slot').count()) > 5, 'the next week can be shown');
+  ok((await p.getByTestId('cal-week-label').innerText()) !== weekLabel && (await free.count()) >= 3, 'the next week can be shown');
   await p.getByTestId('cal-week-prev').click(); await p.waitForTimeout(300);
   await p.getByTestId('booking-calendar').screenshot({ path: OUT + '/requests-calendar.png' });
-  await p.getByTestId('cal-slot').first().click(); await p.getByTestId('request-sheet').waitFor();
+  // Tapping lower down in a free stretch starts the lesson there; the top starts it at the beginning.
+  const fb = await free.first().boundingBox();
+  await free.first().click({ position: { x: fb.width / 2, y: fb.height * 0.55 } }); await p.getByTestId('request-sheet').waitFor();
+  const mid = await p.getByTestId('request-when').innerText();
+  const firstStart = (await p.getByTestId('request-start').locator('option').first().innerText()).slice(0, 5);
+  ok((await p.getByTestId('request-length-60').getAttribute('aria-checked')) === 'true' && !mid.startsWith(firstStart), `tapping partway down picks a later start, an hour long (${mid}; the stretch starts at ${firstStart})`);
+  await p.getByTestId('request-length-30').click();
+  ok(/^\d\d:\d\d–\d\d:\d\d$/.test(await p.getByTestId('request-when').innerText()) && /30 min/.test(await p.getByTestId('request-sheet').innerText()), 'half an hour can be chosen');
+  const startOpts = await p.getByTestId('request-start').locator('option').allInnerTexts();
+  const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  ok(startOpts.length > 4 && mins(startOpts[1]) - mins(startOpts[0]) === 30 && /^\d\d:[03]0–/.test(startOpts[0]), `start times every half hour (${startOpts.slice(0, 3).join(', ')}…)`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  await free.first().click({ position: { x: 8, y: 4 } }); await p.getByTestId('request-sheet').waitFor();
   await p.getByTestId('request-format-in-person').click();
   ok(await p.getByTestId('request-send').isDisabled(), 'face to face needs a place to meet before it can be sent');
   await p.getByTestId('request-location').fill('Café Nero, Briggate'); await p.getByTestId('request-topic').fill('Speaking for my trip'); await p.getByTestId('request-note').fill('Quiero practicar el pasado');
@@ -53,9 +70,10 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await p.getByTestId('request-send').click(); await p.waitForTimeout(1200);
   ok((await p.getByTestId('my-request').count()) === 1 && /Waiting for Dina/.test(await p.getByTestId('my-requests').innerText()) && /Face to face/.test(await p.getByTestId('my-requests').innerText()), 'the request is waiting, face to face');
   ok((await p.getByTestId('cal-requested').count()) === 1, 'the calendar marks the time asked for');
-  // Another, online; then one more that is cancelled.
-  await p.getByTestId('cal-slot').nth(1).click(); await p.getByTestId('request-format-online').click(); await p.getByTestId('request-topic').fill('El subjuntivo'); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
-  await p.getByTestId('cal-slot').nth(2).click(); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
+  // Another, online, half an hour starting at the second time offered; then one more that is cancelled.
+  await free.first().click({ position: { x: 8, y: 4 } }); await p.getByTestId('request-length-30').click();
+  await p.getByTestId('request-start').selectOption({ index: 1 }); await p.getByTestId('request-format-online').click(); await p.getByTestId('request-topic').fill('El subjuntivo'); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
+  await free.first().click({ position: { x: 8, y: 4 } }); await p.getByTestId('request-send').click(); await p.waitForTimeout(1000);
   await p.locator('[data-testid="my-request"][data-status="pending"]').filter({ hasNotText: 'Face to face' }).filter({ hasNotText: 'subjuntivo' }).getByTestId('request-cancel').click(); await p.waitForTimeout(900);
   ok((await p.locator('[data-testid="my-request"][data-status="cancelled"]').count()) === 1 && (await p.locator('[data-testid="my-request"][data-status="pending"]').count()) === 2, 'a waiting request can be cancelled; two still wait');
 
@@ -88,17 +106,17 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   const movedTopic = (await moveCard.getAttribute('aria-label')).split(',')[0];
   await moveCard.getByTestId('lesson-move').click();
   await p.locator('[data-testid="booking-calendar"][data-moving="true"]').waitFor({ timeout: 5000 }); await p.waitForTimeout(800);
-  ok(/Choose a new time/.test(await p.getByTestId('booking-calendar').innerText()) && /could move to/.test(await p.getByTestId('move-banner').innerText()), `Change the time opens the calendar to choose a new time (${(await p.getByTestId('move-banner').innerText()).trim()})`);
-  for (let i = 0; i < 3 && (await p.getByTestId('cal-slot').count()) === 0; i++) { await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300); }
+  ok(/Choose a new time/.test(await p.getByTestId('booking-calendar').innerText()) && /stays where it is until Dina agrees/.test(await p.getByTestId('move-banner').innerText()), `Change the time opens the calendar to choose a new time (${(await p.getByTestId('move-banner').innerText()).trim()})`);
+  for (let i = 0; i < 3 && (await p.getByTestId('cal-free').count()) === 0; i++) { await p.getByTestId('cal-week-next').click(); await p.waitForTimeout(300); }
   await p.getByTestId('booking-calendar').screenshot({ path: OUT + '/requests-move-calendar.png' });
-  await p.getByTestId('cal-slot').first().click(); await p.getByTestId('request-sheet').waitFor();
+  await p.getByTestId('cal-free').first().click({ position: { x: 8, y: 4 } }); await p.getByTestId('request-sheet').waitFor();
   ok((await p.getByTestId('move-summary').count()) === 1 && (await p.getByTestId('request-format-in-person').count()) === 0 && (await p.getByTestId('request-topic').count()) === 0, 'moving asks only for a note: the lesson keeps its length, type and place');
   await p.getByTestId('request-note').fill('Tengo que trabajar tarde');
   await p.locator('[role=dialog]').screenshot({ path: OUT + '/requests-move-sheet.png' });
   await p.getByTestId('request-send').click(); await p.waitForTimeout(1200);
   const moveReq = p.locator('[data-testid="my-request"][data-status="pending"]').filter({ hasText: 'Move to' });
   ok((await moveReq.count()) === 1 && (await p.getByTestId('move-asked').count()) === 1 && (await p.locator('[data-testid="booking-calendar"][data-moving="true"]').count()) === 0, 'the request waits, and the lesson says a new time has been asked for');
-  const target = ((await moveReq.innerText()).match(/Move to (.+?) · was/) || [])[1];
+  const target = ((await moveReq.innerText()).match(/Move to (.+?)–\d\d:\d\d · was/) || [])[1];
 
   await as('dina'); await go('#/teach');
   const moveRow = p.getByTestId('lesson-request').filter({ hasText: 'asks to move a lesson' }); await moveRow.first().waitFor({ timeout: 8000 });

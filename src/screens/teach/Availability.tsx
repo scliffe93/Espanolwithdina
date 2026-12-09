@@ -4,7 +4,7 @@ import { Sheet } from '../../components/ui';
 import { usePlatform, usePlatformQuery, useRefresh } from '../../lib/platform/context';
 import { COMMON_ZONES, browserZone, fmtDateTime, utcIsoToZoned, zoneLabel } from '../../lib/platform/time';
 import type { Availability, BlockedTime, Booking, LessonRequest, Person, WeeklyHours } from '../../lib/platform/types';
-import { cleanAvailability, freeSlots } from '../../../supabase/functions/_shared/availability';
+import { LESSON_LENGTHS, START_STEPS, cleanAvailability, freeWindows } from '../../../supabase/functions/_shared/availability';
 import { useStore } from '../../lib/store';
 import { BookingForm } from './BookingForm';
 import { useAction } from './shared';
@@ -12,7 +12,8 @@ import { useAction } from './shared';
 // The teacher's hours (when students may ask for a lesson) and the requests that come in.
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const LENGTHS = [30, 45, 60, 90];
+const orList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}` : xs[0] ?? '');
+const lengthLabel = (m: number) => (m === 60 ? '1 hour' : m === 90 ? '1½ hours' : m === 120 ? '2 hours' : `${m} min`);
 const NOTICE = [{ h: 2, label: '2 hours' }, { h: 12, label: '12 hours' }, { h: 24, label: '1 day' }, { h: 48, label: '2 days' }, { h: 72, label: '3 days' }];
 
 /** Her hours: weekly times, blocked dates, lesson length, notice and how far ahead students can ask. */
@@ -28,12 +29,17 @@ export function AvailabilityEditor({ open, onClose }: { open: boolean; onClose: 
   const setRow = (i: number, patch: Partial<WeeklyHours>) => set({ weekly: av.weekly.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
   const setBlock = (i: number, patch: Partial<BlockedTime>) => set({ blocked: av.blocked.map((b, k) => (k === i ? { ...b, ...patch } : b)) });
   const clean = cleanAvailability(av);
-  const preview = useMemo(() => freeSlots({ ...clean, open: true }, (bookings.data ?? []).filter((b) => b.status === 'scheduled'), Date.now()), [JSON.stringify(clean), bookings.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What students will see: her free time over the coming weeks, in hours and days.
+  const preview = useMemo(() => {
+    const w = freeWindows({ ...clean, open: true }, (bookings.data ?? []).filter((b) => b.status === 'scheduled'), Date.now());
+    const hours = Math.round(w.reduce((n, x) => n + (Date.parse(x.endsAt) - Date.parse(x.startsAt)), 0) / 3_600_000);
+    return { hours, days: new Set(w.map((x) => utcIsoToZoned(x.startsAt, clean.tz).date)).size, first: w[0]?.startsAt };
+  }, [JSON.stringify(clean), bookings.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const dropped = av.weekly.length - clean.weekly.length;
   const save = async () => {
     if (!backend || !cfg.data) return;
     const saved = await run(() => backend.saveTeacherConfig({ ...cfg.data!, availability: clean }));
-    if (saved) { notify('Hours saved', clean.open ? `Students can now ask for ${preview.length} lesson${preview.length === 1 ? '' : 's'} in the next ${clean.weeksAhead} week${clean.weeksAhead === 1 ? '' : 's'}.` : 'Students cannot ask for lessons until you switch it on.'); onClose(); }
+    if (saved) { notify('Hours saved', clean.open ? `Students can now choose from ${preview.hours} hour${preview.hours === 1 ? '' : 's'} of free time in the next ${clean.weeksAhead} week${clean.weeksAhead === 1 ? '' : 's'}.` : 'Students cannot ask for lessons until you switch it on.'); onClose(); }
   };
   const today = utcIsoToZoned(new Date().toISOString(), clean.tz).date;
   return (
@@ -51,9 +57,9 @@ export function AvailabilityEditor({ open, onClose }: { open: boolean; onClose: 
             {av.weekly.map((w, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2" data-testid="availability-row">
                 <select className="input !w-40 !py-2" value={w.day} onChange={(e) => setRow(i, { day: Number(e.target.value) })} aria-label="Day">{DAYS.map((d, k) => <option key={d} value={k + 1}>{d}</option>)}</select>
-                <input type="time" className="input !w-32 !py-2" value={w.start} onChange={(e) => setRow(i, { start: e.target.value })} aria-label="From" step={900} />
+                <input type="time" className="input !w-36 !py-2" value={w.start} onChange={(e) => setRow(i, { start: e.target.value })} aria-label="From" step={900} />
                 <span>to</span>
-                <input type="time" className="input !w-32 !py-2" value={w.end} onChange={(e) => setRow(i, { end: e.target.value })} aria-label="Until" step={900} />
+                <input type="time" className="input !w-36 !py-2" value={w.end} onChange={(e) => setRow(i, { end: e.target.value })} aria-label="Until" step={900} />
                 <button type="button" className="ctrl !px-2" aria-label="Remove these hours" onClick={() => set({ weekly: av.weekly.filter((_, k) => k !== i) })}><Icon name="x" size={13} /></button>
               </li>
             ))}
@@ -91,9 +97,20 @@ export function AvailabilityEditor({ open, onClose }: { open: boolean; onClose: 
           {av.formats.includes('in-person') && <input className="input mt-2 !py-2" value={av.inPersonNote ?? ''} onChange={(e) => set({ inPersonNote: e.target.value })} maxLength={160} placeholder="Where you teach face to face, shown to students: e.g. Leeds city centre, or your home nearby" data-testid="availability-inperson-note" />}
         </section>
 
+        <section>
+          <p className="mb-2 font-semibold">Lesson lengths students can choose</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Lesson lengths">
+            {LESSON_LENGTHS.map((m) => {
+              const on = av.lengths.includes(m);
+              return <button key={m} type="button" aria-pressed={on} onClick={() => set({ lengths: on ? av.lengths.filter((x) => x !== m) : [...av.lengths, m].sort((a, b) => a - b) })} className={`rounded-full px-4 py-2 ring-1 transition ${on ? 'bg-ink text-cream ring-ink' : 'bg-white ring-ink/15 hover:ring-ink/40'}`} data-testid={`availability-length-${m}`}>{lengthLabel(m)}</button>;
+            })}
+          </div>
+          {av.lengths.length === 0 && <p className="mt-1 text-terracotta-dark">Choose at least one, or students will only be offered {lengthLabel(clean.slotMin)}.</p>}
+        </section>
+
         <section className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1"><span className="font-semibold">Lesson length</span>
-            <select className="input !py-2" value={av.slotMin} onChange={(e) => set({ slotMin: Number(e.target.value) })} data-testid="availability-length">{LENGTHS.map((m) => <option key={m} value={m}>{m} minutes</option>)}</select></label>
+          <label className="grid gap-1"><span className="font-semibold">Lessons can start</span>
+            <select className="input !py-2" value={av.stepMin} onChange={(e) => set({ stepMin: Number(e.target.value) })} data-testid="availability-step">{START_STEPS.map((m) => <option key={m} value={m}>{m === 15 ? 'Every quarter hour (9:00, 9:15…)' : m === 30 ? 'On the hour and half hour' : 'On the hour only'}</option>)}</select></label>
           <label className="grid gap-1"><span className="font-semibold">Notice you need</span>
             <select className="input !py-2" value={av.noticeHours} onChange={(e) => set({ noticeHours: Number(e.target.value) })}>{NOTICE.map((n) => <option key={n.h} value={n.h}>{n.label}</option>)}</select></label>
           <label className="grid gap-1"><span className="font-semibold">Students can look ahead</span>
@@ -102,7 +119,7 @@ export function AvailabilityEditor({ open, onClose }: { open: boolean; onClose: 
             <select className="input !py-2" value={av.tz} onChange={(e) => set({ tz: e.target.value })}>{[...new Set([av.tz, ...COMMON_ZONES])].map((z) => <option key={z} value={z}>{zoneLabel(z)}</option>)}</select></label>
         </section>
 
-        <p className="rounded-2xl bg-cream-100 p-3" data-testid="availability-preview">{clean.weekly.length ? <>With these hours, students can ask for <b>{preview.length}</b> lesson{preview.length === 1 ? '' : 's'} over the next {clean.weeksAhead} week{clean.weeksAhead === 1 ? '' : 's'}{preview[0] ? <>, the first on <b>{fmtDateTime(preview[0].startsAt, clean.tz)}</b></> : ''}. Times already booked are left out.</> : 'Add some weekly hours to see what students will be offered.'}</p>
+        <p className="rounded-2xl bg-cream-100 p-3" data-testid="availability-preview">{clean.weekly.length ? <>Students will see <b>{preview.hours} hour{preview.hours === 1 ? '' : 's'}</b> of free time on <b>{preview.days} day{preview.days === 1 ? '' : 's'}</b> over the next {clean.weeksAhead} week{clean.weeksAhead === 1 ? '' : 's'}{preview.first ? <>, from <b>{fmtDateTime(preview.first, clean.tz)}</b></> : ''}, and choose lessons of {orList(clean.lengths.map(lengthLabel))}. Times already booked are left out.</> : 'Add some weekly hours to see what students will be offered.'}</p>
         {error && <p role="alert" className="rounded-xl bg-terracotta-50 px-3 py-2 text-terracotta-dark">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-primary" disabled={busy || !cfg.data} onClick={save} data-testid="availability-save"><Icon name="check" size={16} /> Save</button>

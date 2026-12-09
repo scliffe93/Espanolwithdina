@@ -21,7 +21,7 @@ import { followUpFor, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
-import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, isFreeSlot, isFreeTime, requestDetails, type Busy } from './availability.ts';
+import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, requestDetails, type Busy } from './availability.ts';
 
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
@@ -654,8 +654,12 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       // ?move=<lesson id>: the times that lesson could move to (its own length, and its own time counts as free).
       const moveOf = qs.get('move') ?? '';
       const moving = moveOf ? await lessonToMove(moveOf) : null;
-      const slots = !open ? [] : moving ? freeSlots(av, await busyTimes(teacherId, moveOf), now(), 300, Number(moving.durationMin) || av.slotMin) : freeSlots(av, await busyTimes(teacherId), now());
-      return { status: 200, json: { open, slotMin: av.slotMin, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, moves: true, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), ...(moving ? { moving: { id: moveOf, startsAt: str(moving.startsAt), durationMin: Number(moving.durationMin) } } : {}), slots } };
+      const length = moving ? Number(moving.durationMin) || av.slotMin : av.slotMin;
+      const busy = open ? await busyTimes(teacherId, ...(moving ? [moveOf] : [])) : [];
+      // `free` is her free time for students to choose from; `slots` (fixed lessons) is kept for older copies of the app.
+      const free = open ? freeWindows(av, busy, now()) : [];
+      const slots = open ? freeSlots(av, busy, now(), 300, length) : [];
+      return { status: 200, json: { open, slotMin: av.slotMin, stepMin: av.stepMin, lengths: moving ? [length] : av.lengths, tz: av.tz, weeksAhead: av.weeksAhead, noticeHours: av.noticeHours, formats: av.formats, moves: true, ...(av.inPersonNote ? { inPersonNote: av.inPersonNote } : {}), ...(moving ? { moving: { id: moveOf, startsAt: str(moving.startsAt), durationMin: Number(moving.durationMin) } } : {}), free, slots } };
     }
 
     if (path === 'platform/records' && method === 'GET') {
