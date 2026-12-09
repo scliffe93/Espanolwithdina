@@ -414,8 +414,10 @@ class CloudBackend implements PlatformBackend {
     return this.wrap(() => platformApi.syncLesson<LessonPlan, LessonWork>(this.token, id, answer));
   }
 
-  async studentSettings(studentId: string) {
+  async studentSettings(studentId: string, opts: { fresh?: boolean } = {}) {
     if (!this.isTeacher() && studentId !== this.actor.id) throw new PlatformError('forbidden', 'You can only see your own settings.');
+    // Before a save: read past the cache, so a change made on another device since this page loaded is kept.
+    if (opts.fresh) this.cache.delete(`student|${this.isTeacher() ? studentId : ''}`);
     const rows = await this.records<StudentSettings>('student', this.isTeacher() ? studentId : undefined);
     return rows.find((r) => r.studentId === studentId) ?? null;
   }
@@ -423,9 +425,12 @@ class CloudBackend implements PlatformBackend {
     this.assertTeacher();
     // Topics are set on their own; a save that does not mention them keeps the ones the student has.
     // A failed read stops the save rather than wiping the topics (and support) already set.
-    const kept = input.topics ?? (await this.studentSettings(input.studentId))?.topics;
+    // One fresh read (past the cache) for whatever is kept from the saved settings.
+    let current: Promise<StudentSettings | null> | undefined;
+    const read = () => (current ??= this.studentSettings(input.studentId, { fresh: true }));
+    const kept = input.topics ?? (await read())?.topics;
     const topics = [...new Set(kept ?? [])].slice(0, 6);
-    const support = await keptSupport(input, () => this.studentSettings(input.studentId));
+    const support = await keptSupport(input, read);
     const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}), ...support };
     return this.put('student', s.id, s.studentId, s);
   }

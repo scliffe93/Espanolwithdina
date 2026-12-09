@@ -1,6 +1,6 @@
 import type { ErrorCategory } from '../types';
 import { conjugate, getActiveVariety, isCompound, TENSES, VERBS, type Tense, type Verb } from '../data/verbs';
-import { conjugateSimple } from '../data/conjugation';
+import { conjugateSimple, regularParticiple } from '../data/conjugation';
 import { VOCAB } from '../data/vocab';
 import { LADDER_BY_ID, LADDERS } from '../data/ladders';
 
@@ -57,6 +57,31 @@ export function regularPresent(inf: string, person: number): string {
   return stem + (ENDINGS[type]?.[person] ?? '');
 }
 
+const PLAIN_ENDINGS: Partial<Record<Tense, Record<'ar' | 'er' | 'ir', string[]>>> = (() => {
+  const er = (a: string[]) => ({ er: a, ir: a });
+  return {
+    preterite: { ar: ['é', 'aste', 'ó', 'amos', 'asteis', 'aron'], ...er(['í', 'iste', 'ió', 'imos', 'isteis', 'ieron']) },
+    imperfect: { ar: ['aba', 'abas', 'aba', 'ábamos', 'abais', 'aban'], ...er(['ía', 'ías', 'ía', 'íamos', 'íais', 'ían']) },
+    subjunctive: { ar: ['e', 'es', 'e', 'emos', 'éis', 'en'], ...er(['a', 'as', 'a', 'amos', 'áis', 'an']) },
+    'imperfect-subjunctive': { ar: ['ara', 'aras', 'ara', 'áramos', 'arais', 'aran'], ...er(['iera', 'ieras', 'iera', 'iéramos', 'ierais', 'ieran']) },
+  };
+})();
+/** A simple-tense form built straight from the infinitive, as if the verb had nothing irregular ('' if there is none). */
+function plainForm(inf: string, tense: Tense, person: number): string {
+  const i = stripAccents(inf);
+  const type = i.slice(-2) as 'ar' | 'er' | 'ir';
+  if (!['ar', 'er', 'ir'].includes(type)) return '';
+  if (tense === 'future') return i + ['é', 'ás', 'á', 'emos', 'éis', 'án'][person];
+  if (tense === 'conditional') return i + ['ía', 'ías', 'ía', 'íamos', 'íais', 'ían'][person];
+  const end = PLAIN_ENDINGS[tense]?.[type][person];
+  return end ? i.slice(0, -2) + end : '';
+}
+/** The gerund built straight from the infinitive (dormiendo, deciendo, leyendo). */
+function plainGerund(inf: string): string {
+  const i = stripAccents(inf), stem = i.slice(0, -2);
+  return i.endsWith('ar') ? `${stem}ando` : /[aeiou]$/.test(stem) ? `${stem}yendo` : `${stem}iendo`;
+}
+
 /** Diagnoses *why* a conjugation answer was wrong. */
 export function classifyVerbError(verb: Verb, tense: Tense, person: number, given: string): ErrorCategory {
   const g = normalize(given);
@@ -71,12 +96,23 @@ export function classifyVerbError(verb: Verb, tense: Tense, person: number, give
     const [aux, ...rest] = g.split(' ');
     const [expAux, ...expRest] = expected.split(' ');
     if (rest.join(' ') === expRest.join(' ') && aux !== expAux) return 'auxiliary';
-    if (aux === expAux) return verb.group === 'regular' ? 'spelling' : 'irregular-verb';
+    if (aux === expAux) {
+      if (verb.group === 'regular') return 'spelling';
+      // The regular-looking gerund or participle (hacido, dormiendo, deciendo) is the irregular form not known;
+      // anything else a letter or two from the right one is a slip of the fingers (he esttado, estoy teneindo).
+      const part = stripAccents(rest.join(' ')), want = stripAccents(expRest.join(' '));
+      const plain = stripAccents(tense === 'progressive' ? plainGerund(verb.inf) : regularParticiple(verb.inf));
+      if (part === plain && plain !== want) return verb.group.startsWith('stem') ? 'stem-change' : 'irregular-verb';
+      return levenshtein(part, want) <= 2 ? 'spelling' : 'irregular-verb';
+    }
   }
   if (tense !== 'present' && tense !== 'progressive' && tense !== 'negative-imperative' && !isCompound(tense) && !verb.pronominal && verb.group !== 'regular') {
     // Treated the verb as regular in a simple tense (tení for tuve, haceré for haré).
     const reg = normalize(conjugateSimple({ inf: verb.inf, group: 'regular', present: verb.present }, tense, person));
-    if (g === reg || stripAccents(g) === stripAccents(reg)) return verb.group.startsWith('stem') ? 'stem-change' : 'irregular-verb';
+    // Also the form built straight from the infinitive, as if nothing about the verb were irregular (tenamos for
+    // tengamos, teneré for tendré, hací for hice): the tables above keep a verb's irregular stems.
+    const plain = plainForm(verb.inf, tense, person);
+    if (g === reg || stripAccents(g) === stripAccents(reg) || (plain && stripAccents(g) === stripAccents(plain))) return verb.group.startsWith('stem') ? 'stem-change' : 'irregular-verb';
   }
 
   if (tense === 'present' && !verb.pronominal) {
@@ -164,7 +200,11 @@ function knownWords(): Set<string> {
     }
     for (const e of v.examples ?? []) add(e.es);
   }
-  for (const item of VOCAB) { add(item.es); add(item.mx); add(item.ar); add(item.co); }
+  // Vocabulary words and their plurals ("ventanas" for "ventana" is a number mistake, not a typo).
+  for (const item of VOCAB) for (const f of [item.es, item.mx, item.ar, item.co]) {
+    if (!f) continue;
+    for (const w of wordsOf(f)) { set.add(w); set.add(/[aeiou]$/.test(w) ? `${w}s` : w.endsWith('z') ? `${w.slice(0, -1)}ces` : `${w}es`); }
+  }
   for (const l of [...LADDERS, ...Object.values(LADDER_BY_ID)]) for (const r of l.rungs) add(r.es);
   known = set;
   return set;
@@ -189,7 +229,9 @@ function editsBetween(typed: string, right: string): Op[] {
     if (i > 0 && j > 0 && a[i - 1] === b[j - 1] && d[i][j] === d[i - 1][j - 1]) { i--; j--; continue; }
     if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] && d[i][j] === d[i - 2][j - 2] + 1) { ops.push({ kind: 'swap' }); i -= 2; j -= 2; continue; }
     if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + 1) { ops.push({ kind: 'sub', a: a[i - 1], b: b[j - 1] }); i--; j--; continue; }
-    if (i > 0 && d[i][j] === d[i - 1][j] + 1) { ops.push({ kind: 'ins', c: a[i - 1], doubled: a[i - 2] === a[i - 1] || a[i] === a[i - 1] }); i--; continue; }
+    // A key pressed twice: the extra letter sits next to the same letter in the right word ("quiieres"). Judged
+    // against the right word, so a vowel that does not belong there typed twice ("quiieremos") is not one.
+    if (i > 0 && d[i][j] === d[i - 1][j] + 1) { ops.push({ kind: 'ins', c: a[i - 1], doubled: b[j - 1] === a[i - 1] || b[j] === a[i - 1] }); i--; continue; }
     ops.push({ kind: 'del', c: b[j - 1], doubled: b[j - 2] === b[j - 1] || b[j] === b[j - 1] }); j--;
   }
   return ops;
@@ -205,11 +247,12 @@ function wordSlip(typed: string, right: string): 'same' | 'accents' | 'slip' | n
   const ops = editsBetween(t, r);
   const allowed = r.length >= 8 ? 2 : r.length >= 5 ? 1 : 0;
   if (!ops.length || ops.length > allowed) return null;
-  // A changed vowel is how Spanish marks person, tense and stem change ("pieden", "quieremos"), so a vowel-only
-  // difference is a grammar mistake, unless it is just a key pressed twice ("quiieres").
+  // A changed vowel is how Spanish marks person, tense, gender and stem change ("pieden", "quieremos"), so it is a
+  // grammar mistake, unless it is just a key pressed twice ("quiieres").
   const telling = ops.filter((o) => !(o.kind !== 'sub' && o.kind !== 'swap' && o.doubled));
-  const vowelOnly = (o: Op) => (o.kind === 'sub' ? VOWEL.test(o.a) && VOWEL.test(o.b) : o.kind !== 'swap' && VOWEL.test(o.c));
-  if (telling.length && telling.every(vowelOnly)) return null;
+  const vowel = (o: Op) => (o.kind === 'sub' ? VOWEL.test(o.a) && VOWEL.test(o.b) : o.kind !== 'swap' && VOWEL.test(o.c));
+  // Any changed vowel, even alongside a typo ("quieremoz"), is the grammar mistake, not the typo.
+  if (telling.some(vowel)) return null;
   return 'slip';
 }
 

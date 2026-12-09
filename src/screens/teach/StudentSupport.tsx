@@ -28,9 +28,9 @@ export function StudentSupport({ studentId, name }: { studentId: string; name: s
   const save = async () => {
     if (!backend) return;
     const saved = await run(async () => {
-      // Read the settings again at the moment of saving, so the level, unlocks, notes and topics set elsewhere are
-      // kept exactly as they are now, even if this page loaded them a while ago.
-      const s = await backend.studentSettings(studentId);
+      // Read the settings again at the moment of saving (past the cache), so the level, unlocks, notes and topics
+      // set elsewhere, even on another device, are kept exactly as they are now.
+      const s = await backend.studentSettings(studentId, { fresh: true });
       return backend.saveStudentSettings({ studentId, maxLevel: s?.maxLevel ?? null, note: s?.note, stepped: s?.stepped, unlocked: s?.unlocked, verified: s?.verified, notYet: s?.notYet, sentence: s?.sentence, verbs: s?.verbs, topics: s?.topics, support: cleanSupport(support) ?? {}, supportTips: cleanTips(tips) });
     });
     if (saved) { notify('Learning support saved', `${name}’s app changes the next time it opens.`); setOpen(false); q.reload(); }

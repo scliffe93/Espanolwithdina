@@ -120,8 +120,8 @@ export interface PlatformBackend {
   saveCredit(c: Credit): Promise<Credit>;
   deleteCredit(id: string): Promise<void>;
   // ── Per-student settings (level access) ──
-  /** Teacher: any of her students; student: their own. Null until the teacher has set something. */
-  studentSettings(studentId: string): Promise<StudentSettings | null>;
+  /** Teacher: any of her students; student: their own. Null until the teacher has set something. `fresh` reads past any cache (before a save). */
+  studentSettings(studentId: string, opts?: { fresh?: boolean }): Promise<StudentSettings | null>;
   /** Teacher only. */
   saveStudentSettings(input: StudentSettingsInput): Promise<StudentSettings>;
   // ── the lesson room ──

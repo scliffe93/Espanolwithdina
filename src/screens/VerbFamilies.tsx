@@ -3,9 +3,9 @@ import { useSupport } from '../lib/support';
 import { useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { BOOT, FAMILIES, FAMILY_BY_ID, PRONOUNS, familyRound, stemForm, type Family, type FamilyId, type FamilyQuestion } from '../data/families';
-import { VERB_BY_INF, verbKey } from '../data/verbs';
+import { VERB_BY_INF, conjugate, verbKey } from '../data/verbs';
 import { useSay } from '../hooks/useSpeech';
-import { checkAnswer, classifyVerbError, kindSlip } from '../lib/answer';
+import { checkAnswer, classifyVerbError, kindSlip, normalize } from '../lib/answer';
 import { SpellingDiff, TypedDiff } from '../components/SpellingDiff';
 import { confetti, haptic, sfx } from '../lib/fx';
 import { recordAttempt, updateDay } from '../lib/state';
@@ -157,7 +157,10 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
               const right = checkAnswer(typed, [q.answer]) !== 'wrong';
               const known = VERB_BY_INF[q.verb.inf];
               // Kind spelling (learning support): a typing slip counts as right, with the right spelling shown.
-              const slip = !right && !!support.kindSpelling && !!known && kindSlip(typed, q.answer, classifyVerbError(known, 'present', q.person, typed));
+              // The grammar check compares with the form in the learner's variety; the families always ask for the tú
+              // form, so where those differ (vos in Argentina) the word-by-word check alone decides.
+              const sameForm = !!known && normalize(conjugate(known, 'present', q.person)) === normalize(q.answer);
+              const slip = !right && !!support.kindSpelling && !!known && kindSlip(typed, q.answer, sameForm ? classifyVerbError(known, 'present', q.person, typed) : undefined);
               give(q, right || slip, typed.trim(), slip);
             }}>
               <input lang="es" aria-label="Your answer" className="input min-w-0 flex-1 text-lg" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!!answer} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="Type the form" data-testid="family-typed" data-answer={q.answer} />
