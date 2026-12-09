@@ -38,7 +38,7 @@ export function Heatmap({ days, goalMinutes = 10, title }: { days: DayPoint[]; g
 }
 
 /** A line over weeks (minutes, accuracy, vocabulary…). `nulls` are skipped. */
-export function Sparkline({ points, unit, title, color = '#C45536', percent = false, label }: { points: { label: string; value: number | null }[]; unit: string; title: string; color?: string; percent?: boolean; label?: string }) {
+export function Sparkline({ points, unit, title, color = '#C45536', percent = false, label, small }: { points: { label: string; value: number | null }[]; unit: string; title: string; color?: string; percent?: boolean; label?: string; small?: boolean }) {
   const vals = points.map((p) => p.value).filter((v): v is number => v !== null);
   const max = percent ? 1 : Math.max(1, ...vals);
   const w = 100, h = 36;
@@ -49,12 +49,12 @@ export function Sparkline({ points, unit, title, color = '#C45536', percent = fa
     <figure>
       <figcaption className="sr-only">{title}</figcaption>
       {label && <p className="text-[11px] uppercase tracking-wider text-ink-mute">{label}</p>}
-      <span className="block font-display text-3xl leading-none font-semibold tabular-nums">{last?.value === null || last?.value === undefined ? '—' : percent ? `${Math.round(last.value * 100)}%` : `${last.value}${unit}`}</span>
-      <svg viewBox={`0 0 ${w} ${h}`} className="mt-2 h-10 w-full" preserveAspectRatio="none" aria-hidden>
+      <span className={`block font-display font-semibold leading-none tabular-nums ${small ? 'text-xl' : 'text-3xl'}`}>{last?.value === null || last?.value === undefined ? '—' : percent ? `${Math.round(last.value * 100)}%` : `${last.value}${unit}`}</span>
+      <svg viewBox={`0 0 ${w} ${h}`} className={`w-full ${small ? 'mt-1.5 h-7' : 'mt-2 h-10'}`} preserveAspectRatio="none" aria-hidden>
           <path d={path} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
           {points.map((p, i) => p.value === null ? null : <circle key={i} cx={xs[i]} cy={h - 4 - (p.value / max) * (h - 8)} r="1.6" fill={color} />)}
         </svg>
-      <div className="flex justify-between text-[10px] text-ink-mute"><span>{points[0]?.label}</span><span>{points[points.length - 1]?.label}</span></div>
+      {!small && <div className="flex justify-between text-[10px] text-ink-mute"><span>{points[0]?.label}</span><span>{points[points.length - 1]?.label}</span></div>}
       <table className="sr-only"><tbody>{points.map((p) => <tr key={p.label}><td>{p.label}</td><td>{p.value === null ? '—' : percent ? `${Math.round(p.value * 100)}%` : `${p.value}${unit}`}</td></tr>)}</tbody></table>
     </figure>
   );

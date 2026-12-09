@@ -60,13 +60,13 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
   const nextWords = nextBlock(unlocked, 'words');
 
   return (
-    <div className="mt-3 border-t border-ink/10 pt-3" data-testid="release">
+    <div className="mt-2 border-t border-ink/10 pt-2" data-testid="release">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p>
           <span className="eyebrow mr-2 !text-[10px]">Gradual release</span>
           {stepped
             ? <span data-testid="release-summary"><b>{items('verbs')}</b> verbs in {count('verbs')} of {total('verbs')} blocks · <b>{items('words')}</b> words in {count('words')} of {total('words')} packs</span>
-            : <span data-testid="release-summary">Off: all verbs and words within the level are open at once</span>}
+            : <span data-testid="release-summary" title="Turn on to open verbs and words a block at a time. Homework you assign always opens.">Off: everything in the level is open</span>}
         </p>
         <div className="flex flex-wrap gap-2">
           {stepped && <button type="button" className="ctrl !py-1.5" onClick={() => { setSearching(!searching); setChoosing(null); }} aria-expanded={searching} data-testid="release-find"><Icon name="translate" size={13} /> Find a verb</button>}
@@ -125,7 +125,6 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
           </div>
         </div>
       )}
-      {!stepped && <p className="mt-2 text-xs text-ink-mute">Turn on to open verbs and words a block at a time. Homework you assign always opens.</p>}
       {stepped && open && (
         <div className="mt-3 grid gap-3" data-testid="release-blocks">
           {CEFR_LEVELS.map((l) => {

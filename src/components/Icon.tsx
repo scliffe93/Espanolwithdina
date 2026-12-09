@@ -14,6 +14,7 @@ const PATHS: Record<string, string> = {
   trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   x: 'M6 6l12 12M18 6L6 18',
+  plus: 'M12 5v14M5 12h14',
   arrowRight: 'M5 12h14m-5-6 6 6-6 6',
   arrowLeft: 'M19 12H5m5-6-6 6 6 6',
   map: 'M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14',

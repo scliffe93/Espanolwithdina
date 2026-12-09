@@ -43,7 +43,7 @@ async function assignHomework(page, title, days) {
 async function completeVerbSession(page) {
   for (let s = 0; s < 300; s++) {
     if (await page.getByText(/correct ·/).isVisible().catch(() => false)) break;
-    const cont = page.getByRole('button', { name: /^Continue/ });
+    const cont = page.getByRole('button', { name: /^(Continue|Continuar)/ });
     if (await cont.isVisible().catch(() => false)) { await tap(cont); await page.waitForTimeout(150); continue; }
     const input = page.getByLabel('Your answer');
     if (await input.isVisible().catch(() => false)) { await input.fill('tengo'); await tap(page.getByRole('button', { name: /^(Check|Comprobar)$/ })); await page.waitForTimeout(150); continue; }

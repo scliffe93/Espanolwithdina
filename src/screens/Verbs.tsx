@@ -676,9 +676,9 @@ const GROUP_HINT: Record<Verb['group'], string> = {
 function WayCard({ icon, tone = '', title, text, onClick, testid, primary, badge }: { icon: IconName; tone?: string; title: string; text: string; onClick: () => void; testid: string; primary?: boolean; badge?: string }) {
   return (
     <button type="button" onClick={onClick} data-testid={testid}
-      className={`relative flex items-start gap-3 rounded-3xl p-4 text-left ring-1 transition hover:-translate-y-0.5 ${primary ? 'bg-terracotta text-white shadow-lift ring-terracotta' : 'bg-white ring-ink/10 hover:shadow-soft hover:ring-ink/20'}`}>
-      <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${primary ? 'bg-white/20 text-white' : tone}`}><Icon name={icon} size={20} filled={icon === 'play'} /></span>
-      <span className="min-w-0"><b className="block text-[16px] leading-tight">{title}</b><span className={`mt-1 block text-sm leading-snug ${primary ? 'text-white/85' : 'text-ink-soft'}`}>{text}</span></span>
+      className={`relative flex min-w-0 items-center gap-3 rounded-3xl p-3 text-left ring-1 transition hover:-translate-y-0.5 sm:items-start sm:p-4 ${primary ? 'bg-terracotta text-white shadow-lift ring-terracotta' : 'bg-white ring-ink/10 hover:shadow-soft hover:ring-ink/20'}`}>
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl ${primary ? 'bg-white/20 text-white' : tone}`}><Icon name={icon} size={18} filled={icon === 'play'} /></span>
+      <span className="min-w-0 pr-8 sm:pr-0"><b className="block text-[15px] leading-tight sm:text-[16px]">{title}</b><span className={`mt-0.5 line-clamp-2 text-xs leading-snug sm:mt-1 sm:text-sm ${primary ? 'text-white/85' : 'text-ink-soft'}`}>{text}</span></span>
       {badge && <span className="absolute right-3 top-3 rounded-full bg-saffron px-2 py-0.5 text-[11px] font-bold text-ink">{badge}</span>}
     </button>
   );
@@ -876,20 +876,20 @@ export function Verbs({ params }: { params: URLSearchParams }) {
       {/* Step 2: the ways to practise. */}
       <section className="mt-5" data-testid="verbs-ways">
         <h2 className="mb-3 text-xl font-semibold"><span className="mr-2 inline-grid h-7 w-7 place-items-center rounded-full bg-terracotta text-sm font-bold text-white">2</span>Ways to practise</h2>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-3">
           <WayCard primary icon="play" title="Session" text={`Twelve mixed questions in the ${tenseNow.label.toLowerCase()}, ending with a sentence that grows.`} onClick={() => start()} testid="way-session" />
           <WayCard icon="edit" tone="bg-azul-50 text-azul" title={t('Grid drill: fill in the table')} text="Several verbs side by side. Fill in every person, with regular and irregular marked." onClick={() => setGrid(true)} testid="open-grid" />
           <WayCard icon="sparkle" tone="bg-olive-50 text-olive" title="Verb families" text="Verbs that change the same way, grouped: e → ie, o → ue, e → i, and the special yo forms. With a game." onClick={() => setFamilies(true)} testid="open-families" badge="New" />
         </div>
         <p className="eyebrow mb-2 mt-5">{t('Grammar drills')}</p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
           {GRAMMAR_MODES.map((m) => {
             const locked = !!ceiling && levelIndex(m.minLevel) > levelIndex(ceiling);
             return (
               <button key={m.id} type="button" disabled={locked} title={locked ? `Locked by your teacher (from ${m.minLevel})` : undefined} onClick={() => start({ mode: m.id, tense: 'present' })} data-testid={`drill-${m.id}`}
-                className="flex items-start gap-3 rounded-3xl bg-white p-4 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:shadow-soft hover:ring-ink/20 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-saffron-50 text-xs font-bold text-ink">{m.minLevel}</span>
-                <span className="min-w-0"><b className="block leading-tight" lang={stage >= 2 ? 'es' : undefined}>{stage >= 2 ? m.es : m.label}{locked ? <span className="ml-1 text-xs font-normal opacity-70">· locked</span> : null}</b><span className="mt-0.5 block text-sm leading-snug text-ink-soft">{m.blurb}</span></span>
+                className="flex min-w-0 items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-left ring-1 ring-ink/10 transition hover:-translate-y-0.5 hover:shadow-soft hover:ring-ink/20 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none sm:items-start sm:rounded-3xl sm:p-4">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-saffron-50 text-xs font-bold text-ink sm:h-10 sm:w-10 sm:rounded-2xl">{m.minLevel}</span>
+                <span className="min-w-0"><b className="block leading-tight" lang={stage >= 2 ? 'es' : undefined}>{stage >= 2 ? m.es : m.label}{locked ? <span className="ml-1 text-xs font-normal opacity-70">· locked</span> : null}</b><span className="mt-0.5 block truncate text-xs leading-snug text-ink-soft sm:whitespace-normal sm:text-sm">{m.blurb}</span></span>
               </button>
             );
           })}
@@ -904,16 +904,19 @@ export function Verbs({ params }: { params: URLSearchParams }) {
         </div>
       </div>
       {(byFamily ? GROUP_ORDER.map((g) => ({ g, list: shown.filter((v) => v.group === g) })).filter((x) => x.list.length) : [{ g: null, list: shown }]).map(({ g, list }) => (
-      <div key={g ?? 'all'} className={g ? 'mb-5' : ''} data-testid={g ? `verb-group-${g}` : undefined}>
-      {g && <p className="mb-2 flex items-baseline gap-2"><b className="text-[15px]">{groupLabel(g)}</b><span className="text-sm text-ink-mute">{list.length} verb{list.length === 1 ? '' : 's'} · {GROUP_HINT[g]}</span></p>}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+      <div key={g ?? 'all'} className={g ? 'mb-4' : ''} data-testid={g ? `verb-group-${g}` : undefined}>
+      {g && <div className="mb-2 flex items-start justify-between gap-2">
+        <p className="min-w-0"><b className="text-[15px]">{groupLabel(g)}</b> <span className="text-sm text-ink-mute">· {list.length} verb{list.length === 1 ? '' : 's'}</span><span className="block truncate text-xs text-ink-mute">{GROUP_HINT[g]}</span></p>
+        {list.length > 4 && <button type="button" className="ctrl shrink-0 !py-1 !text-xs" onClick={() => setOpenGroups((o) => { const n = new Set(o); if (n.has(g)) n.delete(g); else n.add(g); return n; })} data-testid={`verb-more-${g}`}>{openGroups.has(g) ? 'Show fewer' : `All ${list.length}`}</button>}
+      </div>}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5 lg:grid-cols-4">
         {(openGroups.has(g ?? 'all') ? list : list.slice(0, 4)).map((v) => {
           const m = masteryBy[v.inf];
           const inFocus = focus.includes(v.inf);
           return (
-            <div key={v.inf} className={`card flex items-center gap-3 p-3 ${inFocus ? 'ring-2 ring-terracotta' : ''}`}>
-              <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setDetail(v)} aria-label={`${v.inf}: details`}>
-                <ProgressRing value={m.score} size={40} stroke={5} color={m.level === 'mastered' ? 'rgb(var(--c-tertiary))' : 'rgb(var(--c-primary))'} label={`${v.inf} ${Math.round(m.score * 100)}% strength`} />
+            <div key={v.inf} className={`card flex min-w-0 items-center gap-2 p-2.5 sm:gap-3 sm:p-3 ${inFocus ? 'ring-2 ring-terracotta' : ''}`}>
+              <button className="flex min-w-0 flex-1 items-center gap-2.5 text-left sm:gap-3" onClick={() => setDetail(v)} aria-label={`${v.inf}: details`}>
+                <ProgressRing value={m.score} size={34} stroke={4} color={m.level === 'mastered' ? 'rgb(var(--c-tertiary))' : 'rgb(var(--c-primary))'} label={`${v.inf} ${Math.round(m.score * 100)}% strength`} />
                 <span className="min-w-0">
                   <span className="block font-semibold">{v.inf}</span>
                   <span className="block truncate text-xs text-ink-mute">{v.en.split(' (')[0]}</span>
@@ -926,7 +929,7 @@ export function Verbs({ params }: { params: URLSearchParams }) {
           );
         })}
       </div>
-      {list.length > 4 && <button type="button" className="ctrl mt-2.5" onClick={() => setOpenGroups((o) => { const n = new Set(o); const key = g ?? 'all'; if (n.has(key)) n.delete(key); else n.add(key); return n; })} data-testid={`verb-more-${g ?? 'all'}`}>{openGroups.has(g ?? 'all') ? 'Show fewer' : `Show all ${list.length}`}</button>}
+      {!g && list.length > 4 && <button type="button" className="ctrl mt-2.5" onClick={() => setOpenGroups((o) => { const n = new Set(o); const key = g ?? 'all'; if (n.has(key)) n.delete(key); else n.add(key); return n; })} data-testid={`verb-more-${g ?? 'all'}`}>{openGroups.has(g ?? 'all') ? 'Show fewer' : `Show all ${list.length}`}</button>}
       </div>
       ))}
 

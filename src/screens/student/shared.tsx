@@ -169,7 +169,7 @@ export const FEEDBACK_META: Record<FeedbackKind, { label: string; plural: string
 
 export function Section({ eyebrow, title, right, children, className = '' }: { eyebrow?: string; title: string; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`card p-5 ${className}`}>
+    <section className={`card min-w-0 p-5 ${className}`}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
           {eyebrow && <p className="eyebrow">{eyebrow}</p>}
@@ -314,14 +314,15 @@ export function HomeworkCard({ h, now, highlight, index = 0, lesson }: { h: Home
   );
 }
 
-export function FeedbackItem({ f, now, index = 0 }: { f: Feedback; now: number; index?: number }) {
+/** One note from Dina. `clamp` is the short form for summaries: three lines, and the date as "5 days ago". */
+export function FeedbackItem({ f, now, index = 0, clamp }: { f: Feedback; now: number; index?: number; clamp?: boolean }) {
   const m = FEEDBACK_META[f.kind];
   return (
     <motion.li initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(index, 8) * 0.03 }} className="flex gap-3 rounded-2xl bg-white/70 p-3 ring-1 ring-ink/5">
       <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${m.cls}`} aria-hidden><Icon name={m.icon} size={16} /></span>
       <div className="min-w-0">
-        <p className="text-xs font-semibold text-ink-mute">{m.label} · {fmtDateTime(f.createdAt)} · {relative(f.createdAt, now)}</p>
-        <p className="mt-0.5 text-sm leading-relaxed">{f.body}</p>
+        <p className="text-xs font-semibold text-ink-mute" title={fmtDateTime(f.createdAt)}>{m.label} · {clamp ? '' : `${fmtDateTime(f.createdAt)} · `}{relative(f.createdAt, now)}</p>
+        <p className={`mt-0.5 text-sm leading-relaxed ${clamp ? 'line-clamp-3' : ''}`}>{f.body}</p>
       </div>
     </motion.li>
   );

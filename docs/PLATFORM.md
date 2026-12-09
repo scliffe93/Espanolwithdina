@@ -174,7 +174,7 @@ Nothing in this prototype costs anything to run (static site + browser storage).
 
 ## What to concentrate on, and the detail behind the trends
 
-- **For the student, before a lesson.** The student home page and My journey have "What to concentrate on": up to five areas worked out from their own results, most important first. Each opens to full sentences: what is happening (with their numbers and whether it is improving), their own wrong answers next to the right ones, why it happens, how to improve step by step, what to say or ask in the lesson, and a button that starts practice on exactly that. Areas come from the kinds of mistake they make, their weakest tense, a gap between recognising and producing a form, listening, how regularly they practise, overdue reviews and whether they speak answers. `src/lib/focus.ts` holds the logic and the wording; `tests/focus.test.ts` and `scripts/focus-e2e.cjs` cover it.
+- **For the student, before a lesson.** The student home page and My journey have "What to concentrate on": three areas (My journey has "Show all" for up to five) worked out from their own results, most important first. Each opens to full sentences: what is happening (with their numbers and whether it is improving), their own wrong answers next to the right ones, why it happens, how to improve step by step, what to say or ask in the lesson, and a button that starts practice on exactly that. Areas come from the kinds of mistake they make, their weakest tense, a gap between recognising and producing a form, listening, how regularly they practise, overdue reviews and whether they speak answers. `src/lib/focus.ts` holds the logic and the wording; `tests/focus.test.ts` and `scripts/focus-e2e.cjs` cover it.
 - **Trends open up.** On My journey, each trend (minutes, accuracy, words) opens to every week as a bar with its number and a few sentences on what it means against their goal. Each common slip opens to its full explanation, and each tense opens to what the tense is for, how they are doing and which verbs to work on.
 
 ## The grid drill and the arcade
@@ -360,6 +360,19 @@ Detail that is not needed every time is one tap away instead of always on screen
 - **Me page.** The city is one line with "Change city". Goals, social life, learning style, what feels hard and self-assessed level are one folded group. Voice and app language, help and troubleshooting (open by itself when something has gone wrong), and backup, import and delete are folded too.
 - **Teacher's student profile.** "Loves" and "Sentences" are one line each, with Change opening the full controls. The lesson brief starts folded. Three achievements show, with "Show all".
 - **Student pages.** The level card on the home page and My journey shows the headline, with "What's needed" for the checklist. "What to work on next" lists one line per area, each opening to the detail. The verb gym's interests are one line with Change; verb groups show four verbs before "Show all".
+
+A second pass (December 2026) made the busiest pages about a third shorter on a phone. The pattern: a short row or card on the page, and the detail in a pop-up (`Sheet`) or a fold.
+
+- **Student home.** The next lesson is the topic, one line of day, time and online or face to face, **Join**, and **Details** (a pop-up with the full time zones, link or address, what to prepare, Add to my calendar and All lessons). Homework is a line of counts ("1 overdue", "1 awaiting feedback") above the work to do. Dina's feedback shows the latest note, three lines at most, with "All 3". My journey is four small numbers. Homework and feedback now come before booking and the learning cards.
+- **Dina's Today.** The next seven days are one line per lesson; tapping one opens it with its actions and the lesson brief. Homework to review is one line each with Review. Students needing support are one line each (the first reason, "+1 more"); tapping opens every reason with Assign homework, Book a lesson and Open profile. "Mark completed" only shows for lessons on or before today.
+- **Teacher's student profile.** Smaller header buttons; the eight numbers are two rows of small tiles; "Verbs to work on" and "Strongest verbs" are one card with a switch; achievements are one line each; release-in-blocks off is one line.
+- **My journey.** A smaller hero, the eight numbers as two rows of small tiles, the three trends as small tiles that open week by week, slips without a link line each, achievements and recommendations one line each, three areas to work on with "Show all".
+- **Me page.** About you is one line (name, work, how Spanish refers to you) with **Edit** opening the form; during onboarding the form stays open.
+- **Memory.** The deck is one bar with a key. "What helps you remember" is folded, showing the best clue. Word packs are one line each with **Learn** and **+**, and a level filter.
+- **Arcade.** All games are two small tiles a row on a phone; the picks are shorter (their description shows from tablet width).
+- **Verb gym.** Ways to practise and grammar drills are shorter rows; each verb group's "All N" sits beside its heading.
+
+Lists of rows inside cards use `grid-cols-1` and `min-w-0` so long names shorten with "…" instead of pushing the card wider than the screen.
 
 ### "Reflexive or not" drill
 

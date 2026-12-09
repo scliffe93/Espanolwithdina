@@ -10,7 +10,7 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   const as = async (who) => { await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-' + who).click(); await p.waitForTimeout(1600); };
   const seen = async () => {
     await p.goto(BASE + '#/student'); await p.waitForTimeout(1500);
-    const homeText = (await p.getByTestId('journey-summary').innerText()).replace(/\s+/g, ' '); const home = homeText.match(/current level ([ABC][12])|([ABC][12]) current level/i); const homeLevel = home ? (home[1] || home[2]) : `? [${homeText.slice(0, 120)}]`;
+    const homeText = (await p.getByTestId('journey-summary').innerText()).replace(/\s+/g, ' '); const home = homeText.match(/level ([ABC][12])|([ABC][12]) level/i); const homeLevel = home ? (home[1] || home[2]) : `? [${homeText.slice(0, 120)}]`;
     const moving = await p.getByTestId('moving-up').count() ? (await p.getByTestId('moving-up').innerText()) : '';
     await p.goto(BASE + '#/journey'); await p.waitForTimeout(1500);
     const main = await p.locator('main').innerText();

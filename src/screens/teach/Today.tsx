@@ -7,6 +7,7 @@ import { levelReadiness, shouldSuggest } from '../../lib/levelUp';
 import { overallLevel } from '../../lib/platform/level';
 import { useMemo, useState } from 'react';
 import { DinaArt } from '../../components/Dina';
+import { Sheet } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { usePlatform, usePlatformQuery } from '../../lib/platform/context';
 import { fmtDate, utcIsoToZoned, zoneLabel } from '../../lib/platform/time';
@@ -18,7 +19,8 @@ import { HomeworkAssignForm } from './HomeworkAssignForm';
 import { HomeworkReview } from './HomeworkReview';
 import { dayRangeUtc, placeInZone, shiftDate, todayIn } from './calendarMath';
 import { studentInsight, studyAgo } from './insights';
-import { ActivityList, Avatar, ConfirmButton, DemoChip, ErrorText, HomeworkRow, byHandedIn, useLessonLabel, LessonCard, Loading, Section, openStudent, toneFor, useAction, useStudents, useViewZone } from './shared';
+import { ActivityList, Avatar, ConfirmButton, DemoChip, ErrorText, HomeworkRow, byHandedIn, useLessonLabel, LessonCard, LessonRow, Loading, Section, nameOf, openStudent, toneFor, useAction, useStudents, useViewZone } from './shared';
+import { fmtTime } from '../../lib/platform/time';
 
 function greeting(hour: number): string {
   if (hour < 6) return 'Buenas noches';
@@ -48,6 +50,8 @@ export function Today() {
   const [booking, setBooking] = useState<{ open: boolean; edit?: Booking; prefill?: BookingPrefill }>({ open: false });
   const [assign, setAssign] = useState<{ open: boolean; ids?: string[] }>({ open: false });
   const [review, setReview] = useState<Homework | null>(null);
+  const [shown, setShown] = useState<Booking | null>(null);
+  const [helpId, setHelpId] = useState<string | null>(null);
   const lessonOf = useLessonLabel();
 
   const people = students.data?.people ?? [];
@@ -71,27 +75,27 @@ export function Today() {
   const setStatus = async (b: Booking, status: Booking['status'], title: string) => {
     if (!backend) return;
     const saved = await run(() => (status === 'cancelled' ? backend.cancelBooking(b.id) : backend.updateBooking(b.id, { status })), people, zone);
-    if (saved) notify(title, saved.topic);
+    if (saved) { notify(title, saved.topic); setShown(null); }
   };
 
   const lessonActions = (b: Booking) => (
     <>
       <button type="button" className="ctrl" onClick={() => openStudent(b.studentId)}><Icon name="user" size={14} /> Open student</button>
       {b.status === 'scheduled' && <button type="button" className="ctrl" onClick={() => navigate('teach/room')}><Icon name="video" size={14} /> Lesson room</button>}
-      {b.status === 'scheduled' && <button type="button" className="ctrl" disabled={busy} onClick={() => setStatus(b, 'completed', 'Lesson marked as completed')}><Icon name="check" size={14} /> Mark completed</button>}
+      {b.status === 'scheduled' && placeInZone(b.startsAt, zone).date <= today && <button type="button" className="ctrl" disabled={busy} onClick={() => setStatus(b, 'completed', 'Lesson marked as completed')}><Icon name="check" size={14} /> Mark completed</button>}
       {b.status === 'scheduled' && <ConfirmButton confirmLabel="Yes, cancel" disabled={busy} onConfirm={() => setStatus(b, 'cancelled', 'Lesson cancelled')}><Icon name="x" size={14} /> Cancel</ConfirmButton>}
     </>
   );
 
   return (
     <div>
-      <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <DinaArt size={76} expression="beam" />
+      <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="hidden sm:block"><DinaArt size={64} expression="beam" /></span>
           <div>
             <p className="eyebrow mb-1">{fmtDate(nowIso, zone)} · {zoneLabel(zone)}</p>
-            <h1 className="text-[32px] font-semibold leading-[1.05] sm:text-[40px]">{greeting(hour)}, {me?.firstName ?? 'Dina'}</h1>
-            <p className="mt-1 text-ink-soft" aria-live="polite">
+            <h1 className="text-[28px] font-semibold leading-[1.05] sm:text-[36px]">{greeting(hour)}, {me?.firstName ?? 'Dina'}</h1>
+            <p className="mt-1 text-sm text-ink-soft sm:text-base" aria-live="polite">
               {bookings.data ? `${todays.length} lesson${todays.length === 1 ? '' : 's'} today` : 'Loading your day…'}
               {homework.data ? ` · ${awaiting.length} homework to review` : ''}
               {needSupport.length ? ` · ${needSupport.length} student${needSupport.length === 1 ? '' : 's'} to check on` : ''}
@@ -100,8 +104,8 @@ export function Today() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DemoChip />
-          <button type="button" className="btn-primary" onClick={() => setBooking({ open: true })} data-testid="book-lesson"><Icon name="calendar" size={18} /> Book a lesson</button>
-          <button type="button" className="btn-ghost" onClick={() => setAssign({ open: true })} data-testid="assign-homework"><Icon name="book" size={18} /> Assign homework</button>
+          <button type="button" className="btn-primary !px-4 !py-2 !text-sm" onClick={() => setBooking({ open: true })} data-testid="book-lesson"><Icon name="calendar" size={16} /> Book a lesson</button>
+          <button type="button" className="btn-ghost !px-4 !py-2 !text-sm" onClick={() => setAssign({ open: true })} data-testid="assign-homework"><Icon name="book" size={16} /> Assign homework</button>
         </div>
       </motion.header>
       <NotificationsCard compact />
@@ -111,10 +115,10 @@ export function Today() {
       <ErrorText error={error} />
 
       <div className="mt-2 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <div className="grid content-start gap-4">
+        <div className="grid min-w-0 content-start gap-4">
           <Section title="Today’s lessons" eyebrow="Hoy" right={<button type="button" className="ctrl" onClick={() => navigate('teach/calendar')}><Icon name="calendar" size={14} /> Calendar</button>}>
             {!bookings.data ? <Loading /> : todays.length ? (
-              <div className="grid gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 {todays.map((b, i) => <div key={b.id}><LessonCard b={b} people={people} zone={zone} onEdit={(x) => setBooking({ open: true, edit: x })} actions={lessonActions(b)} />{briefFor(b, i === todays.findIndex((x) => x.status === 'scheduled' && Date.parse(x.startsAt) + x.durationMin * 60_000 > Date.now()))}</div>)}
               </div>
             ) : (
@@ -124,41 +128,35 @@ export function Today() {
 
           <Section title="Next 7 days" eyebrow="Upcoming">
             {!bookings.data ? <Loading /> : upcoming.length ? (
-              <div className="grid gap-2">
-                {upcoming.map((b) => <div key={b.id}><LessonCard b={b} people={people} zone={zone} compact onEdit={(x) => setBooking({ open: true, edit: x })} />{briefFor(b, false)}</div>)}
+              <div className="grid grid-cols-1 gap-2">
+                {upcoming.map((b) => <LessonRow key={b.id} b={b} people={people} zone={zone} onOpen={setShown} />)}
               </div>
             ) : <p className="text-sm text-ink-mute">Nothing booked for the coming week yet.</p>}
           </Section>
 
           <Section title="Homework awaiting review" eyebrow="Deberes" right={awaiting.length ? <span className="rounded-full bg-saffron px-2.5 py-1 text-xs font-bold text-ink">{awaiting.length}</span> : undefined}>
             {!homework.data ? <Loading /> : awaiting.length ? (
-              <div className="grid gap-2">{[...awaiting].sort(byHandedIn).map((h) => <HomeworkRow key={h.id} h={h} people={people} zone={zone} onOpen={setReview} lesson={lessonOf(h)} />)}</div>
+              <div className="grid grid-cols-1 gap-2">{[...awaiting].sort(byHandedIn).map((h) => <HomeworkRow key={h.id} h={h} people={people} zone={zone} onOpen={setReview} lesson={lessonOf(h)} compact />)}</div>
             ) : <p className="text-sm text-ink-mute">All caught up — nothing submitted that you haven’t reviewed. <button type="button" className="font-semibold text-terracotta underline-offset-2 hover:underline" onClick={() => navigate('teach/homework')}>See all homework</button></p>}
           </Section>
         </div>
 
-        <div className="grid content-start gap-4">
+        <div className="grid min-w-0 content-start gap-4">
           <Section title="Students needing support" eyebrow="Check in">
             {!students.data || !homework.data || !bookings.data ? <Loading /> : needSupport.length ? (
-              <ul className="grid gap-2">
+              <ul className="grid grid-cols-1 gap-2" data-testid="support-list">
                 {needSupport.map((i) => {
                   const tone = toneFor(people, i.person.id);
                   return (
-                    <li key={i.person.id} className={`rounded-2xl p-3 ring-1 ${tone.ring} bg-white`}>
-                      <div className="flex items-center gap-3">
-                        <Avatar name={i.person.firstName} tone={tone} size={36} />
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold">{i.person.firstName} <span className="text-xs font-medium text-ink-mute">· last studied {studyAgo(i.daysSinceStudy)}</span></p>
-                        </div>
-                        <button type="button" className="ctrl" onClick={() => openStudent(i.person.id)} aria-label={`Open ${i.person.firstName}’s profile`}><Icon name="arrowRight" size={14} /></button>
-                      </div>
-                      <ul className="mt-2 grid gap-1 text-sm text-ink-soft">
-                        {i.support.map((s) => <li key={s} className="flex gap-2"><Icon name="info" size={15} className="mt-0.5 shrink-0 text-terracotta" /> {s}</li>)}
-                      </ul>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        <button type="button" className="ctrl" onClick={() => setAssign({ open: true, ids: [i.person.id] })}><Icon name="book" size={14} /> Assign homework</button>
-                        <button type="button" className="ctrl" onClick={() => setBooking({ open: true, prefill: { studentId: i.person.id } })}><Icon name="calendar" size={14} /> Book a lesson</button>
-                      </div>
+                    <li key={i.person.id}>
+                      <button type="button" className={`flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-2 text-left ring-1 transition hover:ring-ink/20 ${tone.ring}`} onClick={() => setHelpId(i.person.id)} data-testid="support-row">
+                        <Avatar name={i.person.firstName} tone={tone} size={32} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold">{i.person.firstName} <span className="text-xs font-medium text-ink-mute">· studied {studyAgo(i.daysSinceStudy)}</span></span>
+                          <span className="block truncate text-xs text-ink-soft">{i.support[0]}{i.support.length > 1 ? ` · +${i.support.length - 1} more` : ''}</span>
+                        </span>
+                        <Icon name="arrowRight" size={14} className="shrink-0 text-ink-mute" />
+                      </button>
                     </li>
                   );
                 })}
@@ -186,6 +184,34 @@ export function Today() {
         </div>
       </div>
 
+      <Sheet open={!!shown} onClose={() => setShown(null)} title={shown ? `${nameOf(people, shown.studentId)} · ${fmtTime(shown.startsAt, zone)}` : 'Lesson'}>
+        {shown && (
+          <div className="grid grid-cols-1 gap-1" data-testid="lesson-sheet">
+            <LessonCard b={shown} people={people} zone={zone} onEdit={(x) => { setShown(null); setBooking({ open: true, edit: x }); }} actions={lessonActions(shown)} />
+            {briefFor(shown, true)}
+          </div>
+        )}
+      </Sheet>
+      {(() => {
+        const i = needSupport.find((x) => x.person.id === helpId);
+        return (
+          <Sheet open={!!i} onClose={() => setHelpId(null)} title={i ? `Check in with ${i.person.firstName}` : 'Check in'}>
+            {i && (
+              <div className="grid gap-4" data-testid="support-sheet">
+                <p className="text-sm text-ink-mute">Last studied {studyAgo(i.daysSinceStudy)}.</p>
+                <ul className="grid gap-2 text-sm text-ink-soft">
+                  {i.support.map((x) => <li key={x} className="flex gap-2"><Icon name="info" size={15} className="mt-0.5 shrink-0 text-terracotta" /> {x}</li>)}
+                </ul>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="ctrl" onClick={() => { setHelpId(null); setAssign({ open: true, ids: [i.person.id] }); }}><Icon name="book" size={14} /> Assign homework</button>
+                  <button type="button" className="ctrl" onClick={() => { setHelpId(null); setBooking({ open: true, prefill: { studentId: i.person.id } }); }}><Icon name="calendar" size={14} /> Book a lesson</button>
+                  <button type="button" className="ctrl" onClick={() => { setHelpId(null); openStudent(i.person.id); }}><Icon name="user" size={14} /> Open profile</button>
+                </div>
+              </div>
+            )}
+          </Sheet>
+        );
+      })()}
       <BookingForm open={booking.open} onClose={() => setBooking({ open: false })} people={people} booking={booking.edit} prefill={booking.prefill} viewZone={zone} />
       <HomeworkAssignForm open={assign.open} onClose={() => setAssign({ open: false })} people={people} progress={progress} initialStudentIds={assign.ids} viewZone={zone} />
       <HomeworkReview homework={review} people={people} viewZone={zone} onClose={() => setReview(null)} />

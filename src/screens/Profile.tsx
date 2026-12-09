@@ -188,12 +188,28 @@ export function ProfileScreen({ onboarding = false }: { onboarding?: boolean }) 
       notify('Import failed', (e as Error).message);
     }
   };
+  const [aboutOpen, setAboutOpen] = useState(false);
   const doDelete = async () => {
     await wipeAll();
     replace(defaultState());
     setConfirmDelete(false);
     navigate('welcome');
   };
+
+  const aboutForm = (
+    <div>
+      <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium">Name<input className="input mt-1" value={p.name} onChange={(e) => set({ name: e.target.value })} /></label>
+              <label className="text-sm font-medium">Work<input className="input mt-1" value={p.career} onChange={(e) => set({ career: e.target.value })} /></label>
+              <label className="text-sm font-medium">Destination city<input className="input mt-1" value={p.destinationCity} onChange={(e) => set({ destinationCity: e.target.value })} /></label>
+              <label className="text-sm font-medium">Country<input className="input mt-1" value={p.destinationCountry} onChange={(e) => set({ destinationCountry: e.target.value })} /></label>
+            </div>
+            <p className="mb-2 mt-4 text-sm font-medium">How Spanish should refer to you</p>
+            <Chips label="Grammatical gender" options={GENDER} values={[p.gender]} onToggle={(v) => set({ gender: v })} />
+            <p className="mb-2 mt-4 text-sm font-medium">Relocation</p>
+            <Chips label="Relocation" options={RELOCATION} values={[p.relocation]} onToggle={(v) => set({ relocation: v })} />
+    </div>
+  );
 
   return (
     <div className={onboarding ? 'min-h-[100dvh] bg-cream-warm px-5 py-8' : ''}>
@@ -224,18 +240,17 @@ export function ProfileScreen({ onboarding = false }: { onboarding?: boolean }) 
         )}
 
         <div className="mt-6 grid gap-4">
-          <Section title="About you">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-sm font-medium">Name<input className="input mt-1" value={p.name} onChange={(e) => set({ name: e.target.value })} /></label>
-              <label className="text-sm font-medium">Work<input className="input mt-1" value={p.career} onChange={(e) => set({ career: e.target.value })} /></label>
-              <label className="text-sm font-medium">Destination city<input className="input mt-1" value={p.destinationCity} onChange={(e) => set({ destinationCity: e.target.value })} /></label>
-              <label className="text-sm font-medium">Country<input className="input mt-1" value={p.destinationCountry} onChange={(e) => set({ destinationCountry: e.target.value })} /></label>
-            </div>
-            <p className="mb-2 mt-4 text-sm font-medium">How Spanish should refer to you</p>
-            <Chips label="Grammatical gender" options={GENDER} values={[p.gender]} onToggle={(v) => set({ gender: v })} />
-            <p className="mb-2 mt-4 text-sm font-medium">Relocation</p>
-            <Chips label="Relocation" options={RELOCATION} values={[p.relocation]} onToggle={(v) => set({ relocation: v })} />
-          </Section>
+          {onboarding ? (
+            <Section title="About you">
+              {aboutForm}
+            </Section>
+          ) : (
+            <section className="card flex flex-wrap items-center gap-3 p-5" data-testid="about-you">
+              <span className="min-w-0 flex-1"><span className="block text-lg font-semibold">About you</span><span className="block truncate text-sm text-ink-mute">{[p.name || 'No name yet', p.career, labelOf(GENDER, p.gender)].filter(Boolean).join(' · ')}</span></span>
+              <button type="button" className="ctrl" onClick={() => setAboutOpen(true)} data-testid="about-edit"><Icon name="edit" size={14} /> Edit</button>
+              <Sheet open={aboutOpen} onClose={() => setAboutOpen(false)} title="About you">{aboutForm}</Sheet>
+            </section>
+          )}
 
           {onboarding ? (
             <Section title="Your city" hint={`${CITY_THEMES[p.city].varietyLabel}. The city sets the story, characters, colours and the Spanish you practise (vosotros in Spain, vos in Buenos Aires, ustedes in Latin America).`}>

@@ -79,7 +79,7 @@ export function LevelAccess({ studentId, name, state }: { studentId: string; nam
       {ready?.next && (
         <div className={`mb-3 rounded-2xl p-3 ring-1 ${suggest ? 'bg-olive-50 ring-olive/40' : 'bg-white ring-ink/5'}`} data-testid="level-suggestion" data-ready={suggest}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 flex-1">
+            <p className="min-w-[14rem] flex-1">
               <span className="eyebrow mr-2 !text-[10px]">{suggest ? 'Suggested by the app' : `Working at ${working}`}</span>
               {suggest ? <><b>{name} looks ready to move up from {ready.level} to {ready.next}.</b> You decide.</> : <span className="text-ink-soft">{ready.summary}</span>}
             </p>

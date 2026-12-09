@@ -65,7 +65,7 @@ export function describeActivity(a: HomeworkActivity): string {
   switch (a.kind) {
     case 'verbs': return `Verb gym${a.verbs?.length ? `: ${a.verbs.map((v) => VERB_BY_INF[v]?.inf ?? v).join(', ')}` : ''} (${a.tense ?? 'present'})`;
     case 'grammar': return a.mode ? `${GRAMMAR_MODE_BY_ID[a.mode].label} drill` : 'Grammar practice in the verb gym';
-    case 'story': return `Story chapter: ${a.sceneId && SCENE_BY_ID[a.sceneId] ? `${SCENE_BY_ID[a.sceneId].titleEs} — ${SCENE_BY_ID[a.sceneId].title}` : a.sceneId ?? ''}`;
+    case 'story': { const sc = a.sceneId ? SCENE_BY_ID[a.sceneId] : undefined; return `Story chapter: ${sc ? (sc.titleEs === sc.title ? sc.title : `${sc.titleEs} — ${sc.title}`) : a.sceneId ?? ''}`; }
     case 'listening': return `Listening game: ${{ metro: 'Metro Rush', order: 'Order Up!', swipe: '¿Sí o no?', serestar: 'Ser o Estar', penalty: 'Penalty Shoot-out', derbi: 'The Derby Quiz', lineup: 'Line-up' }[a.game ?? 'order']}`;
     case 'vocabulary': return a.game ? `Vocabulary game: ${a.game}` : a.pack && PACK_BY_ID[a.pack] ? `Word pack: ${PACK_BY_ID[a.pack].title} (${PACK_BY_ID[a.pack].level})` : 'Memory review of the vocabulary deck';
     case 'speaking': return 'Speaking challenge (record yourself)';

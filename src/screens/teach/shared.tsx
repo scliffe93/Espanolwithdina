@@ -119,7 +119,7 @@ export function DemoChip() {
 
 export function Section({ title, eyebrow, right, children, className = '' }: { title: ReactNode; eyebrow?: string; right?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`card p-5 ${className}`}>
+    <section className={`card min-w-0 p-5 ${className}`}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           {eyebrow && <p className="eyebrow mb-0.5">{eyebrow}</p>}
@@ -132,7 +132,17 @@ export function Section({ title, eyebrow, right, children, className = '' }: { t
   );
 }
 
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+/** A number with its label. `small` is the compact tile for rows of four: on a phone it drops the note under it. */
+export function Stat({ label, value, sub, small }: { label: string; value: ReactNode; sub?: ReactNode; small?: boolean }) {
+  if (small) {
+    return (
+      <div className="min-w-0 rounded-2xl bg-white/80 px-2 py-2.5 text-center ring-1 ring-ink/5 sm:px-3 sm:text-left">
+        <p className="truncate font-display text-xl font-semibold tabular-nums leading-tight sm:text-2xl">{value}</p>
+        <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-ink-mute">{label}</p>
+        {sub && <p className="hidden truncate text-xs text-ink-mute sm:block">{sub}</p>}
+      </div>
+    );
+  }
   return (
     <div className="card p-4">
       <p className="eyebrow">{label}</p>
@@ -280,6 +290,26 @@ export function LessonCard({ b, people, zone, onEdit, actions, compact }: { b: B
   );
 }
 
+/** A lesson as one short line; tapping it opens the full card. */
+export function LessonRow({ b, people, zone, onOpen }: { b: Booking; people: Person[]; zone: string; onOpen: (b: Booking) => void }) {
+  const tone = toneFor(people, b.studentId);
+  const name = nameOf(people, b.studentId);
+  const today = placeInZone(b.startsAt, zone).date === todayIn(zone);
+  return (
+    <button type="button" onClick={() => onOpen(b)} className={`flex w-full items-center gap-3 rounded-2xl bg-white px-3 py-2 text-left ring-1 transition hover:ring-ink/20 ${tone.ring}`} aria-label={`${name}: ${b.topic}, ${fmtDateTime(b.startsAt, zone)}`} data-testid="lesson-row">
+      <span className={`w-[5.25rem] shrink-0 rounded-xl px-1.5 py-1 text-center ${tone.soft}`}>
+        <span className="block text-sm font-bold tabular-nums">{fmtTime(b.startsAt, zone)}</span>
+        <span className="block truncate text-[11px] text-ink-mute">{today ? 'today' : fmtDateTime(b.startsAt, zone, { hour: undefined, minute: undefined })}</span>
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className={`flex items-center gap-1.5 text-sm font-semibold ${tone.text}`}><span className={`h-2 w-2 shrink-0 rounded-full ${tone.bg}`} aria-hidden />{name}<Icon name={formatIcon(b.format)} size={13} className="text-ink-mute" /></span>
+        <span className="block truncate text-sm">{b.topic}</span>
+      </span>
+      <Icon name="arrowRight" size={14} className="shrink-0 text-ink-mute" />
+    </button>
+  );
+}
+
 export function dueLabel(h: Homework, zone: string): { text: string; overdue: boolean } {
   const overdue = h.status === 'assigned' && new Date(h.dueAt).getTime() < Date.now();
   return { text: `${overdue ? 'Overdue — was due' : 'Due'} ${fmtDateTime(h.dueAt, zone)} (${relative(h.dueAt)})`, overdue };
@@ -299,9 +329,23 @@ export function useLessonLabel(): (h: Homework) => string {
   return useCallback((h: Homework) => lessonLabel(h, bookings.data ?? []), [bookings.data]);
 }
 
-export function HomeworkRow({ h, people, zone, onOpen, showStudent = true, lesson }: { h: Homework; people: Person[]; zone: string; onOpen: (h: Homework) => void; showStudent?: boolean; lesson?: string }) {
+export function HomeworkRow({ h, people, zone, onOpen, showStudent = true, lesson, compact }: { h: Homework; people: Person[]; zone: string; onOpen: (h: Homework) => void; showStudent?: boolean; lesson?: string; compact?: boolean }) {
   const tone = toneFor(people, h.studentId);
   const due = dueLabel(h, zone);
+  if (compact) {
+    const when = h.result?.completedAt ? `handed in ${relative(h.result.completedAt)}` : due.text;
+    return (
+      <article className="flex items-center gap-3 rounded-2xl bg-white px-3 py-2 ring-1 ring-ink/5">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm">{showStudent && <b className={tone.text}>{nameOf(people, h.studentId)} · </b>}<span className="font-semibold" data-testid={lesson ? 'hw-lesson' : undefined}>{lesson ?? h.activity.title}</span></p>
+          <p className={`truncate text-xs ${due.overdue && !h.result ? 'font-semibold text-terracotta-dark' : 'text-ink-mute'}`} data-testid={h.result?.completedAt ? 'hw-handed-in' : undefined}>{lesson ? `${h.activity.title} · ` : ''}{when}</p>
+        </div>
+        <button type="button" className={h.status === 'submitted' ? 'btn-primary shrink-0 !px-4 !py-1.5 !text-sm' : 'ctrl shrink-0'} onClick={() => onOpen(h)}>
+          {h.status === 'submitted' ? 'Review' : 'Details'}
+        </button>
+      </article>
+    );
+  }
   return (
     <article className="flex items-start gap-3 rounded-2xl bg-white p-3 ring-1 ring-ink/5">
       <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone.soft} ${tone.text}`}><Icon name={h.activity.kind === 'speaking' ? 'mic' : h.activity.kind === 'story' ? 'map' : h.activity.kind === 'listening' ? 'volume' : h.activity.kind === 'written' ? 'edit' : 'book'} size={18} /></span>

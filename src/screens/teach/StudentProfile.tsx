@@ -102,11 +102,11 @@ export function StudentProfile({ id, params }: { id: string; params: URLSearchPa
       <button type="button" className="ctrl mb-4" onClick={() => navigate('teach/students')}><Icon name="arrowLeft" size={14} /> All students</button>
       <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`card overflow-hidden ring-1 ${tone.ring}`}>
         <div className={`flex flex-wrap items-center gap-4 p-5 ${tone.soft}`}>
-          <Avatar name={person.firstName} tone={tone} size={64} />
+          <Avatar name={person.firstName} tone={tone} size={52} />
           <div className="min-w-[14rem] flex-1 basis-64">
             <p className="eyebrow">Student{insight.cityName ? ` · ${insight.cityName}` : ''}{p ? ` · ${CITY_THEMES[p.city].varietyLabel}` : ''}</p>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display text-4xl font-semibold leading-none">{person.firstName}</h1>
+              <h1 className="font-display text-3xl font-semibold leading-none sm:text-4xl">{person.firstName}</h1>
               {insight.level && <LevelRating level={insight.level} levels={p?.levels} size="sm" title={`${person.firstName}’s level`} source={`${person.firstName}’s own estimate, skill by skill, from their placement and practice. The level they work at is set below.`} testid="student-level" />}
             </div>
             <p className="mt-1.5 text-sm text-ink-soft">
@@ -118,9 +118,9 @@ export function StudentProfile({ id, params }: { id: string; params: URLSearchPa
           <div className="flex flex-wrap items-center gap-2">
             <DemoChip />
             <BalanceChip balance={balance} size="lg" />
-            <button type="button" className="btn-primary !py-2.5" onClick={() => setDebrief(true)} data-testid="lesson-debrief"><Icon name="edit" size={16} /> Debrief &amp; week plan</button>
-            <button type="button" className="btn-ghost !py-2.5" onClick={() => setBooking({ open: true })}><Icon name="calendar" size={16} /> Book a lesson</button>
-            <button type="button" className="btn-ghost !py-2.5" onClick={() => setAssign(true)}><Icon name="book" size={16} /> Assign homework</button>
+            <button type="button" className="btn-primary !px-4 !py-2 !text-sm" onClick={() => setDebrief(true)} data-testid="lesson-debrief"><Icon name="edit" size={15} /> Debrief &amp; week plan</button>
+            <button type="button" className="btn-ghost !px-4 !py-2 !text-sm" onClick={() => setBooking({ open: true })}><Icon name="calendar" size={15} /> Book a lesson</button>
+            <button type="button" className="btn-ghost !px-4 !py-2 !text-sm" onClick={() => setAssign(true)}><Icon name="book" size={15} /> Assign homework</button>
           </div>
         </div>
         {bookings.data && homework.data && (() => {
@@ -165,6 +165,7 @@ export function StudentProfile({ id, params }: { id: string; params: URLSearchPa
 
 function JourneyTab({ state, name }: { state: AppState; name: string }) {
   const [allAch, setAllAch] = useState(false);
+  const [verbView, setVerbView] = useState<'weak' | 'strong'>('weak');
   const p = state.profile;
   const days = Object.values(state.days);
   const seconds = totalActiveSeconds(state);
@@ -201,15 +202,15 @@ function JourneyTab({ state, name }: { state: AppState; name: string }) {
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Active learning" value={seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`} sub="focused study time only" />
-        <Stat label="Lessons completed" value={String(lessons)} sub="chapters, sessions & games" />
-        <Stat label="Vocabulary" value={String(vocabMastered)} sub={`mastered · ${vocabLearning} being learned`} />
-        <Stat label="Verbs" value={String(practised.length)} sub={`${mastered} mastered · ${familiar} familiar`} />
-        <Stat label="Speaking" value={String(speaking)} sub="recordings & spoken replies" />
-        <Stat label="Listening" value={formatMinutes(listening)} sub="with audio playing" />
-        <Stat label="Study days" value={String(studyDays)} sub={`${currentStreak(state)}-day streak`} />
-        <Stat label="Achievements" value={`${state.achievements.length}/${ACHIEVEMENTS.length}`} sub={unlocked[0] ? `latest: ${unlocked[0].def.title}` : 'none yet'} />
+      <div className="grid grid-cols-4 gap-2 sm:gap-3">
+        <Stat small label="Active" value={seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`} sub="focused study time only" />
+        <Stat small label="Lessons" value={String(lessons)} sub="chapters, sessions & games" />
+        <Stat small label="Words" value={String(vocabMastered)} sub={`mastered · ${vocabLearning} being learned`} />
+        <Stat small label="Verbs" value={String(practised.length)} sub={`${mastered} mastered · ${familiar} familiar`} />
+        <Stat small label="Speaking" value={String(speaking)} sub="recordings & spoken replies" />
+        <Stat small label="Listening" value={formatMinutes(listening)} sub="with audio playing" />
+        <Stat small label="Days" value={String(studyDays)} sub={`${currentStreak(state)}-day streak`} />
+        <Stat small label="Awards" value={`${state.achievements.length}/${ACHIEVEMENTS.length}`} sub={unlocked[0] ? `latest: ${unlocked[0].def.title}` : 'none yet'} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
@@ -233,19 +234,14 @@ function JourneyTab({ state, name }: { state: AppState; name: string }) {
         </Section>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Section title="Verbs to work on" eyebrow="Lowest accuracy · present tense">
-          {weakest.length ? <VerbList items={weakest} /> : <p className="text-sm text-ink-mute">Not enough verb practice yet (3+ attempts per verb needed).</p>}
-        </Section>
-        <Section title="Strongest verbs" eyebrow="Highest accuracy · present tense">
-          {strongest.length ? <VerbList items={strongest} /> : <p className="text-sm text-ink-mute">Not enough verb practice yet.</p>}
-          {tenses.length > 0 && (
-            <ul className="mt-3 grid gap-1 border-t border-ink/5 pt-3 text-sm">
-              {tenses.map((t) => <li key={t.id} className="flex justify-between"><span>{t.label} <span className="text-ink-mute">({t.es})</span></span><span className="tabular-nums text-ink-soft">{t.verbs} verbs · {pct(t.accuracy)}</span></li>)}
-            </ul>
-          )}
-        </Section>
-      </div>
+      <Section title="Verbs" eyebrow="Present tense" right={<Segmented label="Which verbs" value={verbView} onChange={setVerbView} options={[{ value: 'weak', label: 'To work on' }, { value: 'strong', label: 'Strongest' }]} />}>
+        {(verbView === 'weak' ? weakest : strongest).length ? <VerbList items={verbView === 'weak' ? weakest : strongest} /> : <p className="text-sm text-ink-mute">Not enough verb practice yet (3+ attempts per verb needed).</p>}
+        {tenses.length > 0 && (
+          <ul className="mt-3 grid gap-1 border-t border-ink/5 pt-3 text-sm">
+            {tenses.map((t) => <li key={t.id} className="flex justify-between"><span>{t.label} <span className="text-ink-mute">({t.es})</span></span><span className="tabular-nums text-ink-soft">{t.verbs} verbs · {pct(t.accuracy)}</span></li>)}
+          </ul>
+        )}
+      </Section>
 
       <Section title="Storyline progression" eyebrow="Chapters by city">
         <div className="grid gap-3 md:grid-cols-2">
@@ -293,11 +289,11 @@ function JourneyTab({ state, name }: { state: AppState; name: string }) {
 
       <Section title="Achievements" eyebrow={`${state.achievements.length} of ${ACHIEVEMENTS.length}`}>
         {unlocked.length ? (
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
             {(allAch ? unlocked : unlocked.slice(0, 3)).map((a) => (
-              <li key={a.def.id} className="flex items-center gap-3 rounded-2xl bg-saffron-50 p-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-saffron text-ink"><Icon name={achievementIcon(a.def.icon)} /></span>
-                <span className="min-w-0"><b className="block">{a.def.title}</b><span className="block text-xs text-ink-mute">{a.def.description} · {relative(new Date(a.at).toISOString())}</span></span>
+              <li key={a.def.id} className="flex min-w-0 items-center gap-2.5 rounded-2xl bg-saffron-50 px-2.5 py-2" title={a.def.description}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-saffron text-ink"><Icon name={achievementIcon(a.def.icon)} size={16} /></span>
+                <span className="min-w-0"><b className="block truncate text-sm">{a.def.title}</b><span className="block truncate text-xs text-ink-mute">{relative(new Date(a.at).toISOString())} · {a.def.description}</span></span>
               </li>
             ))}
           </ul>

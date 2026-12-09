@@ -12,7 +12,7 @@ const asActor = async (p, who) => { await p.goto(BASE + '#/demo'); await p.waitF
   await asActor(p, 'sam');
   await p.goto(BASE + '#/verbs'); await p.waitForTimeout(1500);
   const drills = await p.locator('[data-testid^="drill-"]').evaluateAll((els) => els.map((e) => e.textContent.trim()));
-  ok(drills.length === 5, `five grammar drills offered: ${drills.join(' | ')}`);
+  ok(drills.length === 7, `seven grammar drills offered: ${drills.join(' | ')}`);
   await p.getByTestId('drill-por-para').click();
   await p.getByText(/por vs para/i).first().waitFor({ timeout: 10000 }); await p.waitForTimeout(600);
   const opts = p.getByRole('button', { name: /^(por|para)$/i });
@@ -30,7 +30,7 @@ const asActor = async (p, who) => { await p.goto(BASE + '#/demo'); await p.waitF
   const packs = await p.locator('[data-testid^="pack-"]:not([data-testid^="pack-learn"]):not([data-testid^="pack-add"])').count();
   ok(packs === 15, `${packs} word packs listed`);
   await p.getByTestId('pack-add-a2-salud').click(); await p.waitForTimeout(600);
-  ok(/All in your deck|10 of 10/.test(await p.getByTestId('pack-a2-salud').innerText()), 'a pack is added to the deck');
+  ok(/All in your deck|10 of 10/i.test(await p.getByTestId('pack-a2-salud').innerText()), 'a pack is added to the deck');
   await p.getByTestId('pack-learn-b1-opinion').click(); await p.waitForTimeout(1200);
   const sess = await p.locator('body').innerText();
   ok(/new word|say it in spanish|1\/10/i.test(sess), 'learning a pack starts a session on its ten words');

@@ -29,7 +29,7 @@ export function AnalyticsTab({ state, homework, name, onDownload, busy }: { stat
         <p className="text-sm text-ink-soft">Everything here is computed from {name}’s recorded activity in the app over the last four weeks.</p>
         <button type="button" className="btn-dark !py-2" onClick={onDownload} disabled={busy} data-testid="download-report"><Icon name="download" size={16} /> {busy ? 'Preparing…' : 'Download PDF report'}</button>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
         <Stat label="Study days (28)" value={`${c.studyDays}/28`} sub={`longest run ${c.longestStreak} day${c.longestStreak === 1 ? '' : 's'}`} />
         <Stat label="Minutes (28)" value={String(c.minutes)} sub={`${c.avgMinutesPerStudyDay} min per study day · goal ${goal}`} />
         <Stat label="Most active" value={c.bestWeekday ?? '—'} sub="weekday with most minutes" />

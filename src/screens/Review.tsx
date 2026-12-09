@@ -169,6 +169,8 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
   );
 }
 
+const DECK_COLOR = { mastered: 'bg-olive', familiar: 'bg-azul-light', learning: 'bg-saffron', new: 'bg-ink/20' } as const;
+
 export function Review() {
   const { state, update, notify } = useStore();
   const region = state.profile?.region ?? 'spain';
@@ -224,18 +226,23 @@ export function Review() {
     setSession(items);
   };
 
+  const [packLevel, setPackLevel] = useState<string>('all');
   if (session) return <ReviewSession items={session} onDone={() => setSession(null)} />;
 
+  const shownPacks = VOCAB_PACKS.filter((p) => (access.packs ? access.packs.has(p.id) || inDeck(p.id) > 0 : withinLevel(p.level, access.maxLevel)));
+  const packLevels = [...new Set(shownPacks.map((p) => p.level))];
   const techs = (Object.entries(state.techniqueStats) as [MemoryTechnique, { used: number; delayedAttempts: number; delayedRecalled: number }][]).filter(([, s]) => s.used > 0);
+  // The clue with the best recall after a day (once it has been checked at least twice).
+  const bestTech = [...techs].filter(([, s]) => s.delayedAttempts >= 2).sort((a, b) => b[1].delayedRecalled / b[1].delayedAttempts - a[1].delayedRecalled / a[1].delayedAttempts)[0];
 
   return (
     <div>
       <PageHeader eyebrow="Memoria" title="Remember for good" subtitle="Each word comes back just before you’d forget it." />
       <div className="grid gap-4 md:grid-cols-[1.3fr_1fr]">
-        <div className="card flex flex-col justify-between gap-4 bg-azul p-6 text-cream">
+        <div className="card flex flex-col justify-between gap-3 bg-azul p-5 text-cream">
           <div>
             <p className="eyebrow !text-cream/60">Ready now</p>
-            <p className="mt-1 font-display text-6xl font-semibold">{due.length}</p>
+            <p className="mt-1 font-display text-5xl font-semibold">{due.length}</p>
             <p className="text-cream/75">{due.length === 1 ? 'item' : 'items'} due · {tomorrow} more in the next 24 h</p>
           </div>
           {due.length > 0 ? (
@@ -244,20 +251,25 @@ export function Review() {
             <p className="text-cream/80">Nothing due. Play a chapter in Madrid or the verb gym to add more to your deck.</p>
           )}
         </div>
-        <div className="card p-5">
-          <p className="eyebrow mb-3">Your deck</p>
-          {(['mastered', 'familiar', 'learning', 'new'] as const).map((l) => (
-            <div key={l} className="mb-2.5">
-              <div className="mb-1 flex justify-between text-sm"><span className="capitalize">{l}</span><b>{levels[l]}</b></div>
-              <Bar value={cards.length ? levels[l] / cards.length : 0} color={l === 'mastered' ? 'bg-olive' : l === 'familiar' ? 'bg-azul-light' : l === 'learning' ? 'bg-saffron' : 'bg-ink/20'} />
-            </div>
-          ))}
+        <div className="card p-5" data-testid="deck-summary">
+          <p className="eyebrow mb-3">Your deck · {cards.length} {cards.length === 1 ? 'item' : 'items'}</p>
+          <div className="flex h-3 overflow-hidden rounded-full bg-ink/5" aria-hidden>
+            {(['mastered', 'familiar', 'learning', 'new'] as const).map((l) => <span key={l} className={DECK_COLOR[l]} style={{ width: `${cards.length ? (levels[l] / cards.length) * 100 : 0}%` }} />)}
+          </div>
+          <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+            {(['mastered', 'familiar', 'learning', 'new'] as const).map((l) => (
+              <li key={l} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DECK_COLOR[l]}`} aria-hidden /><span className="flex-1 capitalize">{l}</span><b className="tabular-nums">{levels[l]}</b></li>
+            ))}
+          </ul>
         </div>
       </div>
 
-      <section className="card mt-6 p-5">
-        <h2 className="text-xl font-semibold">What actually helps you remember</h2>
-        <p className="mt-1 text-sm text-ink-soft">The app checks which clues help you remember 12 hours later, and offers those first.</p>
+      <details className="card group mt-4 p-5" data-testid="memory-techniques">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+          <span className="min-w-0"><span className="block text-lg font-semibold">What helps you remember</span><span className="block truncate text-sm text-ink-mute">{bestTech ? `Best for you: ${TECHNIQUE_LABEL[bestTech[0]]}` : 'Which clues work best for you'}</span></span>
+          <Icon name="arrowRight" size={16} className="shrink-0 text-ink-mute transition group-open:rotate-90" />
+        </summary>
+        <p className="mt-3 text-sm text-ink-soft">The app checks which clues help you remember 12 hours later, and offers those first.</p>
         {techs.length === 0 ? (
           <p className="mt-4 text-sm text-ink-mute">No data yet — tap “Help me remember” during practice and come back after a day.</p>
         ) : (
@@ -272,27 +284,35 @@ export function Review() {
             ))}
           </div>
         )}
-      </section>
+      </details>
 
-      <section className="card mt-6 p-5" data-testid="word-packs">
-        <h2 className="text-xl font-semibold">Word packs by level</h2>
-        <p className="mt-1 text-sm text-ink-soft">Ten words on one theme. Add a pack and the words join your deck; learn them in a session now or let the reviews bring them up.{access.packs ? ' Your teacher releases new packs as you progress.' : access.maxLevel ? ` Packs above your level (${access.maxLevel}, set by your teacher) are hidden.` : ''}</p>
+      <section className="card mt-4 p-5" data-testid="word-packs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">Word packs</h2>
+          {packLevels.length > 1 && (
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Level">
+              {['all', ...packLevels].map((l) => <button key={l} type="button" className={`rounded-full px-2.5 py-1 text-xs font-semibold transition ${packLevel === l ? 'bg-ink text-cream' : 'bg-cream-100 text-ink-soft hover:bg-cream-200'}`} aria-pressed={packLevel === l} onClick={() => setPackLevel(l)} data-testid={`packs-level-${l}`}>{l === 'all' ? 'All' : l}</button>)}
+            </div>
+          )}
+        </div>
+        <p className="mt-1 text-sm text-ink-soft">Ten words on one theme. Learn them now, or add them and let the reviews bring them up.{access.packs ? ' Your teacher releases new packs as you progress.' : access.maxLevel ? ` Packs above ${access.maxLevel} are hidden.` : ''}</p>
         {access.packs && !VOCAB_PACKS.some((p) => access.packs!.has(p.id) || inDeck(p.id) > 0) && <p className="mt-3 text-sm text-ink-mute" data-testid="packs-none">No packs released yet. Your teacher will add the first one soon.</p>}
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {VOCAB_PACKS.filter((p) => (access.packs ? access.packs.has(p.id) || inDeck(p.id) > 0 : withinLevel(p.level, access.maxLevel))).map((p) => {
+        <ul className="mt-3 grid grid-cols-1 gap-1.5 lg:grid-cols-2">
+          {shownPacks.filter((p) => packLevel === 'all' || p.level === packLevel).map((p) => {
             const have = inDeck(p.id);
             return (
-              <div key={p.id} className="flex flex-col gap-2 rounded-2xl bg-cream-100 p-3" data-testid={`pack-${p.id}`}>
-                <div className="flex items-start justify-between gap-2"><p className="font-semibold leading-tight">{p.title}<span className="block text-xs font-normal text-ink-mute" lang="es">{p.es}</span></p><span className="rounded-full bg-ink px-2 py-0.5 text-[11px] font-bold text-cream">{p.level}</span></div>
-                <p className="text-xs text-ink-mute">{have === p.ids.length ? 'All in your deck' : have ? `${have} of ${p.ids.length} in your deck` : `${p.ids.length} words`}</p>
-                <div className="mt-auto flex gap-2">
-                  <button className="btn-dark !py-1.5 !text-xs" onClick={() => addPack(p.id, true)} data-testid={`pack-learn-${p.id}`}><Icon name="play" size={12} /> Learn now</button>
-                  {have < p.ids.length && <button className="ctrl !py-1.5 !text-xs" onClick={() => addPack(p.id)} data-testid={`pack-add-${p.id}`}>Add to deck</button>}
-                </div>
-              </div>
+              <li key={p.id} className="flex min-w-0 items-center gap-2.5 rounded-2xl bg-cream-100 px-3 py-2" data-testid={`pack-${p.id}`}>
+                <span className="w-7 shrink-0 rounded-full bg-ink py-0.5 text-center text-[11px] font-bold text-cream">{p.level}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold leading-tight">{p.title}</span>
+                  <span className="block truncate text-xs text-ink-mute"><span lang="es">{p.es}</span> · {have === p.ids.length ? 'all in your deck' : have ? `${have} of ${p.ids.length} in your deck` : `${p.ids.length} words`}</span>
+                </span>
+                <button className="btn-dark shrink-0 !px-3 !py-1.5 !text-xs" onClick={() => addPack(p.id, true)} data-testid={`pack-learn-${p.id}`} aria-label={`Learn ${p.title} now`}><Icon name="play" size={12} /> Learn</button>
+                {have < p.ids.length && <button className="ctrl shrink-0 !px-2 !py-1.5 !text-xs" onClick={() => addPack(p.id)} data-testid={`pack-add-${p.id}`} aria-label={`Add ${p.title} to your deck`} title="Add to deck"><Icon name="plus" size={14} /></button>}
+              </li>
             );
           })}
-        </div>
+        </ul>
       </section>
 
       {cards.length === 0 && (

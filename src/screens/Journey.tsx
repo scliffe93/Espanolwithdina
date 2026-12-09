@@ -28,10 +28,10 @@ import { routeHref } from './World';
 
 function Tile({ label, value, sub, delay = 0 }: { label: string; value: string; sub?: string; delay?: number }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} className="card p-4">
-      <p className="eyebrow">{label}</p>
-      <p className="mt-1 font-display text-3xl font-semibold tabular-nums">{value}</p>
-      {sub && <p className="text-xs text-ink-mute">{sub}</p>}
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} className="min-w-0 rounded-2xl bg-white/80 px-2 py-2.5 text-center ring-1 ring-ink/5 sm:px-3 sm:text-left" title={sub}>
+      <p className="font-display text-xl font-semibold tabular-nums leading-tight sm:text-2xl">{value}</p>
+      <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-ink-mute">{label}</p>
+      {sub && <p className="hidden truncate text-xs text-ink-mute sm:block">{sub}</p>}
     </motion.div>
   );
 }
@@ -143,6 +143,7 @@ export function Journey() {
   const openTense = open?.kind === 'tense' ? analytics.tenses.find((t) => t.id === open.id) : undefined;
   const resume = resumeTarget(state);
   const [allAch, setAllAch] = useState(false);
+  const [allFocusShown, setAllFocusShown] = useState(false);
   const startedCities = CITY_ORDER.filter((c) => c === p.city || scenesForCity(c).some((s) => state.story.completedScenes.includes(s.id)));
   const fmtHours = hours < 1 ? `${Math.round(seconds / 60)} min` : `${hours.toFixed(1)} h`;
 
@@ -151,44 +152,43 @@ export function Journey() {
       {/* Hero */}
       <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-4xl bg-ink text-cream shadow-lift">
         <div className="absolute inset-x-0 bottom-0 opacity-40"><CitySkyline city={p.city} height={160} /></div>
-        <div className="relative flex flex-col gap-5 p-6 sm:flex-row sm:items-end sm:p-8">
-          <div className="shrink-0 self-center sm:self-end"><DinaArt size={120} expression="beam" /></div>
+        <div className="relative flex flex-col gap-4 p-5 sm:flex-row sm:items-end sm:gap-5 sm:p-8">
+          <div className="hidden shrink-0 self-end sm:block"><DinaArt size={120} expression="beam" /></div>
           <div className="flex-1">
             <p className="eyebrow !text-saffron-light">Mi camino · My Learning Journey</p>
-            <h1 className="mt-1 font-display text-4xl font-semibold leading-tight sm:text-5xl">¡Vas muy bien, {p.name || 'amigo'}!</h1>
-                        <button className="btn-primary mt-4 px-6 py-3.5 text-base" onClick={() => navigate(resume.href)} data-testid="continue-learning">
+            <h1 className="mt-1 font-display text-3xl font-semibold leading-tight sm:text-5xl">¡Vas muy bien, {p.name || 'amigo'}!</h1>
+            <button className="btn-primary mt-4 !py-2.5 text-base" onClick={() => navigate(resume.href)} data-testid="continue-learning">
               <Icon name="play" size={18} filled /> Continue learning
             </button>
             <p className="mt-2 text-sm text-cream/75">Next: {resume.label}</p>
           </div>
-          <div className="flex shrink-0 flex-col items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-3 sm:flex-col sm:gap-1.5">
             <span className="text-xs uppercase tracking-widest text-cream/70">Current level</span>
-            <LevelRating level={overall} levels={p.levels} showSkills={access.levelFrom === 'own'} tone="dark" size="lg" source={`Your level: ${(access.levelFrom === 'teacher' ? 'set by Dina' : access.levelFrom === 'confirmed' ? 'confirmed by Dina' : p.levelSource === 'assessment' ? 'from your placement' : p.levelSource === 'zero' ? 'started from zero' : 'self-selected')}.`} />
+            <LevelRating level={overall} levels={p.levels} showSkills={access.levelFrom === 'own'} tone="dark" size="md" source={`Your level: ${(access.levelFrom === 'teacher' ? 'set by Dina' : access.levelFrom === 'confirmed' ? 'confirmed by Dina' : p.levelSource === 'assessment' ? 'from your placement' : p.levelSource === 'zero' ? 'started from zero' : 'self-selected')}.`} />
           </div>
         </div>
       </motion.section>
 
 
       {/* Totals */}
-      <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Tile label="Active learning" value={fmtHours} sub="focused study time only" />
-        <Tile label="Lessons completed" value={String(lessons)} sub="chapters, sessions & games" delay={0.03} />
-        <Tile label="Vocabulary" value={String(vocabMastered)} sub={`mastered · ${vocabLearning} being learned`} delay={0.06} />
-        <Tile label="Verbs practised" value={String(verbs.size)} sub={`${tenses.size} tense${tenses.size === 1 ? '' : 's'}: ${[...tenses].map((t) => TENSES.find((x) => x.id === t)?.label ?? t).join(', ') || '—'}`} delay={0.09} />
+      <section className="mt-4 grid grid-cols-4 gap-2 sm:gap-3">
+        <Tile label="Active" value={fmtHours} sub="focused study time only" />
+        <Tile label="Lessons" value={String(lessons)} sub="chapters, sessions & games" delay={0.03} />
+        <Tile label="Words" value={String(vocabMastered)} sub={`mastered · ${vocabLearning} being learned`} delay={0.06} />
+        <Tile label="Verbs" value={String(verbs.size)} sub={`${tenses.size} tense${tenses.size === 1 ? '' : 's'}: ${[...tenses].map((t) => TENSES.find((x) => x.id === t)?.label ?? t).join(', ') || '—'}`} delay={0.09} />
         <Tile label="Speaking" value={String(speaking)} sub="recordings & spoken replies" delay={0.12} />
         <Tile label="Listening" value={`${Math.round(listening / 60)} min`} sub="with audio playing" delay={0.15} />
-        <Tile label="Study days" value={String(days.filter((d) => d.activeSeconds >= 60).length)} sub={state.settings.streaksEnabled ? `${currentStreak(state)}-day streak` : 'days with 1+ minute'} delay={0.18} />
-        <Tile label="Achievements" value={`${state.achievements.length}/${ACHIEVEMENTS.length}`} sub={`${weekAch.length} this week`} delay={0.21} />
+        <Tile label="Days" value={String(days.filter((d) => d.activeSeconds >= 60).length)} sub={state.settings.streaksEnabled ? `${currentStreak(state)}-day streak` : 'days with 1+ minute'} delay={0.18} />
+        <Tile label="Awards" value={`${state.achievements.length}/${ACHIEVEMENTS.length}`} sub={`${weekAch.length} this week`} delay={0.21} />
       </section>
 
       {/* Analytics: trends across the top, then consistency beside slips and tenses */}
-      <section className="card mt-5 p-5" data-testid="journey-trends">
-        <p className="eyebrow">Últimas 8 semanas · Trends</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <section className="card mt-4 p-4 sm:p-5" data-testid="journey-trends">
+        <p className="eyebrow">Últimas 8 semanas · Trends <span className="normal-case tracking-normal text-ink-mute">· tap one for week by week</span></p>
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
           {([['minutes', analytics.weekly.map((w) => ({ label: w.label, value: w.minutes })), ' min', false], ['accuracy', analytics.weekly.map((w) => ({ label: w.label, value: w.accuracy })), '', true], ['words', analytics.weekly.map((w) => ({ label: w.label, value: w.cumulativeVocab })), '', false]] as const).map(([kind, points, unit, percent]) => (
-            <button key={kind} type="button" className="rounded-2xl bg-cream-100 p-4 text-left transition hover:bg-cream-200 focus-visible:ring-2 focus-visible:ring-terracotta" onClick={() => setOpen({ kind: 'trend', which: kind })} data-testid={`trend-${kind}`}>
-              <Sparkline label={kind === 'minutes' ? 'Minutes per week' : kind === 'accuracy' ? 'Accuracy' : 'Words learned'} points={[...points]} unit={unit} percent={percent} title={TREND_INFO[kind].title} color={TREND_INFO[kind].color} />
-              <span className="mt-2 inline-flex items-center gap-1 text-sm font-semibold text-terracotta">Week by week <Icon name="arrowRight" size={14} /></span>
+            <button key={kind} type="button" className="min-w-0 rounded-2xl bg-cream-100 p-3 text-left transition hover:bg-cream-200 focus-visible:ring-2 focus-visible:ring-terracotta" onClick={() => setOpen({ kind: 'trend', which: kind })} data-testid={`trend-${kind}`} aria-label={`${TREND_INFO[kind].title}: week by week`}>
+              <Sparkline small label={kind === 'minutes' ? 'Min / week' : kind === 'accuracy' ? 'Accuracy' : 'Words'} points={[...points]} unit={unit} percent={percent} title={TREND_INFO[kind].title} color={TREND_INFO[kind].color} />
             </button>
           ))}
         </div>
@@ -205,12 +205,12 @@ export function Journey() {
           {analytics.errors.length > 0 && (
             <div>
               <p className="eyebrow">Your most common slips</p>
+              <p className="mt-0.5 text-xs text-ink-mute">Tap one to see why it happens and how to fix it.</p>
               <ul className="mt-3 grid gap-2.5">
                 {analytics.errors.slice(0, 4).map((e) => (
                   <li key={e.category}><button type="button" className="-m-1.5 block w-[calc(100%+0.75rem)] rounded-xl p-1.5 text-left transition hover:bg-cream-100" onClick={() => setOpen({ kind: 'slip', id: `err-${e.category}` })} data-testid={`slip-${e.category}`}>
-                    <div className="flex items-baseline justify-between gap-3 text-sm"><span className="font-medium">{e.label}</span><span className="shrink-0 tabular-nums text-ink-soft">{e.count}×{e.previous ? (e.count < e.previous ? ' ↓' : e.count > e.previous ? ' ↑' : '') : ''}</span></div>
+                    <div className="flex items-baseline justify-between gap-3 text-sm"><span className="font-medium">{e.label} <Icon name="arrowRight" size={12} className="inline text-terracotta" /></span><span className="shrink-0 tabular-nums text-ink-soft">{e.count}×{e.previous ? (e.count < e.previous ? ' ↓' : e.count > e.previous ? ' ↑' : '') : ''}</span></div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/5"><div className="h-full rounded-full bg-terracotta/70" style={{ width: `${Math.max(6, (e.count / Math.max(1, analytics.errors[0].count)) * 100)}%` }} /></div>
-                    <span className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-terracotta">Why, and how to fix it <Icon name="arrowRight" size={12} /></span>
                   </button></li>
                 ))}
               </ul>
@@ -268,11 +268,11 @@ export function Journey() {
         <section className="card p-5">
           <h2 className="text-xl font-semibold">This week’s achievements</h2>
           {weekAch.length ? (
-            <ul className="mt-3 grid gap-2">
+            <ul className="mt-3 grid grid-cols-1 gap-1.5">
               {(allAch ? weekAch : weekAch.slice(0, 3)).map((a) => (
-                <li key={a!.id} className="flex items-center gap-3 rounded-2xl bg-saffron-50 p-3">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-saffron text-ink"><Icon name={achievementIcon(a!.icon)} /></span>
-                  <span><b className="block">{a!.title}</b><span className="text-xs text-ink-mute">{a!.description}</span></span>
+                <li key={a!.id} className="flex min-w-0 items-center gap-2.5 rounded-2xl bg-saffron-50 px-2.5 py-2" title={a!.description}>
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-saffron text-ink"><Icon name={achievementIcon(a!.icon)} size={16} /></span>
+                  <span className="min-w-0"><b className="block truncate text-sm">{a!.title}</b><span className="block truncate text-xs text-ink-mute">{a!.description}</span></span>
                 </li>
               ))}
             </ul>
@@ -288,29 +288,33 @@ export function Journey() {
       <section className="card mt-4 p-5" data-testid="journey-concentrate">
         <h2 className="text-xl font-semibold">What to work on next</h2>
         {focus.length ? (
-          <div className="mt-3"><FocusAreas areas={focus} /></div>
+          <div className="mt-3">
+            <FocusAreas areas={allFocusShown ? focus : focus.slice(0, 3)} />
+            {focus.length > 3 && <button type="button" className="ctrl mt-2 !py-1 !text-xs" onClick={() => setAllFocusShown(!allFocusShown)} data-testid="journey-all-focus">{allFocusShown ? 'Show fewer' : `Show all ${focus.length}`}</button>}
+          </div>
         ) : <p className="mt-2 text-sm text-ink-soft">Nothing stands out yet. Keep practising and this shows what to work on.</p>}
       </section>
 
       <MovingUp className="mt-4" />
 
-      <section className="card mt-4 p-5">
-        <h2 className="text-xl font-semibold">Strengths</h2>
-        <ul className="mt-2 grid gap-1.5 text-sm text-ink-soft">{report.strengths.map((s) => <li key={s} className="flex gap-2"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-olive" /> {s}</li>)}</ul>
-      </section>
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <section className="card min-w-0 p-5">
+          <h2 className="text-xl font-semibold">Recommended next</h2>
+          <div className="mt-3 grid grid-cols-1 gap-2">
+            {recs.map((r) => (
+              <button key={r.id} onClick={() => navigate(routeHref(r.route))} className="flex min-w-0 items-center gap-3 rounded-2xl bg-cream-100 px-3 py-2.5 text-left transition hover:bg-cream-200">
+                <span className="min-w-0 flex-1"><b className="block text-sm">{r.title}</b><span className="block truncate text-xs text-ink-mute">{r.why}</span></span>
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-terracotta">{r.cta} <Icon name="arrowRight" size={12} /></span>
+              </button>
+            ))}
+          </div>
+        </section>
 
-      <section className="card mt-4 p-5">
-        <h2 className="text-xl font-semibold">Recommended next</h2>
-        <div className="mt-3 grid gap-2 md:grid-cols-3">
-          {recs.map((r) => (
-            <button key={r.id} onClick={() => navigate(routeHref(r.route))} className="flex flex-col items-start gap-1 rounded-2xl bg-cream-100 p-4 text-left transition hover:bg-cream-200">
-              <b>{r.title}</b>
-              <span className="text-xs text-ink-mute">{r.why}</span>
-              <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-terracotta">{r.cta} <Icon name="arrowRight" size={14} /></span>
-            </button>
-          ))}
-        </div>
-      </section>
+        <section className="card min-w-0 p-5">
+          <h2 className="text-xl font-semibold">Strengths</h2>
+          <ul className="mt-2 grid gap-1.5 text-sm text-ink-soft">{report.strengths.map((s) => <li key={s} className="flex gap-2"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-olive" /> {s}</li>)}</ul>
+        </section>
+      </div>
 
       <Sheet open={open?.kind === 'trend'} onClose={() => setOpen(null)} title={open?.kind === 'trend' ? TREND_INFO[open.which].title : ''}>
         {open?.kind === 'trend' && <TrendDetail kind={open.which} weeks={analytics.weekly} goalMinutes={p.dailyMinutes} />}

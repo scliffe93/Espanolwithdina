@@ -8,15 +8,16 @@ import { focusAreas, lessonPrep } from '../../lib/focus';
 import { currentStreak } from '../../lib/analytics';
 import { DailyReminder } from '../../components/DailyReminder';
 import { motion } from 'motion/react';
+import { useState } from 'react';
 import { DinaArt } from '../../components/Dina';
 import { Icon } from '../../components/Icon';
-import { PageHeader } from '../../components/ui';
+import { PageHeader, Sheet } from '../../components/ui';
 import { totalActiveSeconds } from '../../lib/analytics';
 import { levelIndex } from '../../lib/assessmentScore';
 import { formatMinutes } from '../../lib/dates';
 import { usePlatform, usePlatformQuery } from '../../lib/platform/context';
 import { describeActivity, homeworkRoute } from '../../lib/platform/homework';
-import { relative } from '../../lib/platform/time';
+import { browserZone, fmtTime, relative } from '../../lib/platform/time';
 import type { Booking, Feedback, Homework } from '../../lib/platform/types';
 import { resumeTarget } from '../../lib/resume';
 import { navigate } from '../../lib/router';
@@ -26,7 +27,7 @@ import { CEFR_LEVELS, SKILLS, type AppState } from '../../types';
 import { downloadIcs, isMeetingLink } from './ics';
 import { InvoiceNudge } from '../teach/InvoiceNudge';
 import { BalanceCard, useBalance } from '../teach/Packages';
-import { DemoChip, ErrorCard, FeedbackItem, HomeworkStatus, LessonDetails, Loading, Section, StudentNav, buildReminders, homeworkBuckets, nextLesson, useStudentData, type Reminder } from './shared';
+import { DemoChip, ErrorCard, FeedbackItem, LessonDetails, Loading, Section, StudentNav, bookingEnd, buildReminders, homeworkBuckets, nextLesson, useStudentData, type Reminder } from './shared';
 
 // ───────────────────────────────────────────────────────────────
 // Student home — "My lessons & homework": reminders, the next lesson,
@@ -57,29 +58,42 @@ function Reminders({ reminders }: { reminders: Reminder[] }) {
 }
 
 function NextLesson({ b, now }: { b?: Booking; now: number }) {
+  const [more, setMore] = useState(false);
   if (!b) {
     return (
       <section className="card flex flex-col p-5" data-testid="next-lesson-empty">
         <p className="eyebrow">My next lesson</p>
-        <h2 className="mt-1 text-xl font-semibold">Nothing booked yet</h2>
-        <p className="mt-1 text-sm text-ink-soft">When Dina books your next lesson it appears here with the time, the link or address and what to prepare.</p>
-        <button className="ctrl mt-4 self-start" onClick={() => navigate('student/calendar')}><Icon name="calendar" size={15} /> All lessons</button>
+        <h2 className="mt-1 text-lg font-semibold">Nothing booked yet</h2>
+        <button className="ctrl mt-3 self-start" onClick={() => navigate('student/calendar')}><Icon name="calendar" size={15} /> All lessons</button>
       </section>
     );
   }
   const live = new Date(b.startsAt).getTime() <= now;
   const link = isMeetingLink(b.location);
+  const zone = browserZone();
+  const day = new Date(b.startsAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: zone });
   return (
-    <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-4xl bg-ink p-5 text-cream shadow-lift sm:p-6" aria-labelledby="next-lesson-title" data-testid="next-lesson">
-      <div className="pointer-events-none absolute -right-3 -top-3 hidden opacity-90 sm:block" aria-hidden><DinaArt size={96} expression="beam" /></div>
+    <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="relative overflow-hidden rounded-4xl bg-ink p-5 text-cream shadow-lift" aria-labelledby="next-lesson-title" data-testid="next-lesson">
+      <div className="pointer-events-none absolute -right-3 -top-3 hidden opacity-90 sm:block" aria-hidden><DinaArt size={80} expression="beam" /></div>
       <p className="eyebrow !text-saffron-light">My next lesson · {live ? 'happening now' : relative(b.startsAt, now)}</p>
-      <h2 id="next-lesson-title" className="mt-1 max-w-[20ch] font-display text-3xl font-semibold leading-tight sm:pr-24 sm:text-4xl">{b.topic}</h2>
-      <div className="mt-4"><LessonDetails b={b} dark /></div>
-      <div className="mt-5 flex flex-wrap gap-2">
-        {link && <a className="btn-primary !py-2.5" href={b.location.trim()} target="_blank" rel="noopener noreferrer"><Icon name="video" size={16} /> Join the lesson</a>}
-        <button className="btn-ghost !py-2.5" onClick={() => downloadIcs(b)} data-testid="add-to-calendar"><Icon name="download" size={16} /> Add to calendar</button>
-        <button className="btn-ghost !py-2.5" onClick={() => navigate('student/calendar')}>All lessons <Icon name="arrowRight" size={14} /></button>
+      <h2 id="next-lesson-title" className="mt-1 max-w-[24ch] font-display text-2xl font-semibold leading-tight sm:pr-20 sm:text-3xl">{b.topic}</h2>
+      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-cream/80" data-testid="next-lesson-when">
+        <span className="inline-flex items-center gap-1.5"><Icon name="calendar" size={14} /> {day} · {fmtTime(b.startsAt, zone)}–{fmtTime(bookingEnd(b), zone)}</span>
+        <span className="inline-flex items-center gap-1.5"><Icon name={b.format === 'online' ? 'video' : 'pin'} size={14} /> {b.format === 'online' ? 'Online' : 'Face to face'}</span>
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {link && <a className="btn-primary !py-2" href={b.location.trim()} target="_blank" rel="noopener noreferrer"><Icon name="video" size={16} /> Join</a>}
+        <button className="btn-ghost !py-2" onClick={() => setMore(true)} data-testid="next-lesson-details"><Icon name="info" size={16} /> Details</button>
       </div>
+      <Sheet open={more} onClose={() => setMore(false)} title="Your next lesson">
+        <div className="grid gap-5" data-testid="next-lesson-sheet">
+          <LessonDetails b={b} />
+          <div className="flex flex-wrap gap-2">
+            <button className="ctrl" onClick={() => downloadIcs(b)} data-testid="add-to-calendar"><Icon name="download" size={15} /> Add to my calendar</button>
+            <button className="ctrl" onClick={() => { setMore(false); navigate('student/calendar'); }}><Icon name="calendar" size={15} /> All lessons</button>
+          </div>
+        </div>
+      </Sheet>
     </motion.section>
   );
 }
@@ -89,56 +103,47 @@ function ContinueLearning({ state }: { state: AppState }) {
   return (
     <section className="card flex flex-col p-5" data-testid="continue-learning">
       <p className="eyebrow">Continue learning</p>
-      {resume ? (
-        <>
-          <h2 className="mt-1 text-xl font-semibold leading-snug">{resume.label}</h2>
-          <p className="mt-1 text-sm text-ink-soft">Pick up where you left off, or the next chapter in your city.</p>
-          <button className="btn-primary mt-4 self-start sm:mt-auto" onClick={() => navigate(resume.href)}><Icon name="play" size={18} filled /> Continue</button>
-        </>
-      ) : (
-        <>
-          <h2 className="mt-1 text-xl font-semibold">Set up your learner profile</h2>
-          <p className="mt-1 text-sm text-ink-soft">A two-minute setup unlocks your city, the story chapters, the verb gym and the arcade.</p>
-          <button className="btn-primary mt-4 self-start sm:mt-auto" onClick={() => navigate('welcome')}>Get started <Icon name="arrowRight" size={16} /></button>
-        </>
-      )}
+      <h2 className="mt-1 text-lg font-semibold leading-snug">{resume ? resume.label : 'Set up your learner profile'}</h2>
+      {!resume && <p className="mt-1 text-sm text-ink-soft">Two minutes, and your city, stories, verbs and games open up.</p>}
+      <button className="btn-primary mt-3 self-start !py-2 sm:mt-auto" onClick={() => navigate(resume ? resume.href : 'welcome')}>
+        {resume ? <><Icon name="play" size={16} filled /> Continue</> : <>Get started <Icon name="arrowRight" size={16} /></>}
+      </button>
     </section>
   );
 }
 
 function HomeworkGlance({ buckets, now }: { buckets: ReturnType<typeof homeworkBuckets>; now: number }) {
-  const tiles = [
-    { label: 'Due soon', value: buckets.dueSoon.length },
-    { label: 'Overdue', value: buckets.overdue.length },
-    { label: 'Awaiting feedback', value: buckets.submitted.length },
-    { label: 'Reviewed', value: buckets.reviewed.length },
-  ];
+  const counts = [
+    { label: 'overdue', value: buckets.overdue.length, cls: 'bg-terracotta-50 text-terracotta-dark' },
+    { label: 'due soon', value: buckets.dueSoon.length, cls: 'bg-saffron-50 text-ink' },
+    { label: 'awaiting feedback', value: buckets.submitted.length, cls: 'bg-cream-100 text-ink-soft' },
+    { label: 'reviewed', value: buckets.reviewed.length, cls: 'bg-olive-50 text-olive' },
+  ].filter((c) => c.value);
   return (
-    <Section eyebrow="Deberes" title="My homework" right={<button className="ctrl" onClick={() => navigate('student/homework')}>All homework <Icon name="arrowRight" size={13} /></button>}>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {tiles.map((t) => (
-          <div key={t.label} className="rounded-2xl bg-cream-100 p-3">
-            <dd className="font-display text-2xl font-semibold tabular-nums">{t.value}</dd>
-            <dt className="text-xs text-ink-mute">{t.label}</dt>
-          </div>
-        ))}
-      </dl>
+    <Section eyebrow="Deberes" title="My homework" right={<button className="ctrl" onClick={() => navigate('student/homework')}>All <Icon name="arrowRight" size={13} /></button>}>
+      {counts.length > 0 && (
+        <p className="-mt-1 mb-3 flex flex-wrap gap-1.5" data-testid="homework-counts">
+          {counts.map((c) => <span key={c.label} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${c.cls}`}>{c.value} {c.label}</span>)}
+        </p>
+      )}
       {buckets.todo.length ? (
-        <ul className="mt-3 grid gap-2">
-          {buckets.todo.slice(0, 3).map((h) => (
-            <li key={h.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/70 p-3 ring-1 ring-ink/5 sm:flex-nowrap">
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">{h.activity.title}</p>
-                <p className="text-xs text-ink-mute">{describeActivity(h.activity)} · due {relative(h.dueAt, now)}</p>
-              </div>
-              <HomeworkStatus h={h} now={now} />
-              <button className="btn-primary !px-4 !py-2 text-sm" onClick={() => navigate(homeworkRoute(h))} data-testid={`hw-start-${h.id}`}>Start</button>
-            </li>
-          ))}
-          {buckets.todo.length > 3 && <li className="text-sm text-ink-mute">+ {buckets.todo.length - 3} more to do</li>}
+        <ul className="grid grid-cols-1 gap-2">
+          {buckets.todo.slice(0, 3).map((h) => {
+            const late = new Date(h.dueAt).getTime() < now;
+            return (
+              <li key={h.id} className="flex items-center gap-3 rounded-2xl bg-white/70 px-3 py-2.5 ring-1 ring-ink/5">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold">{h.activity.title}</p>
+                  <p className={`truncate text-xs ${late ? 'font-semibold text-terracotta-dark' : 'text-ink-mute'}`}>{describeActivity(h.activity)} · due {relative(h.dueAt, now)}</p>
+                </div>
+                <button className="btn-primary shrink-0 !px-4 !py-2 text-sm" onClick={() => navigate(homeworkRoute(h))} data-testid={`hw-start-${h.id}`}>Start</button>
+              </li>
+            );
+          })}
+          {buckets.todo.length > 3 && <li><button className="text-sm font-semibold text-terracotta" onClick={() => navigate('student/homework')}>+ {buckets.todo.length - 3} more to do</button></li>}
         </ul>
       ) : (
-        <p className="mt-3 text-sm text-ink-mute">Nothing to do right now. New homework from Dina appears here.</p>
+        <p className="text-sm text-ink-mute">Nothing to do right now.</p>
       )}
     </Section>
   );
@@ -146,8 +151,8 @@ function HomeworkGlance({ buckets, now }: { buckets: ReturnType<typeof homeworkB
 
 function LatestFeedback({ list, now }: { list: Feedback[]; now: number }) {
   return (
-    <Section eyebrow="De Dina" title="Feedback from Dina" right={<button className="ctrl" onClick={() => navigate('student/feedback')}>All feedback <Icon name="arrowRight" size={13} /></button>}>
-      {list.length ? <ul className="grid gap-2">{list.map((f, i) => <FeedbackItem key={f.id} f={f} now={now} index={i} />)}</ul> : <p className="text-sm text-ink-mute">No feedback yet. After a lesson or a reviewed homework, Dina’s notes appear here.</p>}
+    <Section eyebrow="De Dina" title="Feedback from Dina" right={<button className="ctrl" onClick={() => navigate('student/feedback')}>{list.length > 1 ? `All ${list.length}` : 'All'} <Icon name="arrowRight" size={13} /></button>}>
+      {list.length ? <ul className="grid grid-cols-1 gap-2">{list.slice(0, 1).map((f, i) => <FeedbackItem key={f.id} f={f} now={now} index={i} clamp />)}</ul> : <p className="text-sm text-ink-mute">No feedback yet. Dina’s notes appear here after a lesson.</p>}
     </Section>
   );
 }
@@ -164,29 +169,35 @@ function journeyNumbers(state: AppState, level: string) {
   };
 }
 
+/** Hours with one decimal once there is an hour, so the number fits a small tile. */
+function shortTime(seconds: number): string {
+  const min = Math.round(seconds / 60);
+  return min < 60 ? `${min} min` : `${(min / 60).toFixed(1).replace(/\.0$/, '')} h`;
+}
+
 function Journey({ state }: { state: AppState }) {
   const access = useLevelAccess();
   const n = journeyNumbers(state, access.level);
   const nums = [
-    { label: 'Current level', value: n.level },
-    { label: 'Active learning', value: n.active },
-    { label: 'Lessons completed', value: String(n.lessons) },
-    { label: 'Vocabulary mastered', value: String(n.vocab) },
+    { label: 'Level', value: n.level },
+    { label: 'Active', value: shortTime(totalActiveSeconds(state)), title: n.active },
+    { label: 'Lessons', value: String(n.lessons) },
+    { label: 'Words', value: String(n.vocab), title: 'Vocabulary mastered' },
   ];
   return (
     <section className="card mt-4 p-5" data-testid="journey-summary">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <p className="eyebrow">Mi camino</p>
-          <h2 className="text-xl font-semibold">My learning journey</h2>
+          <h2 className="text-lg font-semibold">My learning journey</h2>
         </div>
-        <button className="btn-dark !py-2.5" onClick={() => navigate('journey')} disabled={!state.onboardingDone}>Open my journey <Icon name="arrowRight" size={16} /></button>
+        <button className="ctrl" onClick={() => navigate('journey')} disabled={!state.onboardingDone}>Open <Icon name="arrowRight" size={14} /></button>
       </div>
-      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <dl className="mt-3 grid grid-cols-4 gap-2">
         {nums.map((x) => (
-          <div key={x.label} className="rounded-2xl bg-cream-100 p-4">
-            <dt className="eyebrow">{x.label}</dt>
-            <dd className="mt-1 font-display text-3xl font-semibold tabular-nums">{x.value}</dd>
+          <div key={x.label} className="rounded-2xl bg-cream-100 px-2 py-2.5 text-center" title={x.title}>
+            <dd className="font-display text-xl font-semibold tabular-nums leading-tight">{x.value}</dd>
+            <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">{x.label}</dt>
           </div>
         ))}
       </dl>
@@ -278,13 +289,13 @@ export function Home() {
             <NextLesson b={nextLesson(data.bookings, now)} now={now} />
             <ContinueLearning state={state} />
           </div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <HomeworkGlance buckets={homeworkBuckets(data.homework, now)} now={now} />
+            <LatestFeedback list={data.feedback} now={now} />
+          </div>
           <RequestLesson className="mt-4" />
           <Concentrate state={state} />
           <MovingUp className="mt-4" />
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <HomeworkGlance buckets={homeworkBuckets(data.homework, now)} now={now} />
-            <LatestFeedback list={data.feedback.slice(0, 3)} now={now} />
-          </div>
           <Journey state={state} />
         </>
       )}

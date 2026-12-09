@@ -20,12 +20,12 @@ export function MovingUp({ className = '' }: { className?: string }) {
   const anyPractice = Object.values(state.days).some((d) => d.exercisesAttempted > 0);
   if (!anyPractice && !justMoved) return null;
   return (
-    <section className={`card p-5 ${className}`} data-testid="moving-up">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-ink font-display text-xl font-semibold text-saffron-light">{level}</span>
+    <section className={`card p-4 sm:p-5 ${className}`} data-testid="moving-up">
+      <div className="flex items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink font-display text-lg font-semibold text-saffron-light">{level}</span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-xl font-semibold leading-tight">{justMoved ? `Dina has moved you up to ${level}` : r.ready ? `You are at ${level} and look ready for ${r.next}` : `You are at ${level}. The next level is ${r.next}`}</h2>
-          <p className="text-sm text-ink-soft">{justMoved ? `New tenses and games are open.` : r.ready ? 'Mention it in your next lesson: Dina decides when you move up.' : `${r.met} of ${r.checks.length} signs in place. Dina confirms the move when you get there.`}</p>
+          <h2 className="text-base font-semibold leading-tight sm:text-lg">{justMoved ? `Dina has moved you up to ${level}` : r.ready ? `You are at ${level} and look ready for ${r.next}` : `You are at ${level}. The next level is ${r.next}`}</h2>
+          <p className="text-sm text-ink-soft">{justMoved ? `New tenses and games are open.` : r.ready ? 'Mention it in your next lesson: Dina decides when you move up.' : `${r.met} of ${r.checks.length} signs in place. Dina confirms the move.`}</p>
         </div>
         <button type="button" className="ctrl !py-1.5 !text-xs" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="moving-up-more">{open ? 'Hide' : 'What’s needed'}</button>
       </div>
