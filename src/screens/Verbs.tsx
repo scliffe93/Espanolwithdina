@@ -222,7 +222,7 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
           )}
           <p className="mt-4 text-sm text-ink-mute">Missed forms are scheduled to come back in your review deck.</p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-center">
-            {onAgain && !hw.isHomework && <button className="btn-primary" onClick={onAgain} data-testid="session-again"><Icon name="play" size={18} filled /> {t('Keep going: 12 more')}</button>}
+            {onAgain && !hw.isHomework && <button className="btn-primary" onClick={onAgain} data-testid="session-again"><Icon name="play" size={18} filled /> {support.shortSets ? t('Keep going: 8 more') : t('Keep going: 12 more')}</button>}
             {missedVerbs.length > 0 && <button className={onAgain && !hw.isHomework ? 'btn-ghost' : 'btn-primary'} onClick={() => navigate(`verbs?focus=${missedVerbs.join(',')}&tense=${tense}&start=1&t=${Date.now()}`)}><Icon name="refresh" size={18} /> {t('Practise my mistakes')}</button>}
             {hw.isHomework && <button className="btn-dark" onClick={hw.backToHomework}><Icon name="check" size={18} /> Homework done — back to my homework</button>}
             <button className="btn-ghost" onClick={onExit}>{t('Verb gym')}</button>

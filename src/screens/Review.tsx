@@ -149,8 +149,11 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
           ) : (
             <>
               <p className="eyebrow">{it.sub}</p>
-              <h2 className="mt-2 font-display text-3xl font-semibold">{it.prompt}</h2>
-              {phase === 'ask' && <ReadAloud parts={[{ text: `What is this in Spanish? ${it.sub ? `${it.sub}: ` : ''}${it.prompt}`, lang: 'en' }]} auto className="mt-2" />}
+              <h2 className="mt-2 font-display text-3xl font-semibold" lang={it.verb ? 'es' : 'en'}>{it.prompt}</h2>
+              {/* A verb card's prompt ("yo · hablar") is Spanish, so it is read in the Spanish voice; a word card's is English. */}
+              {phase === 'ask' && <ReadAloud parts={it.verb
+                ? [{ text: 'What is this in Spanish?', lang: 'en' }, { text: it.sub, lang: 'en' }, { text: it.prompt.replace(' · ', ', '), lang: 'es' }]
+                : [{ text: `What is this in Spanish? ${it.prompt}`, lang: 'en' }]} auto className="mt-2" />}
               <form className="mt-5 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (phase === 'ask' && value.trim()) check(value); }}>
                 <input ref={inputRef} autoFocus className="input text-lg" disabled={phase === 'result'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Type in Spanish" lang="es" autoCapitalize="off" autoComplete="off" aria-label="Your answer" />
                 {phase === 'ask' && <button className="btn-primary shrink-0" disabled={!value.trim()}>Check</button>}

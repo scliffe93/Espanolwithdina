@@ -1,6 +1,8 @@
 import type { ErrorCategory } from '../types';
-import { conjugate, getActiveVariety, isCompound, type Tense, type Verb } from '../data/verbs';
+import { conjugate, getActiveVariety, isCompound, TENSES, VERBS, type Tense, type Verb } from '../data/verbs';
 import { conjugateSimple } from '../data/conjugation';
+import { VOCAB } from '../data/vocab';
+import { LADDER_BY_ID, LADDERS } from '../data/ladders';
 
 /** Lower-case, trim, remove punctuation (keeps accents and ñ). */
 export function normalize(s: string): string {
@@ -143,14 +145,90 @@ export function spellingSlip(given: string, expected: string | undefined, catego
   return best;
 }
 
+const wordsOf = (s: string) => stripAccents(s.toLowerCase()).split(/[^a-zñ]+/).filter(Boolean);
+
+let known: Set<string> | null = null;
+/**
+ * Every real Spanish word the app knows, without accents: each form of each verb in each tense (including the
+ * gerund and participle inside the longer tenses), every vocabulary word in each region, and the words of the
+ * example and growing sentences. Built the first time kind spelling needs it.
+ */
+function knownWords(): Set<string> {
+  if (known) return known;
+  const set = new Set<string>();
+  const add = (s: string | undefined) => { if (s) for (const w of wordsOf(s)) set.add(w); };
+  for (const v of VERBS) {
+    add(v.inf); add(v.gerund); add(v.participle);
+    for (const t of TENSES) for (let p = 0; p < 6; p++) for (const variety of ['spain', 'argentina'] as const) {
+      try { add(conjugate(v, t.id, p, variety)); } catch { /* a tense this verb does not have */ }
+    }
+    for (const e of v.examples ?? []) add(e.es);
+  }
+  for (const item of VOCAB) { add(item.es); add(item.mx); add(item.ar); add(item.co); }
+  for (const l of [...LADDERS, ...Object.values(LADDER_BY_ID)]) for (const r of l.rungs) add(r.es);
+  known = set;
+  return set;
+}
+
+type Op = { kind: 'sub'; a: string; b: string } | { kind: 'ins' | 'del'; c: string; doubled: boolean } | { kind: 'swap' };
+const VOWEL = /^[aeiou]$/;
+
+/** The edits that turn `typed` into `right` (a swap of two letters side by side counts as one edit). */
+function editsBetween(typed: string, right: string): Op[] {
+  const a = [...typed], b = [...right];
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  const ops: Op[] = [];
+  let i = a.length, j = b.length;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && a[i - 1] === b[j - 1] && d[i][j] === d[i - 1][j - 1]) { i--; j--; continue; }
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] && d[i][j] === d[i - 2][j - 2] + 1) { ops.push({ kind: 'swap' }); i -= 2; j -= 2; continue; }
+    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + 1) { ops.push({ kind: 'sub', a: a[i - 1], b: b[j - 1] }); i--; j--; continue; }
+    if (i > 0 && d[i][j] === d[i - 1][j] + 1) { ops.push({ kind: 'ins', c: a[i - 1], doubled: a[i - 2] === a[i - 1] || a[i] === a[i - 1] }); i--; continue; }
+    ops.push({ kind: 'del', c: b[j - 1], doubled: b[j - 2] === b[j - 1] || b[j] === b[j - 1] }); j--;
+  }
+  return ops;
+}
+
+/** One word: the same, only accents off, a typing slip, or a real mistake (null). */
+function wordSlip(typed: string, right: string): 'same' | 'accents' | 'slip' | null {
+  if (typed === right) return 'same';
+  const t = stripAccents(typed), r = stripAccents(right);
+  if (t === r) return 'accents';
+  // Another real word ("hablábamos" for "hablamos", "pastilla" for "pantalla") is never a slip.
+  if (knownWords().has(t)) return null;
+  const ops = editsBetween(t, r);
+  const allowed = r.length >= 8 ? 2 : r.length >= 5 ? 1 : 0;
+  if (!ops.length || ops.length > allowed) return null;
+  // A changed vowel is how Spanish marks person, tense and stem change ("pieden", "quieremos"), so a vowel-only
+  // difference is a grammar mistake, unless it is just a key pressed twice ("quiieres").
+  const telling = ops.filter((o) => !(o.kind !== 'sub' && o.kind !== 'swap' && o.doubled));
+  const vowelOnly = (o: Op) => (o.kind === 'sub' ? VOWEL.test(o.a) && VOWEL.test(o.b) : o.kind !== 'swap' && VOWEL.test(o.c));
+  if (telling.length && telling.every(vowelOnly)) return null;
+  return 'slip';
+}
+
 /**
  * Kind spelling (a learning-support setting): does a wrong answer count as right because it is only a spelling slip?
- * Never when it is another real form of the verb (wrong person or tense), and never in a word short enough for one
- * letter to make a different word.
+ * Word by word, each word long enough for a typo (five letters or more) may have one slip, eight or more two. Never
+ * when a typed word is another real Spanish word (another person, tense or noun), when only a vowel changed, or when
+ * the grammar check has already named a real mistake (wrong person, wrong tense, stem change).
  */
 export function kindSlip(given: string, expected: string, category?: string): boolean {
   if (category && !['spelling', 'other', 'vocabulary'].includes(category)) return false;
-  return spellingSlip(given, expected) === 'spelling';
+  const g = normalize(given).split(' ').filter(Boolean);
+  if (!g.length || !expected) return false;
+  return expected.split(/\s*(?:\||\s\/\s)\s*/).map(normalize).filter(Boolean).some((alt) => {
+    const r = alt.split(' ');
+    if (r.length !== g.length) return false;
+    const each = r.map((w, k) => wordSlip(g[k], w));
+    return !each.includes(null) && each.includes('slip');
+  });
 }
 
 /**

@@ -51,7 +51,7 @@ const ES: Record<string, [1 | 2 | 3, string]> = {
   'Fix the mistake': [2, 'Corrige el error'], Translate: [2, 'Traduce'], 'In conversation': [2, 'En conversación'], 'Ser or estar?': [2, '¿Ser o estar?'],
   'Start 12-exercise session': [2, 'Empezar sesión de 12 ejercicios'], 'Grid drill: fill in the table': [2, 'Tabla: rellena los huecos'],
   'Check the table': [2, 'Comprobar la tabla'], 'Try the ones I missed': [2, 'Repetir mis fallos'], 'New grid': [2, 'Nueva tabla'], 'Same verbs again': [2, 'Los mismos verbos'],
-  'Keep going: 12 more': [2, 'Seguir: 12 más'], 'Practise my mistakes': [2, 'Practicar mis errores'], 'Other verbs': [2, 'Otros verbos'],
+  'Keep going: 12 more': [2, 'Seguir: 12 más'], 'Keep going: 8 more': [2, 'Seguir: 8 más'], 'Practise my mistakes': [2, 'Practicar mis errores'], 'Other verbs': [2, 'Otros verbos'],
   'How to play': [2, 'Cómo se juega'], 'End game': [2, 'Terminar'], 'Learn from these': [2, 'Aprende de estos'], 'Out of lives': [2, 'Sin vidas'],
   correct: [2, 'aciertos'], accuracy: [2, 'precisión'], 'best streak': [2, 'mejor racha'], 'The arcade': [2, 'Los juegos'], 'All games': [2, 'Todos los juegos'],
   'Just unlocked': [2, 'Recién abierto'], filled: [2, 'rellenos'], 'follows the pattern': [2, 'sigue el patrón'], 'has its own forms': [2, 'tiene formas propias'],

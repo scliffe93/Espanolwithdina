@@ -5,7 +5,6 @@ import { usePlatform, usePlatformQuery } from './platform/context';
 import type { StudentSettings } from './platform/types';
 import { effectiveSupport } from './supportOptions';
 import { looksSpanish, speakParts, stopSpeaking, ttsSupported, type SpeechPart } from './speech';
-import { useTtsSpeaking } from '../hooks/useSpeech';
 import { Icon } from '../components/Icon';
 
 // Learning support: reading, spelling and timing help that a learner switches on in Settings, or the teacher
@@ -82,25 +81,31 @@ export function useReader() {
 export function ReadAloud({ parts, auto, always, className = '', label = 'Read aloud' }: { parts: SpeechPart[]; auto?: boolean; always?: boolean; className?: string; label?: string }) {
   const { support } = useSupport();
   const read = useReader();
-  const speaking = useTtsSpeaking();
-  const [mine, setMine] = useState(false);
+  // Playing means this button's own reading is still going: a token per reading, so the gap between two parts
+  // (when nothing is speaking for a moment) does not flip the button back, and another reading elsewhere ends it.
+  const [playing, setPlaying] = useState(false);
+  const token = useRef(0);
   const text = parts.map((p) => p.text).join(' | ');
   const on = (support.readAloud || support.autoRead || always) && ttsSupported;
+  const start = (opts: { auto?: boolean } = {}) => {
+    const mine = ++token.current;
+    setPlaying(true);
+    void read(parts, opts).finally(() => { if (token.current === mine) setPlaying(false); });
+  };
   const last = useRef('');
   useEffect(() => {
     if (!auto || !support.autoRead || !ttsSupported || !text || last.current === text) return;
-    last.current = text;
-    const t = window.setTimeout(() => void read(parts, { auto: true }), 450);
+    // Marked as read only when it is read, so a timer cleared by a quick re-render (or StrictMode) tries again.
+    const t = window.setTimeout(() => { last.current = text; start({ auto: true }); }, 450);
     return () => window.clearTimeout(t);
   }, [text, auto, support.autoRead]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!speaking) setMine(false); }, [speaking]);
+  useEffect(() => () => { token.current++; }, []);
   if (!on || !text) return null;
-  const playing = mine && speaking;
   return (
     <button
       type="button"
       className={`ctrl !py-1.5 ${className}`}
-      onClick={() => { if (playing) { stopSpeaking(); setMine(false); return; } setMine(true); void read(parts); }}
+      onClick={() => { if (playing) { token.current++; stopSpeaking(); setPlaying(false); return; } start(); }}
       aria-pressed={playing}
       data-testid="read-aloud"
     >
@@ -116,27 +121,56 @@ export function ReadAloud({ parts, auto, always, className = '', label = 'Read a
 function ReadingPen() {
   const read = useReader();
   const [sel, setSel] = useState<{ parts: SpeechPart[]; x: number; y: number } | null>(null);
+  const range = useRef<Range | null>(null);
   useEffect(() => {
     let t: number | undefined;
+    // Where the button goes for the selected text, or null when the text is off the screen.
+    const place = (r: DOMRect) => (r.bottom < 0 || r.top > window.innerHeight || (!r.width && !r.height) ? null
+      : { x: Math.min(window.innerWidth - 80, Math.max(80, r.left + r.width / 2)), y: Math.max(8, Math.min(window.innerHeight - 64, r.bottom + 12)) });
+    const typing = () => {
+      const a = document.activeElement;
+      return !!a && (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || (a as HTMLElement).isContentEditable);
+    };
     const on = () => {
       window.clearTimeout(t);
       t = window.setTimeout(() => {
         const s = window.getSelection();
         const text = s && s.rangeCount ? s.toString().trim() : '';
-        if (!s || !text || text.length > 2000) { setSel(null); return; }
+        // Text selected while typing in a box is for editing, not reading.
+        if (!s || !text || text.length > 2000 || typing()) { range.current = null; setSel(null); return; }
         const node = s.anchorNode;
         const el = node instanceof Element ? node : node?.parentElement;
-        if (el?.closest('input, textarea, [contenteditable="true"]')) { setSel(null); return; }
+        if (el?.closest('input, textarea, [contenteditable="true"]')) { range.current = null; setSel(null); return; }
         const marked = el?.closest('[lang]');
         const lang = marked && marked !== document.documentElement ? (marked.getAttribute('lang')?.startsWith('es') ? 'es' : 'en') : undefined;
-        const r = s.getRangeAt(0).getBoundingClientRect();
-        setSel({ parts: partsOf(text, lang), x: Math.min(window.innerWidth - 80, Math.max(80, r.left + r.width / 2)), y: Math.max(8, Math.min(window.innerHeight - 64, r.bottom + 12)) });
+        range.current = s.getRangeAt(0);
+        const at = place(range.current.getBoundingClientRect());
+        setSel(at ? { parts: partsOf(text, lang), ...at } : null);
+        if (!at) range.current = null;
       }, 250);
     };
+    // The button follows the text when the page or a panel scrolls, and hides while the text is off the screen.
+    let frame = 0;
+    const follow = () => {
+      if (!range.current || frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const at = range.current ? place(range.current.getBoundingClientRect()) : null;
+        setSel((cur) => (cur && at ? { ...cur, ...at } : cur && !at ? { ...cur, x: -9999, y: -9999 } : cur));
+      });
+    };
     document.addEventListener('selectionchange', on);
-    return () => { document.removeEventListener('selectionchange', on); window.clearTimeout(t); };
+    window.addEventListener('scroll', follow, { capture: true, passive: true });
+    window.addEventListener('resize', follow);
+    return () => {
+      document.removeEventListener('selectionchange', on);
+      window.removeEventListener('scroll', follow, { capture: true });
+      window.removeEventListener('resize', follow);
+      window.clearTimeout(t);
+      window.cancelAnimationFrame(frame);
+    };
   }, []);
-  if (!sel) return null;
+  if (!sel || sel.x < 0) return null;
   return (
     <button
       type="button"

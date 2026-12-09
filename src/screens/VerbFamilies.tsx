@@ -6,6 +6,7 @@ import { BOOT, FAMILIES, FAMILY_BY_ID, PRONOUNS, familyRound, stemForm, type Fam
 import { VERB_BY_INF, verbKey } from '../data/verbs';
 import { useSay } from '../hooks/useSpeech';
 import { checkAnswer, classifyVerbError, kindSlip } from '../lib/answer';
+import { SpellingDiff, TypedDiff } from '../components/SpellingDiff';
 import { confetti, haptic, sfx } from '../lib/fx';
 import { recordAttempt, updateDay } from '../lib/state';
 import { useStore } from '../lib/store';
@@ -91,17 +92,18 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
   const questions = useMemo(() => familyRound(10, Math.random, only, vosotros), [only, vosotros]);
   const [i, setI] = useState(0);
   const [typed, setTyped] = useState('');
-  const [answer, setAnswer] = useState<{ ok: boolean; given: string } | null>(null);
+  const [answer, setAnswer] = useState<{ ok: boolean; given: string; slip?: boolean } | null>(null);
   const [score, setScore] = useState<{ family: FamilyId; ok: boolean }[]>([]);
   const q = questions[i];
 
-  const give = (qq: FamilyQuestion, ok: boolean, given: string) => {
+  /** `slip`: counted as right by kind spelling (learning support), so half marks and the spelling is logged. */
+  const give = (qq: FamilyQuestion, ok: boolean, given: string, slip = false) => {
     if (answer) return;
-    setAnswer({ ok, given }); setScore((s) => [...s, { family: qq.family, ok }]);
+    setAnswer({ ok, given, slip }); setScore((s) => [...s, { family: qq.family, ok }]);
     if (ok) sfx.correct(); else { sfx.wrong(); haptic([30, 30, 30]); }
     const known = VERB_BY_INF[qq.verb.inf];
     if (qq.kind !== 'sort' && known) {
-      update((s) => recordAttempt(s, { key: verbKey(qq.verb.inf, 'present', qq.person), grade: ok ? 2 : 0, exerciseType: 'families', verb: qq.verb.inf, tense: 'present', mistake: ok ? undefined : { expected: qq.answer, given, category: 'irregular-verb', context: `Verb families · ${FAMILY_BY_ID[qq.family].name}` } }));
+      update((s) => recordAttempt(s, { key: verbKey(qq.verb.inf, 'present', qq.person), grade: slip ? 1 : ok ? 2 : 0, exerciseType: 'families', verb: qq.verb.inf, tense: 'present', mistake: ok && !slip ? undefined : { expected: qq.answer, given, category: slip ? 'spelling' : 'irregular-verb', context: `Verb families · ${FAMILY_BY_ID[qq.family].name}` } }));
     } else update((s) => updateDay(s, (d) => ({ ...d, exercisesAttempted: d.exercisesAttempted + 1, exercisesCorrect: d.exercisesCorrect + (ok ? 1 : 0) })));
     if (qq.kind !== 'sort' && ok) void say(`${PRONOUNS[qq.person].split(' / ')[0]} ${qq.answer}`);
   };
@@ -149,7 +151,15 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
             <p className="mt-3 text-lg text-ink-soft"><span lang="es">{q.model.inf}</span> <Icon name="arrowRight" size={14} className="inline" /> <b lang="es" className="text-ink">{PRONOUNS[q.person].split(' / ')[0]} {q.model.form}</b></p>
             <p className="mt-2 font-display text-3xl font-semibold"><span lang="es">{q.verb.inf}</span> <Icon name="arrowRight" size={20} className="inline text-ink-mute" /> <span lang="es" className="text-ink-mute">{PRONOUNS[q.person].split(' / ')[0]}</span> <span className="inline-block min-w-[5ch] border-b-2 border-dashed border-terracotta">&nbsp;</span></p>
             <p className="text-ink-mute">{q.verb.en}</p>
-            <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (!answer && typed.trim()) give(q, checkAnswer(typed, [q.answer]) !== 'wrong' || (!!support.kindSpelling && !!VERB_BY_INF[q.verb.inf] && kindSlip(typed, q.answer, classifyVerbError(VERB_BY_INF[q.verb.inf], 'present', q.person, typed))), typed.trim()); }}>
+            <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => {
+              e.preventDefault();
+              if (answer || !typed.trim()) return;
+              const right = checkAnswer(typed, [q.answer]) !== 'wrong';
+              const known = VERB_BY_INF[q.verb.inf];
+              // Kind spelling (learning support): a typing slip counts as right, with the right spelling shown.
+              const slip = !right && !!support.kindSpelling && !!known && kindSlip(typed, q.answer, classifyVerbError(known, 'present', q.person, typed));
+              give(q, right || slip, typed.trim(), slip);
+            }}>
               <input lang="es" aria-label="Your answer" className="input min-w-0 flex-1 text-lg" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!!answer} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="Type the form" data-testid="family-typed" data-answer={q.answer} />
               <button type="submit" className="btn-primary" disabled={!!answer || !typed.trim()}>Check</button>
             </form>
@@ -168,9 +178,9 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
       </motion.div>
       {answer && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-3xl p-5 ${answer.ok ? 'bg-olive-50' : 'bg-terracotta-50'}`} role="status" data-testid="family-feedback">
-          <p className="font-semibold">{answer.ok ? '¡Eso es!' : 'Not quite.'} {q.kind === 'sort'
+          <p className="font-semibold">{answer.slip ? '' : answer.ok ? '¡Eso es!' : 'Not quite.'} {q.kind === 'sort'
             ? <><span lang="es">{q.verb.inf}</span> is in the <b lang="es">{fam.name}</b> family{fam.where === 'boot' ? <>: <span lang="es">{stemForm(q.verb.inf, fam.id as 'e-ie', 0)}</span></> : <>: <span lang="es">{q.verb.yo}</span></>}.</>
-            : q.kind === 'same' ? <>It is <b lang="es">{q.answer}</b>, the same change as <span lang="es">{q.model.form}</span>.</>
+            : q.kind === 'same' ? (answer.slip ? <>Right — check the spelling: <SpellingDiff given={answer.given} expected={q.answer} /> <span className="font-normal text-ink-mute">· you wrote “<TypedDiff given={answer.given} expected={q.answer} />”</span></> : <>It is <b lang="es">{q.answer}</b>, the same change as <span lang="es">{q.model.form}</span>.</>)
             : <><b lang="es">{q.answer}</b>. {BOOT.includes(q.person) ? 'Inside the boot, so it changes.' : 'Nosotros and vosotros stay regular: no change.'}</>}</p>
           <p className="mt-1 text-sm text-ink-soft">{fam.tip}</p>
           <button type="button" className="btn-dark mt-3" onClick={next} autoFocus data-testid="family-next">{i + 1 < questions.length ? 'Next' : 'See my score'} <Icon name="arrowRight" size={16} /></button>

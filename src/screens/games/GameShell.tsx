@@ -49,6 +49,7 @@ export function GameShell({ id, duration: baseDuration = 60, lives: startLives =
   const info = GAMES.find((g) => g.id === id)!;
   // Learning support "more time": the round lasts half as long again.
   const { support } = useSupport();
+  // More time (learning support) may load after the game mounts, so the clock is set again when the round starts.
   const duration = Math.round(baseDuration * timeScale(support));
   const { t } = useT();
   const { state, update } = useStore();
@@ -215,7 +216,7 @@ export function GameShell({ id, duration: baseDuration = 60, lives: startLives =
                 {info.how.map((h, i) => <li key={i} className="flex items-start gap-3"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/25 text-sm font-bold">{i + 1}</span><span className="pt-0.5">{h}</span></li>)}
               </ol>
               <p className="mt-4 rounded-2xl bg-black/15 p-3 text-sm"><b>Trains:</b> {info.trains}</p>
-              <button className="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-lg font-bold text-ink shadow-lift transition hover:scale-[1.03] active:scale-95" onClick={() => { setCount(3); setPhase('countdown'); }} autoFocus>
+              <button className="mt-6 inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-lg font-bold text-ink shadow-lift transition hover:scale-[1.03] active:scale-95" onClick={() => { setH({ ...hudRef.current, timeLeft: duration }); setCount(3); setPhase('countdown'); }} autoFocus>
                 <Icon name="play" size={20} filled /> ¡Vamos!
               </button>
             </motion.div>

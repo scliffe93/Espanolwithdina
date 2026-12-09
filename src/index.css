@@ -119,5 +119,11 @@ html[data-tint='yellow'] { --tint: 253 246 195; }
 html[data-tint='peach'] { --tint: 252 230 214; }
 html[data-tint='blue'] { --tint: 227 238 249; }
 html[data-tint='green'] { --tint: 228 242 225; }
+/* The tint replaces the cream page colour everywhere (the city theme sets it inline, hence !important), and white
+   cards and question boxes take a lighter shade of it, so no white glare is left. Cards with their own colour keep it. */
+html[data-tint] { --c-bg: var(--tint) !important; --c-bg-warm: var(--tint) !important; }
 html[data-tint] body { background-color: rgb(var(--tint)); }
-html[data-tint] :is(.card, .sheet-box, .sheet-full) { background-color: rgb(var(--tint) / 0.92); }
+html[data-tint] :is(.card:not([class*='bg-']), .bg-white) {
+  background-color: rgb(var(--tint));
+  background-color: color-mix(in srgb, rgb(var(--tint)) 60%, white);
+}

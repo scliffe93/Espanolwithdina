@@ -367,10 +367,11 @@ export function buildSession({ state, focus, tense, length = 12, now = Date.now(
     const loved = mine.flatMap((t) => t.ladders).filter((l) => l.tense === tense && VERB_BY_INF[l.verb] && (allowed ? allowed.has(l.verb) : withinLevel(VERB_BY_INF[l.verb].level, maxLevel)));
     const from = loved.length && rng() < 0.75 ? loved : onVerbs.length ? onVerbs : ladders;
     const ladder = from[Math.floor(rng() * from.length)];
-    const top = Math.max(1, Math.min(ladder.rungs.length, sentence ?? 2));
+    // Less typing (learning support): only the first two steps, which are short (the verb, then a time word).
+    const top = Math.max(1, Math.min(ladder.rungs.length, sentence ?? 2, lessTyping ? 2 : 5));
     for (let r = 0; r < top; r++) out.push({ kind: 'extend', verb: ladder.verb, tense, ladder: ladder.id, rung: r });
     // Tenses with no example sentences get a second growing sentence at the higher steps, so they too move into sentences.
-    const second = tense !== 'present' && (sentence ?? 0) >= 4 ? from.find((l) => l.id !== ladder.id) ?? ladders.find((l) => l.id !== ladder.id) : undefined;
+    const second = !lessTyping && tense !== 'present' && (sentence ?? 0) >= 4 ? from.find((l) => l.id !== ladder.id) ?? ladders.find((l) => l.id !== ladder.id) : undefined;
     if (second) for (let r = 0; r < top; r++) out.push({ kind: 'extend', verb: second.verb, tense, ladder: second.id, rung: r });
   }
   return fillPronouns(out, rng);

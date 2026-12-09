@@ -156,7 +156,8 @@ export interface StudentSettingsInput { studentId: string; maxLevel: StudentSett
  * Only the switches that are on are stored, and only known tips.
  */
 export async function keptSupport(input: StudentSettingsInput, current: () => Promise<StudentSettings | null>): Promise<Pick<StudentSettings, 'support' | 'supportTips'>> {
-  const prev = input.support === undefined || input.supportTips === undefined ? await current().catch(() => null) : null;
+  // A failed read rejects (the save stops) rather than saving without the support already set.
+  const prev = input.support === undefined || input.supportTips === undefined ? await current() : null;
   const raw = input.support ?? prev?.support;
   const tips = input.supportTips ?? prev?.supportTips ?? [];
   const support = cleanSupport(raw);
@@ -640,7 +641,8 @@ export class DemoBackend implements PlatformBackend {
     this.assertTeacher();
     this.assertStudentAccess(input.studentId);
     // Topics are set on their own; a save that does not mention them keeps the ones the student has.
-    const kept = input.topics ?? (await this.studentSettings(input.studentId).catch(() => null))?.topics;
+    // A failed read stops the save rather than wiping the topics (and support) already set.
+    const kept = input.topics ?? (await this.studentSettings(input.studentId))?.topics;
     const topics = [...new Set(kept ?? [])].slice(0, 6);
     const support = await keptSupport(input, () => this.studentSettings(input.studentId));
     const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}), ...support };

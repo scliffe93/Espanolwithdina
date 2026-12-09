@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/ui';
 import { SupportSwitches, SupportTips, tipLabels } from '../../components/SupportSettings';
@@ -21,12 +21,18 @@ export function StudentSupport({ studentId, name }: { studentId: string; name: s
   const [open, setOpen] = useState(false);
   const [support, setSupport] = useState<LearningSupport>({});
   const [tips, setTips] = useState<string[]>([]);
-  useEffect(() => { setSupport(q.data?.support ?? {}); setTips(q.data?.supportTips ?? []); }, [q.data, open]);
+  // Until the saved settings have loaded (or if they could not be read) there is nothing safe to edit.
+  const ready = !q.error && !(q.loading && q.data === null);
+  const start = () => { setSupport(q.data?.support ?? {}); setTips(q.data?.supportTips ?? []); setOpen(true); };
 
   const save = async () => {
     if (!backend) return;
-    const s = q.data;
-    const saved = await run(() => backend.saveStudentSettings({ studentId, maxLevel: s?.maxLevel ?? null, note: s?.note, stepped: s?.stepped, unlocked: s?.unlocked, verified: s?.verified, notYet: s?.notYet, sentence: s?.sentence, verbs: s?.verbs, support: cleanSupport(support) ?? {}, supportTips: cleanTips(tips) }));
+    const saved = await run(async () => {
+      // Read the settings again at the moment of saving, so the level, unlocks, notes and topics set elsewhere are
+      // kept exactly as they are now, even if this page loaded them a while ago.
+      const s = await backend.studentSettings(studentId);
+      return backend.saveStudentSettings({ studentId, maxLevel: s?.maxLevel ?? null, note: s?.note, stepped: s?.stepped, unlocked: s?.unlocked, verified: s?.verified, notYet: s?.notYet, sentence: s?.sentence, verbs: s?.verbs, topics: s?.topics, support: cleanSupport(support) ?? {}, supportTips: cleanTips(tips) });
+    });
     if (saved) { notify('Learning support saved', `${name}’s app changes the next time it opens.`); setOpen(false); q.reload(); }
   };
 
@@ -41,8 +47,9 @@ export function StudentSupport({ studentId, name }: { studentId: string; name: s
           <p className="font-medium">Learning support</p>
           <p className="text-sm text-ink-mute">{n ? `On: ${[...on, ...(cur?.tint ? [`${cur.tint} page`] : [])].join(', ')}.` : 'None switched on.'}</p>
         </div>
-        <button type="button" className="ctrl !py-1.5" onClick={() => setOpen(true)} data-testid="student-support-open"><Icon name="settings" size={15} /> {n || t.length ? 'Change' : 'Set up'}</button>
+        <button type="button" className="ctrl !py-1.5" onClick={start} disabled={!ready} data-testid="student-support-open"><Icon name="settings" size={15} /> {n || t.length ? 'Change' : 'Set up'}</button>
       </div>
+      {q.error && <p className="mt-2 text-sm text-terracotta-dark" role="alert">Could not load the learning support: {q.error}</p>}
       <SupportReminders tips={q.data?.supportTips} className="mt-2" />
       <Sheet open={open} onClose={() => setOpen(false)} title={`Learning support for ${name}`}>
         <p className="mb-4 text-sm text-ink-soft">These change {name}’s app. {name} can still switch each one off or on in Settings.</p>
@@ -54,7 +61,7 @@ export function StudentSupport({ studentId, name }: { studentId: string; name: s
         </div>
         <ErrorText error={error} />
         <div className="mt-5 flex gap-2">
-          <button type="button" className="btn-dark" onClick={() => void save()} disabled={busy} data-testid="student-support-save">{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" className="btn-dark" onClick={() => void save()} disabled={busy || !ready} data-testid="student-support-save">{busy ? 'Saving…' : 'Save'}</button>
           <button type="button" className="ctrl" onClick={() => setOpen(false)}>Cancel</button>
         </div>
       </Sheet>

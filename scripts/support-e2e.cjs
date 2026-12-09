@@ -58,6 +58,16 @@ async function demo(b, who) {
   const html = await p.evaluate(() => ({ ...document.documentElement.dataset, size: getComputedStyle(document.documentElement).fontSize, bg: getComputedStyle(document.body).backgroundColor }));
   ok(html.easyRead === 'on' && html.size === '18px', `easier reading makes the text bigger (${html.size})`);
   ok(html.tint === 'blue' && html.bg === 'rgb(227, 238, 249)', `the page colour changes (${html.bg})`);
+  const shades = await p.evaluate(() => {
+    const main = document.querySelector('main') || document.body;
+    const coloured = document.createElement('div'); coloured.className = 'card bg-azul'; main.appendChild(coloured);
+    const plain = document.createElement('div'); plain.className = 'card'; main.appendChild(plain);
+    const ref = document.createElement('div'); ref.className = 'bg-azul'; main.appendChild(ref);
+    const out = { shell: getComputedStyle(document.querySelector('.overflow-x-clip.bg-cream')).backgroundColor, coloured: getComputedStyle(coloured).backgroundColor, azul: getComputedStyle(ref).backgroundColor, plain: getComputedStyle(plain).backgroundColor };
+    coloured.remove(); plain.remove(); ref.remove(); return out;
+  });
+  ok(shades.shell === 'rgb(227, 238, 249)', `the app frame takes the page colour too (${shades.shell})`);
+  ok(shades.coloured === shades.azul && shades.plain !== 'rgba(255, 255, 255, 0.85)', `white cards take a shade of it and coloured cards keep their colour (${shades.plain}; ${shades.coloured})`);
   await p.evaluate(() => { window.__spoken = []; });
   await p.locator('[role="dialog"]').getByTestId('read-aloud').click(); await p.waitForTimeout(600);
   let spoken = await p.evaluate(() => window.__spoken);
@@ -72,7 +82,18 @@ async function demo(b, who) {
   ok(await p.getByTestId('reading-pen').count() === 1, 'selecting text shows the reading pen');
   await p.evaluate(() => { window.__spoken = []; }); await p.getByTestId('reading-pen').click(); await p.waitForTimeout(500);
   ok((await p.evaluate(() => window.__spoken.length)) >= 1, 'the reading pen reads the selected text');
+  const moved = await p.evaluate(async () => {
+    const pen = () => document.querySelector('[data-testid="reading-pen"]');
+    const top = pen()?.getBoundingClientRect().top; const y = scrollY;
+    window.scrollBy(0, 80); await new Promise((r) => setTimeout(r, 300));
+    return { scrolled: scrollY !== y, before: top, after: pen() ? pen().getBoundingClientRect().top : null };
+  });
+  ok(!moved.scrolled || moved.after === null || Math.abs(moved.before - moved.after) > 40, `the reading pen follows the text when the page scrolls (${moved.before} → ${moved.after})`);
   await p.evaluate(() => getSelection().removeAllRanges());
+  await p.evaluate(() => { const i = document.createElement('input'); i.id = 'pen-probe'; i.value = 'hola, ¿qué tal estás hoy?'; (document.querySelector('main') || document.body).prepend(i); i.focus(); i.select(); });
+  await p.waitForTimeout(600);
+  ok(await p.getByTestId('reading-pen').count() === 0, 'selecting text in a box being typed in does not show the reading pen');
+  await p.evaluate(() => { document.getElementById('pen-probe').remove(); getSelection().removeAllRanges(); });
 
   // Verb practice: shorter sets, a Read aloud button on each question, and kind spelling.
   await p.goto(BASE + '#/verbs'); await p.waitForTimeout(1200);
@@ -114,13 +135,15 @@ async function demo(b, who) {
   await p.getByTestId('support-lessTyping').check(); await p.getByTestId('support-shortSets').uncheck(); await p.getByTestId('support-moreTime').uncheck(); await p.keyboard.press('Escape');
   const usual = await roundLength();
   ok(usual > 0 && Math.abs(longer - usual * 1.5) <= 1, `"More time" makes a timed game last half as long again (${longer} s instead of ${usual} s)`);
-  let typedCount = 0;
+  let typedCount = 0, extendCount = 0;
   for (let round = 0; round < 3; round++) {
     await p.goto(BASE + '#/world'); await p.waitForTimeout(250); await p.goto(BASE + '#/verbs?start=1'); await p.waitForTimeout(1200);
     const queue = await p.evaluate(() => JSON.parse(sessionStorage.getItem('lwd-verb-session') || '{"queue":[]}').queue.map((q) => q.kind));
     typedCount = Math.max(typedCount, queue.filter((k) => k === 'type').length);
+    extendCount = Math.max(extendCount, queue.filter((k) => k === 'extend').length);
   }
   ok(typedCount <= 2, `with "Less typing" a set has at most two typed forms (${typedCount})`);
+  ok(extendCount <= 2, `with "Less typing" the growing sentence stops after two short steps (${extendCount})`);
   ok(errors.length === 0, `learner: no page errors${errors.length ? ': ' + errors[0] : ''}`);
 
   // The teacher switches support on for a student and ticks reminders.

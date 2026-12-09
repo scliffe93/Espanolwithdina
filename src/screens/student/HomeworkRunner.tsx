@@ -1,6 +1,6 @@
 import { motion } from 'motion/react';
 import { ReadAloud, partsOf, useSupport } from '../../lib/support';
-import { recognitionSupported, recognize, regionLang, type RecognitionHandle } from '../../lib/speech';
+import { recognitionSupported, recognize, regionLang, stopSpeaking, type RecognitionHandle } from '../../lib/speech';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DinaArt } from '../../components/Dina';
 import { Icon } from '../../components/Icon';
@@ -145,19 +145,27 @@ function SubmitError({ error }: { error: string | null }) {
  * Learning support "less typing": say a sentence and it is typed into the answer. The phone listens once per tap.
  * Shown only where the browser offers speech recognition.
  */
-function DictateButton({ onText }: { onText: (text: string) => void }) {
+function DictateButton({ onText, disabled = false }: { onText: (text: string) => void; disabled?: boolean }) {
   const { state } = useStore();
   const [on, setOn] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const h = useRef<RecognitionHandle | null>(null);
-  useEffect(() => () => h.current?.stop(), []);
+  // False once the answer is being sent or the button has gone: anything heard after that is dropped, so it
+  // cannot change an answer that has already gone, or bring back the saved draft.
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; h.current?.stop(); }, []);
+  useEffect(() => { if (disabled) { live.current = false; h.current?.stop(); } }, [disabled]);
   if (!recognitionSupported) return null;
   const go = () => {
     if (on) { h.current?.stop(); return; }
+    if (disabled) return;
     setNote(null);
+    live.current = true;
+    stopSpeaking(); // the microphone would hear the app reading aloud
     let best = '';
     h.current = recognize(regionLang(state.profile?.region ?? 'spain'), (alts, isFinal) => { best = alts[0] ?? best; if (isFinal) h.current?.stop(); }, (err) => {
       setOn(false); h.current = null;
+      if (!live.current) return;
       if (best.trim()) { const t = best.trim(); onText(t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.')); }
       else setNote(err === 'not-allowed' || err === 'service-not-allowed' ? 'The microphone is blocked. Allow it for this site in your phone’s settings, or type instead.' : 'I did not catch that. Tap and try again.');
     });
@@ -166,7 +174,7 @@ function DictateButton({ onText }: { onText: (text: string) => void }) {
   };
   return (
     <>
-      <button type="button" className={`ctrl !px-3 ${on ? '!bg-terracotta !text-white' : ''}`} onClick={go} aria-pressed={on} data-testid="hw-dictate"><Icon name="mic" size={16} /> {on ? 'Listening… tap to stop' : 'Say it'}</button>
+      <button type="button" className={`ctrl !px-3 ${on ? '!bg-terracotta !text-white' : ''}`} onClick={go} disabled={disabled && !on} aria-pressed={on} data-testid="hw-dictate"><Icon name="mic" size={16} /> {on ? 'Listening… tap to stop' : 'Say it'}</button>
       {note && <span className="w-full text-xs text-terracotta-dark">{note}</span>}
     </>
   );
@@ -191,11 +199,11 @@ function WrittenRunner({ h, now, readOnly }: { h: Homework; now: number; readOnl
   };
   // Autosave a little after typing stops, so nothing is lost on a reload.
   useEffect(() => {
-    if (!dirty || readOnly) return;
+    if (!dirty || readOnly || done) return;
     const t = window.setTimeout(save, 1500);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, dirty]);
+  }, [text, dirty, done]);
 
   const submit = async () => {
     if (!backend || !text.trim()) return;
@@ -242,7 +250,7 @@ function WrittenRunner({ h, now, readOnly }: { h: Homework; now: number; readOnl
           <label htmlFor="hw-text" className="font-semibold">Your answer, in Spanish</label>
           <span className="text-sm tabular-nums text-ink-mute" aria-live="polite" data-testid="hw-words">{words}{target ? ` / ${target}` : ''} words</span>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5"><AccentBar target={ref} value={text} onChange={(v) => { setText(v); setDirty(true); }} disabled={readOnly} />{support.lessTyping && !readOnly && <DictateButton onText={(said) => { setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${said}` : said)); setDirty(true); }} />}</div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5"><AccentBar target={ref} value={text} onChange={(v) => { setText(v); setDirty(true); }} disabled={readOnly} />{support.lessTyping && !readOnly && <DictateButton disabled={busy} onText={(said) => { setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${said}` : said)); setDirty(true); }} />}</div>
         <textarea id="hw-text" ref={ref} lang="es" className="input mt-3 min-h-[220px] resize-y leading-relaxed" value={text} onChange={(e) => { setText(e.target.value); setDirty(true); }} placeholder="Escribe aquí…" spellCheck disabled={readOnly} data-testid="hw-text" />
         {target > 0 && (
           <div className="mt-2">
