@@ -16,11 +16,11 @@ concurrency:
   group: "pages"
   cancel-in-progress: false
 
+# Two jobs: the site is built and its package uploaded in one, and published in the next. Publishing in the same job
+# asked for the package a fraction of a second after it was uploaded, before GitHub's own listing had caught up, and
+# failed with "No artifacts named github-pages were found" on most runs.
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -47,6 +47,14 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: './dist'
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
