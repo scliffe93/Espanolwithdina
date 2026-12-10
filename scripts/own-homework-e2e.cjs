@@ -94,10 +94,82 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   await p.getByTestId('hw-submit').click(); await p.waitForTimeout(1500);
   ok(await p.getByTestId('hw-submitted').isVisible(), 'Sam hands in his answers');
 
+  // The AI reader (the demo's sample stand-in): a Word file of questions becomes exercises Dina checks, previews and assigns.
+  await asActor(p, 'dina');
+  await p.setViewportSize({ width: 1280, height: 900 });
+  const W2 = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const { zipSync: zip2, strToU8: u8 } = require('fflate');
+  const para = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  require('fs').writeFileSync(OUT + '/Preguntas.docx', Buffer.from(zip2({
+    '[Content_Types].xml': u8('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'),
+    '_rels/.rels': u8('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
+    'word/document.xml': u8(`<?xml version="1.0" encoding="UTF-8"?><w:document ${W2}><w:body>${para('1. ___ somos de Leeds.')}${para('2. ___ es mi hermana.')}${para('3. Escribe una frase con ellos.')}</w:body></w:document>`),
+  })));
+  await p.goto(BASE + '#/teach/homework'); await p.waitForTimeout(500);
+  await p.goto(BASE + '#/teach/student/demo-sam'); await p.waitForTimeout(1500);
+  await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
+  await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);
+  ok(await p.getByTestId('ai-reader').isVisible(), 'the AI reader is on the own-homework side');
+  await p.getByTestId('hw-learning-input').setInputFiles(OUT + '/Los pronombres.pdf'); await p.waitForTimeout(900);
+  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(2500);
+  ok((await p.getByTestId('ai-item').count()) === 3, 'it reads the upload by itself and lists three questions');
+  ok((await p.locator('#hw-title').inputValue()) === 'Preguntas' && (await p.locator('#hw-instructions').inputValue()).length > 10, 'it fills the title and the instructions');
+  ok(await p.getByTestId('ai-notes').isVisible(), 'it lists what to check');
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(600);
+  ok(/Question 1 has no answer yet/.test(await p.getByRole('alert').last().innerText()), 'a gap with no answer cannot be assigned');
+  await p.getByTestId('ai-item-answer').nth(0).fill('Nosotros');
+  await p.getByTestId('ai-item-answer').nth(1).fill('Ella|ella');
+  await p.getByTestId('hw-preview-toggle').click(); await p.waitForTimeout(500);
+  ok((await p.getByTestId('preview-item').count()) === 3 && /somos de Leeds/.test(await p.getByTestId('student-preview-frame').innerText()), 'the student view shows the three questions');
+  const frame = await p.getByTestId('student-preview-frame').boundingBox();
+  ok(Math.round(frame.width) === 375, 'at the width of a phone');
+  await p.getByTestId('student-preview').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/own-7-ai.png', fullPage: true });
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  ok(!(await p.getByTestId('hw-mode-back').count()), 'assigned');
+  // Kept to one student: on for Sam, nothing is read for Anneka.
+  await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
+  await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);
+  ok(/every student/.test(await p.getByTestId('ai-for').innerText()), 'the AI reader says who it is used for: every student to begin with');
+  await p.getByTestId('ai-students-change').click(); await p.waitForTimeout(200);
+  await p.getByTestId('ai-student-sam').click(); await p.waitForTimeout(400);
+  ok(/Sam only/.test(await p.getByTestId('ai-for').innerText()), 'it can be kept to Sam only');
+  ok(await p.getByTestId('ai-student-sam').isDisabled(), 'the last student cannot be unticked by accident');
+  await p.getByTestId('ai-students-done').click(); await p.waitForTimeout(200);
+  await p.getByRole('group', { name: 'Students', exact: true }).getByRole('button', { name: 'Anneka' }).click(); await p.waitForTimeout(400);
+  ok(await p.getByTestId('ai-not-for').isVisible() && /only on for Sam, not for Anneka/.test(await p.getByTestId('ai-not-for').innerText()), 'with Anneka chosen it says it is only on for Sam');
+  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(1800);
+  ok(!(await p.getByTestId('ai-item').count()) && !(await p.getByTestId('ai-reader').count()), 'and her upload is not read');
+  await p.getByTestId('ai-add-student').click(); await p.waitForTimeout(2500);
+  ok((await p.getByTestId('ai-item').count()) === 3 && /Sam and Anneka only|Anneka and Sam only/.test(await p.getByTestId('ai-for').innerText()), 'adding Anneka turns it on for her and the upload is read');
+  await p.getByTestId('ai-students-change').click(); await p.waitForTimeout(200);
+  await p.getByTestId('ai-students-all').click(); await p.waitForTimeout(400);
+  ok(/every student/.test(await p.getByTestId('ai-for').innerText()), 'and it can go back to every student');
+  await p.screenshot({ path: OUT + '/own-7b-ai-students.png' });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  // Off switch.
+  await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
+  await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);
+  await p.getByTestId('ai-turn-off').click(); await p.waitForTimeout(500);
+  ok(await p.getByTestId('ai-off').isVisible(), 'the AI reader can be turned off');
+  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(1800);
+  ok(!(await p.getByTestId('ai-item').count()) && (await p.getByTestId('hw-questions-item').count()) === 1, 'when off, an upload is not read and the form works as before');
+  await p.getByTestId('ai-turn-on').click(); await p.waitForTimeout(400);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  // Sam does the AI-made exercises.
+  await asActor(p, 'sam');
+  await p.goto(BASE + '#/student/homework'); await p.waitForTimeout(1500);
+  const aiCard = p.locator('article', { hasText: 'Preguntas' }).first();
+  ok(/3 questions from your teacher, with an explanation to read first/.test(await aiCard.innerText()), 'Sam’s card says what it is');
+  await aiCard.locator('[data-testid^="hw-start-"]').click(); await p.waitForTimeout(2500);
+  ok(await p.getByTestId('material-files').isVisible() && (await p.getByTestId('file-page').count()) >= 1, 'he is shown the explanation first');
+  await p.locator('[data-testid^="hw-start-"]').first().click(); await p.waitForTimeout(800);
+  ok(await p.getByTestId('material-runner').isVisible(), 'then the exercises start');
+  await p.screenshot({ path: OUT + '/own-8-ai-student.png', fullPage: true });
+
   // The learning bank: always there.
   await p.goto(BASE + '#/student/learning'); await p.waitForTimeout(1500);
-  ok((await p.getByTestId('student-learning').getByTestId('file-card').count()) === 4, 'Sam’s learning bank holds all four');
-  await p.getByTestId('file-card').filter({ hasText: 'Los pronombres' }).getByTestId('file-open').click(); await p.waitForTimeout(2000);
+  ok((await p.getByTestId('student-learning').getByTestId('file-card').count()) === 5, 'Sam’s learning bank holds its files');
+  await p.getByTestId('file-card').filter({ hasText: 'Los pronombres' }).first().getByTestId('file-open').click(); await p.waitForTimeout(2000);
   ok((await p.getByTestId('file-page').count()) >= 1, 'an explanation opens from the bank');
   await p.getByTestId('file-card').filter({ hasText: 'Ser y estar' }).getByTestId('file-open').click(); await p.waitForTimeout(800);
   ok(await p.getByTestId('file-image').isVisible(), 'a photo opens too');

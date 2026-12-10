@@ -4,7 +4,7 @@
 -- who is asking and signs a short-lived link (teacher: any file; student: only files their own rows point at).
 
 alter table public.lwd_platform drop constraint if exists lwd_platform_kind_check;
-alter table public.lwd_platform add constraint lwd_platform_kind_check check (kind in ('booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource'));
+alter table public.lwd_platform add constraint lwd_platform_kind_check check (kind in ('booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource', 'request'));
 
 do $$
 begin

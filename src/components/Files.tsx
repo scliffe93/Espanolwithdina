@@ -146,7 +146,7 @@ export function FileCard({ file, label, defaultOpen = false, right }: { file: Fi
 }
 
 /** Teacher: choose one or more PDFs or photos. Each is uploaded as soon as it is chosen. */
-export function FilePicker({ id, files, onChange, onBusy, button = 'Upload a file' }: { id: string; files: FileRef[]; onChange: (f: FileRef[]) => void; onBusy?: (busy: boolean) => void; button?: string }) {
+export function FilePicker({ id, files, onChange, onBusy, onLocal, button = 'Upload a file' }: { id: string; files: FileRef[]; onChange: (f: FileRef[]) => void; onBusy?: (busy: boolean) => void; /** The file as chosen on this device, alongside what it was stored as. */ onLocal?: (ref: FileRef, file: File) => void; button?: string }) {
   const { backend } = usePlatform();
   const input = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState<string | null>(null);
@@ -166,6 +166,7 @@ export function FilePicker({ id, files, onChange, onBusy, button = 'Upload a fil
       setSending(f.name);
       try {
         const ref = await backend.uploadFile(f);
+        onLocal?.(ref, f);
         list.current = [...list.current, ref];
         onChange(list.current);
       } catch (e) {
