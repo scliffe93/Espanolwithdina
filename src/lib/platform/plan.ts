@@ -1,6 +1,6 @@
 import type { AppState, Cefr } from '../../types';
 import { scenesForCity } from '../../data/story';
-import { VERB_BY_INF } from '../../data/verbs';
+import { VERB_BY_INF, hasTense } from '../../data/verbs';
 import { VOCAB_PACKS } from '../../data/vocabPacks';
 import { vocabKey } from '../../data/vocab';
 import { CEFR_LEVELS } from '../../types';
@@ -37,8 +37,9 @@ function nextScene(state: AppState | null): { id: string; title: string } | null
 /** `opts.minLevel` is the teacher's lowest level for the student: a word pack the plan adds is never below it. */
 export function generatePlan(d: LessonDebrief, state: AppState | null, opts: { minLevel?: Cefr | null } = {}): PlanItem[] {
   const items: PlanItem[] = [];
-  const verbs = d.covered.verbs.map((v) => v.trim().toLowerCase()).filter((v) => VERB_BY_INF[v]);
   const tense = d.covered.tenses[0] ?? 'present';
+  // A verb with no form in the tense (estar or poder in the present progressive) is left out, as the homework form does.
+  const verbs = d.covered.verbs.map((v) => v.trim().toLowerCase()).filter((v) => VERB_BY_INF[v] && hasTense(VERB_BY_INF[v], tense));
   const likesFootball = state?.profile?.interests.includes('football') ?? false;
   const fix = new Set<FocusTag>(d.toFix);
   const goal = (i: number) => d.goals[i] || d.goals[0];
@@ -54,9 +55,9 @@ export function generatePlan(d: LessonDebrief, state: AppState | null, opts: { m
     items.push({ day: 5, goal: goal(1), activity: { kind: 'grammar', title: 'Ser o Estar game', game: 'serestar', mode: 'ser-estar' }, instructions: 'The same decision, faster.' });
   }
   if (fix.has('person-agreement') || fix.has('stem-change') || fix.has('irregular-verbs') || fix.has('accents')) {
-    const wv = weakVerbs(state, verbs);
+    const wv = weakVerbs(state, verbs, 8).filter((v) => !VERB_BY_INF[v] || hasTense(VERB_BY_INF[v], tense)).slice(0, 4);
     const what = [fix.has('person-agreement') && 'verb endings', fix.has('stem-change') && 'stem changes', fix.has('irregular-verbs') && 'irregular forms', fix.has('accents') && 'accents'].filter(Boolean).join(', ');
-    items.push({ day: 2, goal: goal(1), activity: { kind: 'verbs', title: `Typed drill: ${wv.join(', ')} (${TENSE_LABEL[tense]})`, verbs: wv, tense }, instructions: `Focus: ${what}. These are the verbs you most often slip on, so type each form carefully.` });
+    items.push({ day: 2, goal: goal(1), activity: { kind: 'verbs', title: `Typed drill: ${wv.length ? wv.join(', ') : 'your verbs'} (${TENSE_LABEL[tense]})`, verbs: wv, tense }, instructions: `Focus: ${what}. These are the verbs you most often slip on, so type each form carefully.` });
   }
   if (fix.has('prepositions')) {
     items.push({ day: 2, goal: goal(1), activity: { kind: 'grammar', title: 'Por vs para drill', mode: 'por-para' }, instructions: 'Cause, exchange and movement through take por; purpose, destination and deadlines take para.' });

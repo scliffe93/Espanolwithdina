@@ -1,4 +1,5 @@
 import { TENSES, VERBS, VERB_BY_INF, conjugate, type Tense, type Verb } from '../data/verbs';
+import { regularPresentForms } from '../data/conjugation';
 import { VOCAB, type VocabItem } from '../data/vocab';
 import type { Cefr } from '../types';
 import { formOptions, shuffle, tokenize, type Rng } from './exercises';
@@ -60,17 +61,22 @@ let FORM_INDEX: Map<string, FormHit[]> | null = null;
 export function formIndex(): Map<string, FormHit[]> {
   if (FORM_INDEX) return FORM_INDEX;
   const idx = new Map<string, FormHit[]>();
+  const add = (form: string, inf: string, tense: Tense, person: number) => {
+    if (!form) return;
+    const key = form.toLowerCase();
+    const list = idx.get(key) ?? [];
+    if (!list.some((h) => h.inf === inf && h.tense === tense && h.person === person)) list.push({ inf, tense, person });
+    idx.set(key, list);
+  };
   for (const v of VERBS) {
+    // A gustar-type verb is conjugated with its pronoun (me duele), but a text also has it bare and in the plural
+    // ("le duelen las rodillas", "dolió"): those are its third persons.
+    const bare = v.pronominal ? { ...v, pronominal: false, present: regularPresentForms(v.inf, v.group) as Verb['present'] } : null;
     for (const t of TENSES) {
       for (let p = 0; p < 6; p++) {
-        let form = '';
-        try { form = conjugate(v, t.id, p, 'spain'); } catch { continue; }
-        if (!form) continue;
-        const key = form.toLowerCase();
-        const list = idx.get(key) ?? [];
-        if (!list.some((h) => h.inf === v.inf && h.tense === t.id && h.person === p)) list.push({ inf: v.inf, tense: t.id, person: p });
-        idx.set(key, list);
+        try { add(conjugate(v, t.id, p, 'spain'), v.inf, t.id, p); } catch { continue; }
       }
+      if (bare) for (const p of [2, 5]) add(conjugate(bare, t.id, p, 'spain'), v.inf, t.id, p);
     }
   }
   FORM_INDEX = idx;

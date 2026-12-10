@@ -112,8 +112,8 @@ describe('forms Spanish does not use are not taught', () => {
     for (const inf of ['faltar', 'pasar', 'quedar', 'querer', 'saber', 'morir', 'crecer']) expect(hasTense(VERB_BY_INF[inf], 'imperative'), inf).toBe(true);
   });
 
-  it('events have only "it" and "they", with no subject pronoun', () => {
-    for (const inf of ['ocurrir', 'sobrevenir', 'surgir', 'costar', 'fluir', 'zozobrar']) {
+  it('events have only "it" and "they", asked with a noun for a subject, never a pronoun', () => {
+    for (const inf of ['ocurrir', 'sobrevenir', 'surgir', 'fluir', 'zozobrar']) {
       const v = VERB_BY_INF[inf];
       for (const t of TENSES) for (let p = 0; p < 6; p++) {
         const f = conjugate(v, t.id, p);
@@ -123,14 +123,20 @@ describe('forms Spanish does not use are not taught', () => {
       expect(form(inf, 'present', 5)).toBe(v.present[5]);
       expect(personEnglish(v, 2)).toBe('it');
       expect(personEnglish(v, 5)).toBe('they');
-      expect(pronounFor(v, 2)).toBe('');
+      // The subject says which form is wanted (el accidente → ocurrió, los accidentes → ocurrieron), in every drill and game.
+      expect(pronounFor(v, 2)).toMatch(/^(el|la) /);
+      expect(pronounFor(v, 5)).toMatch(/^(los|las) /);
       expect(v.trick).toContain('Only "it" and "they"');
       expect(v.trick).not.toContain(v.present[0]); // never "ocurro" in the memory trick
       expect(bootRule(v)).not.toContain(v.present[0]);
     }
     expect(form('ocurrir', 'preterite', 5)).toBe('ocurrieron');
-    expect(form('costar', 'present', 2)).toBe('cuesta');
     expect(personEnglish(VERB_BY_INF.llover, 2)).toBe('it');
+    expect(pronounFor(VERB_BY_INF.llover, 2)).toBe('');
+    // costar is said of people too ("me has costado mucho"): every person, but no command.
+    expect([0, 1, 2, 3, 4, 5].map((p) => form('costar', 'present', p))).toEqual(['cuesto', 'cuestas', 'cuesta', 'costamos', 'costáis', 'cuestan']);
+    expect(hasTense(VERB_BY_INF.costar, 'imperative')).toBe(false);
+    expect(VERB_BY_INF.surgir.group).toBe('regular'); // its only irregular form was "surjo", which is not used
   });
 
   it('doler is like gustar: me duele, me está doliendo, me dolió', () => {
@@ -144,6 +150,9 @@ describe('forms Spanish does not use are not taught', () => {
     expect(form('doler', 'imperfect-subjunctive', 5)).toBe('les doliera');
     for (const { v: w, f } of allForms()) if (w.inf === 'doler') expect(f, f).not.toMatch(/^(duelo|dueles|dolemos|doléis|duelen)$|estoy doliendo/);
     expect(bootRule(v)).toContain('Like gustar');
+    // Old command cards from before doler worked like gustar are dropped on load.
+    expect(notSaidRecord('verb:doler|imperative|1')).toBe(true);
+    expect(notSaidRecord('verb:doler|present|0')).toBe(false);
   });
 
   it('sessions and old progress never bring back a form that is not used', () => {
@@ -205,5 +214,57 @@ describe('verb families', () => {
     const { formUsed } = await import('../src/data/verbUsage');
     for (const f of FAMILIES) for (const v of f.verbs) for (let p = 0; p < 6; p++) expect(formUsed(v.inf, 'present', p), `${f.id} ${v.inf} ${p}`).toBe(true);
     for (const f of FAMILIES) for (const v of f.verbs) expect(VERB_BY_INF[v.inf]?.pronominal ?? false, v.inf).toBe(false);
+  });
+});
+
+describe('what the second review of the change found', () => {
+  it('a verb with only "it" and "they" can be mastered on those two forms', async () => {
+    const { verbMastery } = await import('../src/lib/analytics');
+    const state = defaultState();
+    for (const p of [2, 5]) {
+      const key = `verb:ocurrir|present|${p}`;
+      state.srs[key] = { key, ease: 2.6, interval: 30, due: Date.now() + 30 * 86_400_000, attempts: 8, correct: 8, lastSeen: Date.now(), reps: 8, intervalDays: 30 } as never;
+    }
+    const m = verbMastery(state, 'ocurrir', 'present', 'spain');
+    expect(m.score).toBeGreaterThan(0.5);
+    expect(['familiar', 'mastered']).toContain(m.level);
+    expect(verbMastery(state, 'estar', 'progressive', 'spain')).toMatchObject({ level: 'new', score: 0, attempts: 0 });
+  });
+
+  it('the lesson draft asks doler like gustar, an event with its noun, and never an old form', async () => {
+    const { draftLesson } = await import('../src/lib/platform/lessonDraft');
+    const state = defaultState(); const now = Date.now(); const day = new Date(now).toISOString().slice(0, 10);
+    const mistake = (key: string, expected: string, at: number) => ({ at, key, expected, given: 'x', category: 'other', context: 'Verb gym' });
+    state.days[day] = { ...(state.days[day] ?? {}), date: day, mistakes: [
+      mistake('verb:doler|present|0', 'me duele', now - 1000),
+      mistake('verb:ocurrir|preterite|5', 'ocurrieron', now - 2000),
+      mistake('verb:doler|present|1', 'dueles', now - 3000), // from before doler worked like gustar
+    ] } as never;
+    const gaps = draftLesson(state, 'Sam', now).filter((b) => b.type === 'gap');
+    expect(gaps.map((g) => g.body)).toEqual(['a mí ___ la cabeza (doler)', 'los accidentes ___ (ocurrir)']);
+  });
+
+  it('a teacher\'s text still finds doler in "le duelen las rodillas" and "me dolió"', async () => {
+    const { formIndex } = await import('../src/lib/material');
+    for (const f of ['duelen', 'duele', 'dolió', 'dolía', 'me duele']) expect(formIndex().get(f)?.some((h) => h.inf === 'doler'), f).toBe(true);
+    expect(formIndex().get('duelo')?.some((h) => h.inf === 'doler') ?? false).toBe(false);
+  });
+
+  it('the weekly plan does not name a verb that has no form in the tense', async () => {
+    const { generatePlan } = await import('../src/lib/platform/plan');
+    const items = generatePlan({ lessonDate: '2026-12-07', covered: { tenses: ['progressive'], verbs: ['querer', 'poder', 'hablar'], themes: [] }, wentWell: '', toFix: ['person-agreement'], goals: ['x'], minutesPerDay: 15, planWeek: '2026-12-07' } as never, defaultState());
+    for (const it of items) {
+      expect(it.activity.title, it.activity.title).not.toMatch(/querer|poder/);
+      expect((it.activity as { verbs?: string[] }).verbs ?? []).not.toContain('poder');
+    }
+    expect(items.some((it) => /hablar/.test(it.activity.title))).toBe(true);
+  });
+
+  it('the grid and the notes say the right thing for doler and contradecir', async () => {
+    const { verbKind } = await import('../src/screens/VerbGrid');
+    expect(verbKind(VERB_BY_INF.doler).label).toBe('Like gustar');
+    expect(verbKind(VERB_BY_INF.doler).hint).not.toMatch(/nosotros|vosotros/);
+    expect(VERB_BY_INF.contradecir.trick).toContain('contradice');
+    expect(VERB_BY_INF.surgir.trick).not.toMatch(/surjo|irregular/i);
   });
 });

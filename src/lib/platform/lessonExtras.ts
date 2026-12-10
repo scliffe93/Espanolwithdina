@@ -104,7 +104,7 @@ export function bankCandidates(blocks: LessonBlock[], notes: string[] = []): { w
   return { words: all.filter((p) => !verbNames.has(bare(p.es))), verbs };
 }
 /** Verbs used mostly in the third person ("me gusta", "me duele"), which the form index may not carry. */
-const LIKE_GUSTAR: Record<string, string> = { gusta: 'gustar', gustan: 'gustar', gustó: 'gustar', gustaba: 'gustar', gustaría: 'gustar', encanta: 'encantar', encantan: 'encantar', interesa: 'interesar', interesan: 'interesar', duele: 'doler', duelen: 'doler', importa: 'importar', parece: 'parecer' };
+const LIKE_GUSTAR: Record<string, string> = { gusta: 'gustar', gustan: 'gustar', gustó: 'gustar', gustaba: 'gustar', gustaría: 'gustar', encanta: 'encantar', encantan: 'encantar', interesa: 'interesar', interesan: 'interesar', duele: 'doler', duelen: 'doler', dolía: 'doler', dolió: 'doler', importa: 'importar', parece: 'parecer' };
 const NOT_VERBS = new Set(['una', 'unas', 'unos', 'este', 'esta', 'estas', 'estos', 'casa', 'casas', 'cocina', 'camino', 'traje', 'cuento', 'calle', 'habla', 'vista', 'visto', 'dicho', 'hecho', 'puesto', 'vuelta', 'ayuda', 'compra', 'visita', 'llamada', 'salida', 'entrada', 'comida', 'bebida', 'vida', 'nombre', 'siento', 'vaya', 'mira', 'oye', 'venga', 'toma', 'anda', 'dale']);
 
 /** The teacher's summary of the lesson, published to the student when the lesson ends. */

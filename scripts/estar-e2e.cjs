@@ -99,6 +99,19 @@ async function answer(p) {
   ok(!/\(estar · /.test(all), 'progressive session: estar is not drilled');
   ok(/progressive/i.test(all), 'progressive session: it was the progressive');
 
+  // An event drilled on its own: each question gives a noun for the subject, so "it" or "they" is clear (never "usted").
+  await p.goto(BASE + '#/world'); await p.waitForTimeout(300);
+  await p.goto(BASE + '#/verbs?start=1&tense=preterite&focus=ocurrir&hw='); await p.waitForTimeout(1400);
+  let ev = '';
+  for (let step = 0; step < 12; step++) {
+    if (await p.getByTestId('session-again').count() || await p.getByText(/of \d+ correct/).count()) break;
+    ev += await text(p);
+    await answer(p); await p.waitForTimeout(200);
+    await p.getByRole('button', { name: /Continu(e|ar)/ }).click({ timeout: 8000 }).catch(() => {}); await p.waitForTimeout(300);
+  }
+  ok(/ocurrir/.test(ev) && /\blos accidentes\b|\bel accidente\b/.test(ev), 'ocurrir in a session is asked with "el accidente" or "los accidentes"');
+  ok(!/\b(usted|yo|tú|nosotros|vosotros)\s+ocurr/i.test(ev) && !/\bocurr(í|iste|imos|isteis)\b/.test(ev), 'ocurrir: never a person, never "ocurrí"');
+
   // The verb's tense list: estar has no "Present progressive" chip; hablar has one.
   await p.goto(BASE + '#/world'); await p.waitForTimeout(300);
   await p.goto(BASE + '#/verbs'); await p.waitForTimeout(1200);

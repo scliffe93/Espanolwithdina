@@ -22,7 +22,7 @@ export const FAMILIES: Family[] = [
   ] },
   { id: 'o-ue', name: 'o → ue', rule: 'The o in the stem becomes ue', where: 'boot', tip: 'Puedo, puedes, puede, pueden. But podemos and podéis. Jugar does the same with its u: juego, jugamos.', verbs: [
     { inf: 'poder', en: 'to be able to' }, { inf: 'dormir', en: 'to sleep' }, { inf: 'volver', en: 'to return' }, { inf: 'encontrar', en: 'to find' }, { inf: 'contar', en: 'to count, to tell' },
-    { inf: 'recordar', en: 'to remember' }, { inf: 'mostrar', en: 'to show' }, { inf: 'almorzar', en: 'to have lunch' }, { inf: 'mover', en: 'to move' }, { inf: 'morir', en: 'to die' },
+    { inf: 'recordar', en: 'to remember' }, { inf: 'costar', en: 'to cost' }, { inf: 'almorzar', en: 'to have lunch' }, { inf: 'mover', en: 'to move' }, { inf: 'morir', en: 'to die' },
   ] },
   { id: 'e-i', name: 'e → i', rule: 'The e in the stem becomes i', where: 'boot', tip: 'Pido, pides, pide, piden. But pedimos and pedís. Only -ir verbs do this.', verbs: [
     { inf: 'pedir', en: 'to ask for' }, { inf: 'servir', en: 'to serve' }, { inf: 'repetir', en: 'to repeat' }, { inf: 'vestir', en: 'to dress' }, { inf: 'medir', en: 'to measure' },

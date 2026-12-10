@@ -13,6 +13,8 @@ export interface VerbUsage {
   persons?: readonly number[];
   /** No subject is said with it: "llueve", never "él llueve". Shown as "it" in English. */
   impersonal?: boolean;
+  /** For an event (ocurrir): a subject for "it" and for "they", so a drill can say which it wants (el accidente / los accidentes). */
+  subject?: readonly [string, string];
   /** The gerund, for a verb with no progressive: used to find old saved answers that used it. */
   gerund?: string;
   /** Why, in a line. */
@@ -22,7 +24,7 @@ export interface VerbUsage {
 const COMMANDS: readonly Tense[] = ['imperative', 'negative-imperative'];
 const WEATHER = (why: string): VerbUsage => ({ persons: [2], impersonal: true, noTenses: COMMANDS, why });
 /** Something that happens, not something a person does: only "it" and "they" (ocurre, ocurren), and no command. */
-const EVENT = (why: string): VerbUsage => ({ persons: [2, 5], noTenses: COMMANDS, why });
+const EVENT = (subject: readonly [string, string], why: string): VerbUsage => ({ persons: [2, 5], noTenses: COMMANDS, subject, why });
 
 /**
  * Checked verb by verb against the RAE's grammar and dictionaries (December 2026). Only what is clear is listed: a form
@@ -48,17 +50,20 @@ export const VERB_USAGE: Readonly<Record<string, VerbUsage>> = {
     gerund: 'soliendo', why: 'Only for habits: suelo, solía, suela, soliera. No future, conditional, command or progressive, and its other past forms are hardly used.',
   },
   // Only "it" and "they": things happen, people don't.
-  ocurrir: EVENT('Things happen: "ocurrió un accidente" (it happened), never "yo ocurro".'),
-  sobrevenir: EVENT('Something befalls someone: "le sobrevino una desgracia", never "yo sobrevengo".'),
-  surgir: EVENT('Something comes up: "me ha surgido un problema", never "yo surjo".'),
-  costar: EVENT('A thing costs: "cuesta diez euros"; "me cuesta" = I find it hard.'),
-  fluir: EVENT('Water, words or traffic flow: "el agua fluye".'),
-  zozobrar: EVENT('A boat or a plan founders: "el barco zozobró".'),
+  ocurrir: EVENT(['el accidente', 'los accidentes'], 'Things happen: "ocurrió un accidente" (it happened), never "yo ocurro".'),
+  sobrevenir: EVENT(['la desgracia', 'las desgracias'], 'Something befalls someone: "le sobrevino una desgracia", never "yo sobrevengo".'),
+  surgir: EVENT(['el problema', 'los problemas'], 'Something comes up: "me ha surgido un problema", never "yo surjo".'),
+  fluir: EVENT(['el agua', 'las ideas'], 'Water, words or ideas flow: "el agua fluye".'),
+  zozobrar: EVENT(['el barco', 'los barcos'], 'A boat or a plan founders: "el barco zozobró".'),
   // Weather: only "it", with no subject.
   llover: WEATHER('Weather: only "it", with no subject (llueve, llovió, está lloviendo), and no command.'),
   nevar: WEATHER('Weather: only "it", with no subject (nieva, nevó, está nevando), and no command.'),
   // No command: nobody can be told to do these.
   nacer: { noTenses: COMMANDS, why: 'Nobody can be told to be born.' },
+  // costar is said of people too ("me has costado mucho"), so it keeps every person; only the command is not said.
+  costar: { noTenses: COMMANDS, why: 'Nobody is told to cost: "cuesta diez euros", "me cuesta" = I find it hard.' },
+  // doler works like gustar (me duele la cabeza), so, like gustar, it has no command. Listed so old command cards go.
+  doler: { noTenses: COMMANDS, why: 'Like gustar: what hurts is the subject (me duele la cabeza), so there is no command.' },
   perecer: { noTenses: COMMANDS, why: 'Nobody is told to perish.' },
   parecer: { noTenses: COMMANDS, why: 'Seeming is not something you can be told to do.' },
   funcionar: { noTenses: COMMANDS, why: 'Things work or don\'t: "no funciona", not a command.' },
@@ -97,6 +102,12 @@ export function onlyPersonsEnglish(inf: string, person: number): string | null {
 /** A weather verb: no subject is said with it. */
 export function isImpersonal(inf: string): boolean {
   return !!VERB_USAGE[inf]?.impersonal;
+}
+
+/** For an event, the subject a drill gives for "it" or "they" (el accidente ___ → ocurrió); null for any other verb. */
+export function eventSubject(inf: string, person: number): string | null {
+  const s = VERB_USAGE[inf]?.subject;
+  return s && (person === 2 || person === 5) ? s[person === 5 ? 1 : 0] : null;
 }
 
 /** No subject pronoun is said with it: a weather verb (llueve) or an event (ocurre, never "él ocurre" or "usted ocurre"). */

@@ -1,5 +1,6 @@
 import type { AppState, ErrorCategory, MemoryTechnique, Region } from '../types';
 import { TENSES, VERBS, personsForTense, verbKey, type Tense } from '../data/verbs';
+import { formUsed } from '../data/verbUsage';
 import { CATEGORY_LABEL } from './answer';
 import { addDays, dayKey, weekDayKeys, weekStart } from './dates';
 import { mastery, strength } from './srs';
@@ -83,7 +84,10 @@ export interface VerbMastery {
 }
 
 export function verbMastery(state: AppState, inf: string, tense: Tense = 'present', region: Region = 'spain'): VerbMastery {
-  const persons = personsForTense(tense, region); // commands have no yo form
+  // Commands have no yo form, and some verbs have fewer persons still (ocurrir: only "it" and "they"), so a verb is
+  // measured on the forms it has.
+  const persons = personsForTense(tense, region).filter((p) => formUsed(inf, tense, p));
+  if (!persons.length) return { inf, score: 0, attempts: 0, accuracy: null, level: 'new', personScores: [0, 0, 0, 0, 0, 0] };
   const cards = persons.map((p) => state.srs[verbKey(inf, tense, p)]);
   const attempts = cards.reduce((a, c) => a + (c?.attempts ?? 0), 0);
   const correct = cards.reduce((a, c) => a + (c?.correct ?? 0), 0);

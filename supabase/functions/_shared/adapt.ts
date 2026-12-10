@@ -38,11 +38,11 @@ export const NOT_SAID: Record<string, string[] | undefined> = {
   pertenecer: ['progressive', ...CMD], carecer: ['progressive', ...CMD],
   soler: ['progressive', 'future', 'conditional', 'future-perfect', 'conditional-perfect', ...CMD, 'preterite', 'perfect', 'pluperfect', 'perfect-subjunctive', 'pluperfect-subjunctive'],
   ocurrir: CMD, sobrevenir: CMD, surgir: CMD, costar: CMD, fluir: CMD, zozobrar: CMD, llover: CMD, nevar: CMD,
-  nacer: CMD, perecer: CMD, parecer: CMD, funcionar: CMD,
+  nacer: CMD, perecer: CMD, parecer: CMD, funcionar: CMD, doler: CMD,
 };
 /** The only persons some verbs have: "it" for weather, "it" and "they" for events (mirrors `persons` in src/data/verbUsage.ts). */
 export const ONLY_PERSONS: Record<string, number[] | undefined> = {
-  llover: [2], nevar: [2], ocurrir: [2, 5], sobrevenir: [2, 5], surgir: [2, 5], costar: [2, 5], fluir: [2, 5], zozobrar: [2, 5],
+  llover: [2], nevar: [2], ocurrir: [2, 5], sobrevenir: [2, 5], surgir: [2, 5], fluir: [2, 5], zozobrar: [2, 5],
 };
 /** Gerunds of the verbs with no present progressive, to spot an old saved answer such as "estoy sabiendo". */
 export const NO_PROGRESSIVE_GERUNDS = ['estando', 'sabiendo', 'queriendo', 'prefiriendo', 'poseyendo', 'pudiendo', 'necesitando', 'debiendo', 'valiendo', 'perteneciendo', 'careciendo', 'soliendo'];

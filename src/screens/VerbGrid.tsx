@@ -19,6 +19,8 @@ const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü'];
 /** How a verb behaves, in a word, for the column heading: the hint that ties the table together. */
 export function verbKind(v: Verb): { label: string; tone: 'regular' | 'change' | 'irregular'; hint: string } {
   const end = v.inf.replace(/se$/, '').slice(-2);
+  // doler works like gustar: the verb stays third person for everyone, so its stem changes in every row (nos duele).
+  if (v.pronominal && v.group.startsWith('stem')) return { label: 'Like gustar', tone: 'irregular', hint: `The pronoun changes, the verb does not: ${v.present[0]}, ${v.present[3]}.` };
   switch (v.group) {
     case 'regular': return { label: `Regular -${end}`, tone: 'regular', hint: `Follows the normal -${end} pattern.` };
     case 'stem-e-ie': return { label: 'Stem e → ie', tone: 'change', hint: 'The e becomes ie, except for nosotros and vosotros.' };

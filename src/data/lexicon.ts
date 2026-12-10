@@ -10,7 +10,7 @@
 // ───────────────────────────────────────────────────────────────
 
 import { patternYo, presentSubjunctive, regularGerund, regularParticiple, regularPresentForms, type StemGroup } from './conjugation';
-import { onlyPersonsNote } from './verbUsage';
+import { formUsed, onlyPersonsNote } from './verbUsage';
 
 export type VerbLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 interface Opts { group?: StemGroup; yo?: string; present?: string[]; gerund?: string; participle?: string; /** gustar-type: me duele, te duele… */ pronominal?: boolean; trick?: string }
@@ -399,6 +399,8 @@ function trickFor(inf: string, group: StemGroup, present: string[]): string {
       const stressed = present[0].match(/[íú]/)?.[0];
       if (stressed && !inf.includes(stressed)) return `Stressed ${stressed} in yo, tú, él and ellos: ${boot}.`;
       const base = ['tener', 'venir', 'decir'].find((b) => inf.endsWith(b) && inf !== b);
+      // contradecir follows decir except in the tú command: contradice, not "contradí".
+      if (base === 'decir') return `Like decir (${present[0]}, ${present[1]}…), but the tú command is ${inf.slice(0, -5)}dice.`;
       if (base) return `Conjugated like ${base}: ${present[0]}, ${present[1]}, ${present[2]}…`;
       return `Irregular: learn the yo form, ${present[0]}, and the rest of the table.`;
     }
@@ -414,6 +416,8 @@ export const LEXICON: LexiconVerb[] = ENTRIES.map(([inf, en, level, o = {}]) => 
   const yoIrregular = !!o.yo || (!o.present && !!patternYo(inf)) || /guir$/.test(inf);
   // -uir verbs (construyo) and verbs with an explicit present (envío, atenúo) deviate from the regular paradigm in the whole boot.
   const wholeBoot = (/uir$/.test(inf) && !/guir$/.test(inf)) || (!!o.present && baseGroup === 'regular');
-  const group: StemGroup = baseGroup === 'regular' && wholeBoot ? 'irregular' : baseGroup === 'regular' && yoIrregular ? 'irregular-yo' : baseGroup;
+  // A verb with no yo form (surgir: only surge, surgen) is not "irregular yo" however its yo would be spelt.
+  const yoUsed = formUsed(inf, 'present', 0);
+  const group: StemGroup = baseGroup === 'regular' && wholeBoot ? 'irregular' : baseGroup === 'regular' && yoIrregular && yoUsed ? 'irregular-yo' : baseGroup;
   return { inf, en, level, group, present, gerund: o.gerund ?? regularGerund(inf, baseGroup), participle: o.participle ?? regularParticiple(inf), trick: o.trick ?? trickFor(inf, group, present), ...(o.pronominal ? { pronominal: true } : {}) };
 });

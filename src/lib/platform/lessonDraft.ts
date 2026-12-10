@@ -1,5 +1,5 @@
-import { isImpersonal } from '../../data/verbUsage';
-import { TENSE_BY_ID, VERB_BY_INF, personShort, type Tense } from '../../data/verbs';
+import { eventSubject, isImpersonal } from '../../data/verbUsage';
+import { REVIEW_IO_LABELS, TENSE_BY_ID, VERB_BY_INF, conjugate, personShort, pronominalThing, type Tense } from '../../data/verbs';
 import type { AppState } from '../../types';
 import { focusAreas } from '../focus';
 import { uid } from './backend';
@@ -37,9 +37,16 @@ export function draftLesson(state: AppState | null, name: string, now = Date.now
   for (const m of recent) {
     const k = m.key.match(/^verb:([^|]+)\|([^|]+)\|(\d)$/);
     if (!k || seen.has(m.key) || !VERB_BY_INF[k[1]] || !m.expected) continue;
+    const verb = VERB_BY_INF[k[1]]; const person = Number(k[3]);
+    // A form the app no longer teaches (an old "duelo" from before doler worked like gustar) is not asked again.
+    if (!(['spain', 'mexico', 'argentina', 'colombia'] as const).some((v) => conjugate(verb, k[2] as Tense, person, v) === m.expected)) continue;
     seen.add(m.key); verbs.add(k[1]);
     const tense = TENSE_BY_ID[k[2] as Tense]?.es.toLowerCase() ?? k[2];
-    blocks.push({ id: bid(), type: 'gap', title: `${k[1]} · ${tense}`, body: `${isImpersonal(k[1]) ? '' : `${personShort(Number(k[3]))} `}___ (${k[1]})`, answer: m.expected });
+    // "a mí ___ la cabeza (doler)", "el accidente ___ (ocurrir)", "___ (llover)", "yo ___ (tener)".
+    const body = verb.pronominal ? `${REVIEW_IO_LABELS[person].replace('/', ' / ')} ___ ${pronominalThing(verb)} (${k[1]})`
+      : isImpersonal(k[1]) ? `___ (${k[1]})`
+      : `${eventSubject(k[1], person) ?? personShort(person)} ___ (${k[1]})`;
+    blocks.push({ id: bid(), type: 'gap', title: `${k[1]} · ${tense}`, body, answer: m.expected });
     if (seen.size >= 5) break;
   }
   if (verbs.size) blocks.push({ id: bid(), type: 'vocab', title: 'Verbos de hoy', body: '', pairs: [...verbs].map((v) => ({ es: v, en: VERB_BY_INF[v].en.split(' (')[0] })) });
