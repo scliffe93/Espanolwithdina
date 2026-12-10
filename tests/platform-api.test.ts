@@ -127,6 +127,23 @@ describe('teaching platform API', () => {
     expect(done2.json.followUp?.plan?.adaptive).toBe('stretch');
   });
 
+  it('student settings: a level range ("from" and "up to") is stored and checked', async () => {
+    const dina = await register('dina', 'Dina');
+    const sam = await register('sam', 'Sam');
+    const id = `student-${sam.id}`;
+    const row = { studentId: sam.id, maxLevel: 'C1', minLevel: 'B1', updatedAt: at(0) };
+    expect((await put(dina.token, { kind: 'student', id, studentId: sam.id, data: row })).status).toBe(200);
+    expect((await list(sam.token, 'student')).json.records).toMatchObject([{ id, maxLevel: 'C1', minLevel: 'B1' }]);
+    expect((await put(dina.token, { kind: 'student', id, studentId: sam.id, data: { ...row, minLevel: 'C2' } })).status).toBe(400); // "from" above "up to"
+    expect((await put(dina.token, { kind: 'student', id, studentId: sam.id, data: { ...row, minLevel: 'B9' } })).status).toBe(400);
+    expect((await put(dina.token, { kind: 'student', id, studentId: sam.id, data: { ...row, maxLevel: 'Z1' } })).status).toBe(400);
+    expect((await list(dina.token, 'student', sam.id)).json.records[0].minLevel).toBe('B1'); // the refused saves changed nothing
+    expect((await put(dina.token, { kind: 'student', id, studentId: sam.id, data: { ...row, maxLevel: null, minLevel: 'B2' } })).status).toBe(200); // "from" with no ceiling
+    const { minLevel: _gone, ...noFloor } = row;
+    expect((await put(dina.token, { kind: 'student', id, studentId: sam.id, data: noFloor })).status).toBe(200);
+    expect((await list(sam.token, 'student')).json.records[0].minLevel).toBeUndefined();
+  });
+
   it('homework: the teacher assigns and reviews, the student submits only their own', async () => {
     const dina = await register('dina', 'Dina');
     const sam = await register('sam', 'Sam');

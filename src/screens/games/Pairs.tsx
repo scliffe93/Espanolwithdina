@@ -20,18 +20,21 @@ function Board({ api }: { api: GameApi }) {
   const say = useSay();
   const region = state.profile?.region ?? 'spain';
   const { t } = useT();
-  const { maxLevel, topics } = useLevelAccess();
+  const { maxLevel, minLevel, topics } = useLevelAccess();
   const pool = useMemo(() => {
-    const ok = VOCAB.filter((v) => withinLevel(v.level, maxLevel) && v.en.length <= 26 && vocabForm(v, region).length <= 26);
+    const fits = VOCAB.filter((v) => withinLevel(v.level, maxLevel) && v.en.length <= 26 && vocabForm(v, region).length <= 26);
+    // From the teacher's lowest level up, when there are enough words there for a game.
+    const ranged = minLevel ? fits.filter((v) => withinLevel(v.level, maxLevel, minLevel)) : fits;
+    const ok = ranged.length >= 12 ? ranged : fits;
     const mine = ok.filter((v) => state.srs[vocabKey(v.id)]);
     const liked = ok.filter((v) => (state.profile?.interests ?? []).includes(v.theme as never));
     const lovedIds = new Set(topicWordIds(topics)); const loved = ok.filter((v) => lovedIds.has(v.id));
-    const easy = ok.filter((v) => v.level === 'A1' || v.level === 'A2');
+    const easy = ok.filter((v) => (minLevel ? v.level === minLevel : v.level === 'A1' || v.level === 'A2'));
     // Their own words first, then their interests, then the everyday ones: at least forty to draw from.
     const out = [...new Set([...shuffle(loved), ...shuffle(mine), ...shuffle(liked), ...shuffle(easy), ...shuffle(ok)])];
     return out.slice(0, Math.max(40, mine.length));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxLevel, region, topics]);
+  }, [maxLevel, minLevel, region, topics]);
   const cursor = useRef(0);
   const draw = (avoid: VocabItem[]): VocabItem => {
     for (let i = 0; i < pool.length; i++) {

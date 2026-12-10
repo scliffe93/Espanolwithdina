@@ -7,7 +7,7 @@ import { AMBIGUOUS_FORMS, formIndex } from '../material';
 import { VOCAB, acceptedAnswers, vocabKey } from '../../data/vocab';
 import type { StudentSettings } from './types';
 import { allowedVerbs } from './level';
-import { VERB_BLOCKS } from '../../data/blocks';
+import { VERB_BLOCKS, firstVerbBlock } from '../../data/blocks';
 
 export const SYS = { board: 'sys-board', ink: 'sys-ink-', notes: 'sys-notes', words: 'sys-words', verbs: 'sys-verbs', summary: 'sys-summary' } as const;
 export const isSystem = (b: { id: string }) => b.id.startsWith('sys-');
@@ -160,9 +160,9 @@ export async function releaseVerbsTo(backend: ReleaseTarget, studentIds: string[
     const s = await backend.studentSettings(studentId);
     if (!s?.stepped) continue;
     const have = allowedVerbs(s) ?? new Set<string>(); const add = infs.filter((v) => !have.has(v)); if (!add.length) continue;
-    // A student with nothing released yet practises the first block by default: keep it when single verbs arrive.
+    // A student with nothing released yet practises the first block (at their lowest level) by default: keep it when single verbs arrive.
     const hasVerbBlock = (s.unlocked ?? []).some((id) => VERB_BLOCKS.some((b) => b.id === id));
-    const unlocked = hasVerbBlock || (s.verbs ?? []).length ? s.unlocked : [...(s.unlocked ?? []), VERB_BLOCKS[0].id];
+    const unlocked = hasVerbBlock || (s.verbs ?? []).length ? s.unlocked : [...(s.unlocked ?? []), firstVerbBlock(s.minLevel).id];
     await backend.saveStudentSettings({ studentId, maxLevel: s.maxLevel, note: s.note, stepped: s.stepped, unlocked, verified: s.verified, notYet: s.notYet, sentence: s.sentence, verbs: [...(s.verbs ?? []), ...add] });
     changed++;
   }

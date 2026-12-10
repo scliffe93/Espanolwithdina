@@ -1,14 +1,14 @@
 import { DEMO_TEACHER_ID } from './types';
 import { cleanSupport, cleanTips } from '../supportOptions';
 import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, requestDetails, type FreeWindow, type LessonFormat } from '../../../supabase/functions/_shared/availability';
-import type { AppState } from '../../types';
+import type { AppState, Cefr } from '../../types';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
 import { FILE_MAX_BYTES, fileMime } from './types';
 import { cleanDraft, type WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
 import { settingsId } from './level';
 import { DEFAULT_TEACHER_CONFIG } from './types';
 import { overlaps } from './time';
-import { followUpFor, type AdaptHomework } from '../../../supabase/functions/_shared/adapt';
+import { followUpFor, levelRangeProblem, type AdaptHomework } from '../../../supabase/functions/_shared/adapt';
 import { checkBlock, cleanPlan, emptyWork, studentView, type LessonBlock, type LessonPlan, type LessonWork } from '../../../supabase/functions/_shared/lesson';
 
 // ───────────────────────────────────────────────────────────────
@@ -156,8 +156,8 @@ export interface PlatformBackend {
 export type LibraryInput = Omit<LibraryPlan, 'id' | 'teacherId' | 'createdAt' | 'updatedAt'> & { id?: string };
 export interface LessonInput { id?: string; studentId: string; title: string; date?: string; notes?: string; blocks: LessonBlock[]; live: LessonPlan['live'] }
 
-/** What the teacher saves for a student. The whole row is replaced, so pass every field you want to keep. */
-export interface StudentSettingsInput { studentId: string; maxLevel: StudentSettings['maxLevel']; note?: string; stepped?: boolean; unlocked?: string[]; verified?: StudentSettings['verified']; notYet?: StudentSettings['notYet']; sentence?: number; verbs?: string[]; topics?: string[]; support?: StudentSettings['support']; supportTips?: string[] }
+/** What the teacher saves for a student. The whole row is replaced, so pass every field you want to keep (topics, support and the lowest level are kept when left out). */
+export interface StudentSettingsInput { studentId: string; maxLevel: StudentSettings['maxLevel']; /** Lowest level: null clears it, left out keeps the one already set. */ minLevel?: Cefr | null; note?: string; stepped?: boolean; unlocked?: string[]; verified?: StudentSettings['verified']; notYet?: StudentSettings['notYet']; sentence?: number; verbs?: string[]; topics?: string[]; support?: StudentSettings['support']; supportTips?: string[] }
 
 /**
  * Learning support is set on its own, like topics: a save that does not mention it keeps what the student has.
@@ -171,6 +171,17 @@ export async function keptSupport(input: StudentSettingsInput, current: () => Pr
   const support = cleanSupport(raw);
   const okTips = cleanTips(tips);
   return { ...(support ? { support } : {}), ...(okTips.length ? { supportTips: okTips } : {}) };
+}
+
+/**
+ * The lowest level ("from") is kept like topics: a save that does not mention it keeps the one already set. It is
+ * checked against the ceiling with the same rule as the server, and A1 is the same as none, so it is not stored.
+ */
+export async function keptMinLevel(input: StudentSettingsInput, current: () => Promise<StudentSettings | null>): Promise<Pick<StudentSettings, 'minLevel'>> {
+  const min = input.minLevel !== undefined ? input.minLevel : ((await current())?.minLevel ?? null);
+  const problem = levelRangeProblem(min, input.maxLevel);
+  if (problem) throw new PlatformError('invalid', problem);
+  return min && min !== 'A1' ? { minLevel: min } : {};
 }
 
 /** A tidy payment notice: short method and note, nothing else. */
@@ -680,7 +691,8 @@ export class DemoBackend implements PlatformBackend {
     const kept = input.topics ?? (await this.studentSettings(input.studentId))?.topics;
     const topics = [...new Set(kept ?? [])].slice(0, 6);
     const support = await keptSupport(input, () => this.studentSettings(input.studentId));
-    const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}), ...support };
+    const floor = await keptMinLevel(input, () => this.studentSettings(input.studentId));
+    const s: StudentSettings = { id: settingsId(input.studentId), studentId: input.studentId, teacherId: this.actor.id, maxLevel: input.maxLevel, ...floor, ...(input.note?.trim() ? { note: input.note.trim() } : {}), ...(input.stepped ? { stepped: true } : {}), ...(input.unlocked?.length ? { unlocked: [...new Set(input.unlocked)] } : {}), ...(input.verified ? { verified: input.verified } : {}), ...(input.notYet ? { notYet: input.notYet } : {}), ...(input.sentence ? { sentence: Math.max(1, Math.min(5, Math.round(input.sentence))) } : {}), ...(input.verbs?.length ? { verbs: [...new Set(input.verbs)].slice(0, 600) } : {}), updatedAt: this.iso(), ...(topics.length ? { topics } : {}), ...support };
     await this.commit((d) => { d.students = [...(d.students ?? []).filter((x) => x.studentId !== s.studentId), s]; });
     return s;
   }

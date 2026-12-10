@@ -43,10 +43,10 @@ export function LevelChoice() {
         <p className="mt-2 max-w-xl text-ink-soft">You can change this any time. Learning with Dina tracks each skill separately, so being stronger at reading than speaking is completely normal.</p>
 
         <div className="mt-8 grid gap-4 md:grid-cols-3">
-          <button className="card group flex flex-col items-start gap-3 p-6 text-left transition hover:-translate-y-0.5 hover:shadow-lift" onClick={() => setLevel('A1', 'zero')}>
+          <button className="card group flex flex-col items-start gap-3 p-6 text-left transition hover:-translate-y-0.5 hover:shadow-lift" onClick={() => (access.minLevel ? setLevel(access.minLevel, 'self-selected') : setLevel('A1', 'zero'))} data-testid="level-start">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-olive-50 text-olive"><Icon name="sparkle" /></span>
-            <span className="text-xl font-semibold">Start from zero</span>
-            <span className="text-ink-soft">Begin at A1 with greetings, ser & estar and your first 30 verbs.</span>
+            <span className="text-xl font-semibold">{access.minLevel ? `Start at ${access.minLevel}` : 'Start from zero'}</span>
+            <span className="text-ink-soft">{access.minLevel ? `Your teacher has set you to start at ${access.minLevel}.` : 'Begin at A1 with greetings, ser & estar and your first 30 verbs.'}</span>
             <span className="mt-auto inline-flex items-center gap-1 font-semibold text-terracotta">Empezar <Icon name="arrowRight" size={16} /></span>
           </button>
 
@@ -55,7 +55,7 @@ export function LevelChoice() {
             <span className="text-xl font-semibold">I know my level</span>
             <div className="grid gap-1.5" role="radiogroup" aria-label="CEFR level">
               {CEFR_LEVELS.map((l) => (
-                <button key={l} role="radio" aria-checked={pick === l} disabled={!withinLevel(l, access.maxLevel)} onClick={() => setPick(l)} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ring-1 transition disabled:opacity-40 ${pick === l ? 'bg-ink text-cream ring-ink' : 'ring-ink/10 hover:ring-ink/25'}`}>
+                <button key={l} role="radio" aria-checked={pick === l} disabled={!withinLevel(l, access.maxLevel, access.minLevel)} onClick={() => setPick(l)} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-left text-sm ring-1 transition disabled:opacity-40 ${pick === l ? 'bg-ink text-cream ring-ink' : 'ring-ink/10 hover:ring-ink/25'}`}>
                   <span className="w-7 font-bold">{l}</span>
                   <span className={pick === l ? 'text-cream/80' : 'text-ink-soft'}>{CEFR_DESC[l]}</span>
                 </button>

@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { CONTENT_BLOCKS, STARTER_BLOCKS, nextBlock, type BlockKind, type ContentBlock } from '../../data/blocks';
+import { CONTENT_BLOCKS, nextBlock, starterBlocks, type BlockKind, type ContentBlock } from '../../data/blocks';
 import { VOCAB_BY_ID } from '../../data/vocab';
 import { VERBS, VERB_BY_INF } from '../../data/verbs';
 import { formIndex } from '../../lib/material';
-import { allowedVerbs } from '../../lib/platform/level';
+import { allowedVerbs, floorOf } from '../../lib/platform/level';
 import { CEFR_LEVELS } from '../../types';
 import type { StudentSettings } from '../../lib/platform/types';
 
@@ -15,6 +15,8 @@ import type { StudentSettings } from '../../lib/platform/types';
 export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; settings: StudentSettings | null; busy: boolean; onSave: (patch: { stepped: boolean; unlocked: string[]; verbs?: string[] }, message: string) => void }) {
   const stepped = !!settings?.stepped;
   const unlocked = settings?.unlocked ?? [];
+  // The first and next blocks start at the teacher's lowest level, when she has set one.
+  const floor = floorOf(settings);
   const [open, setOpen] = useState(false);
   const [peek, setPeek] = useState<string | null>(null);
   // Verbs are released one by one: the teacher sees the next block, ticks the ones she wants, and releases only those.
@@ -48,16 +50,16 @@ export function ReleaseBlocks({ name, settings, busy, onSave }: { name: string; 
   const total = (kind: BlockKind) => CONTENT_BLOCKS.filter((b) => b.kind === kind).length;
   const items = (kind: BlockKind) => CONTENT_BLOCKS.filter((b) => b.kind === kind && unlocked.includes(b.id)).reduce((n, b) => n + b.items.length, 0) + (kind === 'verbs' ? (settings?.verbs ?? []).length : 0);
 
-  const turnOn = () => onSave({ stepped: true, unlocked: unlocked.length ? unlocked : STARTER_BLOCKS, verbs: single }, `${name} now gets verbs and words in blocks. The first blocks are released.`);
+  const turnOn = () => onSave({ stepped: true, unlocked: unlocked.length ? unlocked : starterBlocks(floor), verbs: single }, `${name} now gets verbs and words in blocks. The first blocks are released.`);
   const turnOff = () => onSave({ stepped: false, unlocked, verbs: single }, `${name} can open everything within their level again.`);
   const toggle = (b: ContentBlock) => {
     const on = unlocked.includes(b.id);
     onSave({ stepped: true, unlocked: on ? unlocked.filter((x) => x !== b.id) : [...unlocked, b.id], verbs: b.kind === 'verbs' ? single.filter((v) => !b.items.includes(v)) : single }, on ? `${b.title} is locked again for ${name}.` : `${b.title} released to ${name}.`);
   };
-  const releaseNext = (kind: BlockKind) => { const b = nextBlock(unlocked, kind); if (b) toggle(b); };
+  const releaseNext = (kind: BlockKind) => { const b = nextBlock(unlocked, kind, floor); if (b) toggle(b); };
   const label = (b: ContentBlock) => (b.kind === 'verbs' ? b.items.join(', ') : b.items.map((id) => VOCAB_BY_ID[id]?.es ?? id).join(', '));
-  const nextVerbs = nextBlock(unlocked, 'verbs');
-  const nextWords = nextBlock(unlocked, 'words');
+  const nextVerbs = nextBlock(unlocked, 'verbs', floor);
+  const nextWords = nextBlock(unlocked, 'words', floor);
 
   return (
     <div className="mt-2 border-t border-ink/10 pt-2" data-testid="release">

@@ -172,6 +172,8 @@ export interface PlanInput {
   mode?: GrammarMode;
   /** The teacher's level ceiling for this student (null/undefined = none): verbs above it are never picked by the app. */
   maxLevel?: Cefr | null;
+  /** The teacher's lowest level (null/undefined = none): the app's own picks start here. Verbs the student chose stay open. */
+  minLevel?: Cefr | null;
   /** Gradual release: only these verbs may be picked (null = any). */
   allowed?: Set<string> | null;
   /** How long sentences get, 1 to 5 (see data/ladders.ts). Follows the student's level unless the teacher sets it. */
@@ -183,11 +185,12 @@ export interface PlanInput {
 }
 
 /** Picks which verbs to practise: due → weak → in-progress → new (by frequency, within level). */
-export function pickVerbs(state: AppState, tense: Tense, count: number, now = Date.now(), maxLevel: Cefr | null = null, allowed: Set<string> | null = null): string[] {
+export function pickVerbs(state: AppState, tense: Tense, count: number, now = Date.now(), maxLevel: Cefr | null = null, allowed: Set<string> | null = null, minLevel: Cefr | null = null): string[] {
   const region = state.profile?.region ?? 'spain';
   const persons = personsForTense(tense, region);
-  // Frequency order; A2 verbs come later for A1 learners naturally (they rank lower). A teacher's ceiling removes verbs above it.
-  const eligible = VERBS.filter((v) => (allowed ? allowed.has(v.inf) : withinLevel(v.level, maxLevel))).sort((a, b) => a.frequencyRank - b.frequencyRank);
+  // Frequency order; A2 verbs come later for A1 learners naturally (they rank lower). A teacher's ceiling removes verbs above it,
+  // and her lowest level the ones below it.
+  const eligible = VERBS.filter((v) => (allowed ? allowed.has(v.inf) : withinLevel(v.level, maxLevel, minLevel))).sort((a, b) => a.frequencyRank - b.frequencyRank);
   const info = eligible.map((v) => {
     const cards = persons.map((p) => state.srs[verbKey(v.inf, tense, p)]).filter(Boolean);
     const attempts = cards.reduce((a, c) => a + c!.attempts, 0);
@@ -215,7 +218,7 @@ const KIND_PREF: Record<Activity, ExKind[]> = {
 };
 
 /** Builds a varied session. Preferences tilt the mix but every learner sees every kind. */
-export function buildSession({ state, focus, tense, length = 12, now = Date.now(), rng = Math.random, mode, maxLevel = null, allowed = null, sentence, topics, lessTyping }: PlanInput): Exercise[] {
+export function buildSession({ state, focus, tense, length = 12, now = Date.now(), rng = Math.random, mode, maxLevel = null, minLevel = null, allowed = null, sentence, topics, lessTyping }: PlanInput): Exercise[] {
   const region = state.profile?.region ?? 'spain';
   if (mode === 'ser-estar') {
     const items = shuffle(SER_ESTAR, rng).slice(0, Math.min(length, SER_ESTAR.length));
@@ -238,14 +241,17 @@ export function buildSession({ state, focus, tense, length = 12, now = Date.now(
     const cap = sentence ? [6, 8, 10, 13, 99][Math.max(1, Math.min(5, sentence)) - 1] : 99;
     const short = all.filter((x) => words(x) <= cap);
     const pool = short.length >= Math.min(length, all.length) ? short : [...short, ...all.filter((x) => words(x) > cap).sort((a, b) => words(a) - words(b)).slice(0, Math.min(length, all.length) - short.length)];
+    // With a lowest level, items at it come first; lower ones only fill the set (the student chose this drill).
+    const dealt = shuffle(pool, rng);
+    const ordered = minLevel ? [...dealt.filter((x) => withinLevel(x.item.level, null, minLevel)), ...dealt.filter((x) => !withinLevel(x.item.level, null, minLevel))] : dealt;
     // Options in a new order each time, so the right one is never always in the same place.
-    return shuffle(pool, rng).slice(0, Math.min(length, pool.length)).map((x) => ({ kind: 'grammar' as const, mode, index: x.index, item: { ...x.item, options: shuffle(x.item.options, rng) } }));
+    return ordered.slice(0, Math.min(length, pool.length)).map((x) => ({ kind: 'grammar' as const, mode, index: x.index, item: { ...x.item, options: shuffle(x.item.options, rng) } }));
   }
 
   // Only verbs that have a form in this tense; a focus list that has none falls back to the app's own pick.
   const usable = (list: string[]) => list.filter((v) => VERB_BY_INF[v] && personsWithForm(VERB_BY_INF[v], tense, region).length > 0);
   let verbs = focus?.length ? usable(focus) : [];
-  if (!verbs.length) verbs = usable(pickVerbs(state, tense, 5, now, maxLevel, allowed));
+  if (!verbs.length) verbs = usable(pickVerbs(state, tense, 5, now, maxLevel, allowed, minLevel));
   if (!verbs.length) verbs = usable(pickVerbs(state, tense, 5, now, null, null));
   if (!verbs.length) return [];
   const prefs = state.profile?.activities ?? [];
@@ -275,13 +281,13 @@ export function buildSession({ state, focus, tense, length = 12, now = Date.now(
     const attempts = cards.reduce((a, c) => a + c!.attempts, 0);
     return attempts >= 6 && cards.reduce((a, c) => a + c!.correct, 0) / attempts >= 0.8;
   };
-  const known = share === null ? [] : (focus?.length ? verbs : VERBS.filter((v) => (allowed ? allowed.has(v.inf) : withinLevel(v.level, maxLevel))).sort((a, b) => a.frequencyRank - b.frequencyRank).map((v) => v.inf)).filter((inf) => VERB_BY_INF[inf] && knows(inf)).slice(0, 4);
+  const known = share === null ? [] : (focus?.length ? verbs : VERBS.filter((v) => (allowed ? allowed.has(v.inf) : withinLevel(v.level, maxLevel, minLevel))).sort((a, b) => a.frequencyRank - b.frequencyRank).map((v) => v.inf)).filter((inf) => VERB_BY_INF[inf] && knows(inf)).slice(0, 4);
   // Personal topics: sentences about what the student loves. Most sentence questions use one when the verb has it,
   // and a sentence question whose verb has none often swaps to a verb that does (among the verbs the student may use).
   const mine = topicsOf(topics);
   const themed: Record<string, VerbExample[]> = {};
   for (const t of mine) for (const [inf, list] of Object.entries(t.examples)) {
-    const v = VERB_BY_INF[inf]; if (!v || (allowed ? !allowed.has(inf) : !withinLevel(v.level, maxLevel))) continue;
+    const v = VERB_BY_INF[inf]; if (!v || (allowed ? !allowed.has(inf) : !withinLevel(v.level, maxLevel, minLevel))) continue;
     const ok = list.filter((e) => (region !== 'mexico' || e.person !== 4) && parseExample(e).answer.toLowerCase() === v.present[e.person]);
     if (ok.length) themed[inf] = [...(themed[inf] ?? []), ...ok];
   }

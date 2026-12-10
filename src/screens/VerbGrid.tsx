@@ -32,11 +32,11 @@ export function verbKind(v: Verb): { label: string; tone: 'regular' | 'change' |
 const TONE = { regular: 'bg-olive-50 text-olive ring-olive/30', change: 'bg-saffron-50 text-ink ring-saffron/50', irregular: 'bg-terracotta-50 text-terracotta-dark ring-terracotta/30' } as const;
 
 /** Verbs for a grid: a mix of regular and irregular where the learner's pool allows it, so the patterns can be compared. */
-export function gridVerbs(state: AppState, tense: Tense, count: number, focus: string[] | undefined, maxLevel: Cefr | null, allowed: Set<string> | null, region: Region): string[] {
+export function gridVerbs(state: AppState, tense: Tense, count: number, focus: string[] | undefined, maxLevel: Cefr | null, allowed: Set<string> | null, region: Region, minLevel: Cefr | null = null): string[] {
   const usable = (list: string[]) => list.filter((v) => VERB_BY_INF[v] && personsWithForm(VERB_BY_INF[v], tense, region).length >= 3);
   const chosen = usable(focus ?? []).slice(0, count);
   if (chosen.length >= count) return chosen;
-  const pool = usable(pickVerbs(state, tense, 40, Date.now(), maxLevel, allowed)).filter((v) => !chosen.includes(v));
+  const pool = usable(pickVerbs(state, tense, 40, Date.now(), maxLevel, allowed, minLevel)).filter((v) => !chosen.includes(v));
   const regular = pool.filter((v) => VERB_BY_INF[v].group === 'regular'), other = pool.filter((v) => VERB_BY_INF[v].group !== 'regular');
   const out = [...chosen];
   // Alternate irregular and regular, so every grid has both kinds side by side.
@@ -55,7 +55,7 @@ interface Cell { verb: string; person: number; answer: string; blank: boolean }
  * blank; they fill them all in and check the whole table at once. Each column says what the verb means and
  * whether it is regular, so the patterns can be seen across verbs.
  */
-export function VerbGrid({ tense, focus, maxLevel, allowed, onExit }: { tense: Tense; focus?: string[]; maxLevel: Cefr | null; allowed: Set<string> | null; onExit: () => void }) {
+export function VerbGrid({ tense, focus, maxLevel, minLevel = null, allowed, onExit }: { tense: Tense; focus?: string[]; maxLevel: Cefr | null; minLevel?: Cefr | null; allowed: Set<string> | null; onExit: () => void }) {
   const { support } = useSupport();
   const { state, update } = useStore();
   const say = useSay();
@@ -72,7 +72,7 @@ export function VerbGrid({ tense, focus, maxLevel, allowed, onExit }: { tense: T
   const lastFocus = useRef<string | null>(null);
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const verbs = useMemo(() => gridVerbs(state, tense, count, focus, maxLevel, allowed, region).map((v) => VERB_BY_INF[v]), [tense, count, round, region]); // eslint-disable-line react-hooks/exhaustive-deps
+  const verbs = useMemo(() => gridVerbs(state, tense, count, focus, maxLevel, allowed, region, minLevel).map((v) => VERB_BY_INF[v]), [tense, count, round, region]); // eslint-disable-line react-hooks/exhaustive-deps
   const persons = useMemo(() => [...new Set(verbs.flatMap((v) => personsWithForm(v, tense, region)))].sort((a, b) => a - b), [verbs, tense, region]);
   const cells = useMemo(() => {
     const all: Cell[] = verbs.flatMap((v) => persons.map((p) => ({ verb: v.inf, person: p, answer: conjugate(v, tense, p), blank: false })).filter((c) => c.answer));

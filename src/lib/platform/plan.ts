@@ -1,4 +1,4 @@
-import type { AppState } from '../../types';
+import type { AppState, Cefr } from '../../types';
 import { scenesForCity } from '../../data/story';
 import { VERB_BY_INF } from '../../data/verbs';
 import { VOCAB_PACKS } from '../../data/vocabPacks';
@@ -34,7 +34,8 @@ function nextScene(state: AppState | null): { id: string; title: string } | null
   return s ? { id: s.id, title: s.title } : null;
 }
 
-export function generatePlan(d: LessonDebrief, state: AppState | null): PlanItem[] {
+/** `opts.minLevel` is the teacher's lowest level for the student: a word pack the plan adds is never below it. */
+export function generatePlan(d: LessonDebrief, state: AppState | null, opts: { minLevel?: Cefr | null } = {}): PlanItem[] {
   const items: PlanItem[] = [];
   const verbs = d.covered.verbs.map((v) => v.trim().toLowerCase()).filter((v) => VERB_BY_INF[v]);
   const tense = d.covered.tenses[0] ?? 'present';
@@ -68,9 +69,11 @@ export function generatePlan(d: LessonDebrief, state: AppState | null): PlanItem
   }
   if (fix.has('vocabulary')) {
     items.push({ day: 2, goal: goal(1), activity: { kind: 'vocabulary', title: 'Memory review of your deck', review: true }, instructions: 'Clear your due cards; add a personal association to anything you forgot.' });
-    // A word pack at the student's level that is not in their deck yet.
-    const lvl = state?.profile ? state.profile.levels.vocabulary : 'A1';
-    const pack = VOCAB_PACKS.filter((p) => CEFR_LEVELS.indexOf(p.level) <= CEFR_LEVELS.indexOf(lvl)).reverse().find((p) => !state || !p.ids.every((id) => state.srs[vocabKey(id)]));
+    // A word pack at the student's level that is not in their deck yet; with a lowest level set, from that level up.
+    const own = state?.profile ? state.profile.levels.vocabulary : 'A1';
+    const min = opts.minLevel ? CEFR_LEVELS.indexOf(opts.minLevel) : 0;
+    const lvl = opts.minLevel ? Math.max(CEFR_LEVELS.indexOf(own), min) : CEFR_LEVELS.indexOf(own);
+    const pack = VOCAB_PACKS.filter((p) => CEFR_LEVELS.indexOf(p.level) <= lvl && CEFR_LEVELS.indexOf(p.level) >= min).reverse().find((p) => !state || !p.ids.every((id) => state.srs[vocabKey(id)]));
     if (pack) items.push({ day: 5, goal: goal(1), activity: { kind: 'vocabulary', title: `Word pack: ${pack.title}`, pack: pack.id }, instructions: `Ten new words on ${pack.title.toLowerCase()} (${pack.level}). Learn them, then they come back in your reviews.` });
     if (likesFootball) items.push({ day: 6, goal: goal(1), activity: { kind: 'vocabulary', title: 'The Derby Quiz', game: 'derbi' }, instructions: 'Football words the way your city says them.' });
   }

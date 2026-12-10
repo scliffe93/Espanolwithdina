@@ -65,7 +65,7 @@ export function DebriefForm({ open, onClose, student, state, homework }: { open:
   const toPlan = () => {
     if (!wentWell.trim() && !toFix.length && !verbs.length) { setError('Add at least what you covered or what to fix.'); return; }
     setError(null);
-    setPlan(generatePlan(debrief(), state));
+    setPlan(generatePlan(debrief(), state, { minLevel: settings.data?.minLevel }));
     setStep('plan');
   };
 

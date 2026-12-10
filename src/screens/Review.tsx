@@ -10,7 +10,7 @@ import { Bar, Empty, PageHeader } from '../components/ui';
 import { personShort, reviewTenseName, VERB_BY_INF, conjugate, groupLabel, type Tense } from '../data/verbs';
 import { VOCAB_BY_ID, acceptedAnswers, vocabForm, vocabKey } from '../data/vocab';
 import { PACK_BY_ID, VOCAB_PACKS } from '../data/vocabPacks';
-import { withinLevel } from '../lib/platform/level';
+import { levelRangeText, withinLevel } from '../lib/platform/level';
 import { useLevelAccess } from '../lib/platform/useLevelAccess';
 import { useRoute } from '../lib/router';
 import { useSay } from '../hooks/useSpeech';
@@ -247,7 +247,8 @@ export function Review() {
   const [packLevel, setPackLevel] = useState<string>('all');
   if (session) return <ReviewSession items={session} onDone={() => setSession(null)} />;
 
-  const shownPacks = VOCAB_PACKS.filter((p) => (access.packs ? access.packs.has(p.id) || inDeck(p.id) > 0 : withinLevel(p.level, access.maxLevel)));
+  // Packs within the teacher's levels; below her lowest level only the ones already in the deck stay, for revision.
+  const shownPacks = VOCAB_PACKS.filter((p) => (access.packs ? access.packs.has(p.id) || inDeck(p.id) > 0 : withinLevel(p.level, access.maxLevel, access.minLevel) || (!!access.minLevel && withinLevel(p.level, access.maxLevel) && inDeck(p.id) > 0)));
   const packLevels = [...new Set(shownPacks.map((p) => p.level))];
   const techs = (Object.entries(state.techniqueStats) as [MemoryTechnique, { used: number; delayedAttempts: number; delayedRecalled: number }][]).filter(([, s]) => s.used > 0);
   // The clue with the best recall after a day (once it has been checked at least twice).
@@ -322,7 +323,7 @@ export function Review() {
             </div>
           )}
         </div>
-        <p className="mt-1 text-sm text-ink-soft">Ten words on one theme. Learn them now, or add them and let the reviews bring them up.{access.packs ? ' Your teacher releases new packs as you progress.' : access.maxLevel ? ` Packs above ${access.maxLevel} are hidden.` : ''}</p>
+        <p className="mt-1 text-sm text-ink-soft">Ten words on one theme. Learn them now, or add them and let the reviews bring them up.{access.packs ? ' Your teacher releases new packs as you progress.' : access.minLevel ? ` Your teacher has set your packs to ${levelRangeText(access.minLevel, access.maxLevel)}.` : access.maxLevel ? ` Packs above ${access.maxLevel} are hidden.` : ''}</p>
         {access.packs && !VOCAB_PACKS.some((p) => access.packs!.has(p.id) || inDeck(p.id) > 0) && <p className="mt-3 text-sm text-ink-mute" data-testid="packs-none">No packs released yet. Your teacher will add the first one soon.</p>}
         <ul className="mt-3 grid grid-cols-1 gap-1.5 lg:grid-cols-2">
           {shownPacks.filter((p) => packLevel === 'all' || p.level === packLevel).map((p) => {
