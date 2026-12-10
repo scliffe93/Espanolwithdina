@@ -25,7 +25,8 @@ describe('verb data integrity', () => {
   });
 
   it('stem-changing verbs keep nosotros/vosotros regular (the "boot")', () => {
-    for (const v of VERBS.filter((v) => v.group.startsWith('stem'))) {
+    // A gustar-type verb (doler: me duele, nos duele) keeps the third person for everyone, so it has no boot.
+    for (const v of VERBS.filter((v) => v.group.startsWith('stem') && !v.pronominal)) {
       expect(v.present[3]).toBe(regularPresent(v.inf, 3));
       expect(v.present[4]).toBe(regularPresent(v.inf, 4));
       expect(v.present[0]).not.toBe(regularPresent(v.inf, 0));

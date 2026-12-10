@@ -10,11 +10,18 @@ export interface BriefDay {
   verbsPracticed?: string[];
   mistakes?: { at?: number; key?: string; category?: string; expected?: string; context?: string }[];
 }
-// A mistake on a form Spanish does not use (estar or saber in the present progressive, "yo" of llover), saved before
-// the app stopped teaching it. Mirrors notSaidRecord in src/data/verbUsage.ts (a test keeps them the same); the app
-// also drops these from saved progress when it next loads.
-export const NOT_SAID_KEY = /^verb:(?:(?:estar|saber)\|progressive\|\d|(?:llover|nevar)\|[\w-]+\|[013-5]|(?:llover|nevar)\|(?:negative-)?imperative\|\d)$/;
-export const NOT_SAID_FORM = /(^|[^a-záéíóúñü])est(?:oy|ás|as|á|a|amos|áis|ais|án|an)\s+(?:estando|sabiendo)(?![a-záéíóúñü])/i;
+import { NOT_SAID, NO_PROGRESSIVE_GERUNDS, ONLY_PERSONS } from './adapt.ts';
+
+// A mistake on a form Spanish does not use (estar or saber in the present progressive, "yo" of llover or ocurrir),
+// saved before the app stopped teaching it. Mirrors notSaidRecord in src/data/verbUsage.ts (a test keeps them the
+// same); the app also drops these from saved progress when it next loads.
+export function notSaidKey(key: string): boolean {
+  const m = key.match(/^verb:(.+)\|([\w-]+)\|(\d)$/);
+  if (!m) return false;
+  const only = ONLY_PERSONS[m[1]];
+  return !!NOT_SAID[m[1]]?.includes(m[2]) || (!!only && !only.includes(Number(m[3])));
+}
+export const NOT_SAID_FORM = new RegExp(`(^|[^a-záéíóúñü])est(?:oy|ás|as|á|a|amos|áis|ais|án|an)\\s+(?:${NO_PROGRESSIVE_GERUNDS.join('|')})(?![a-záéíóúñü])`, 'i');
 
 export interface BriefHomework { status?: string; dueAt?: string; assignedAt?: string; activity?: { title?: string }; result?: { score?: number; completedAt?: string } }
 
@@ -65,7 +72,7 @@ export function lessonBrief(days: Record<string, BriefDay> | null | undefined, h
   const byVerb = new Map<string, number>();
   for (const d of inWindow) for (const m of d.mistakes ?? []) {
     if (typeof m.at === 'number' && m.at < from) continue;
-    if ((m.key && NOT_SAID_KEY.test(m.key)) || (m.expected && NOT_SAID_FORM.test(m.expected))) continue;
+    if ((m.key && notSaidKey(m.key)) || (m.expected && NOT_SAID_FORM.test(m.expected))) continue;
     const c = m.category || 'other';
     const row = byCat.get(c) ?? { count: 0, examples: [] };
     row.count++;

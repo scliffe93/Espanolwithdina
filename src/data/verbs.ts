@@ -8,9 +8,9 @@
 // `trick`  = an invented memory aid, always labelled as such in the UI.
 // ───────────────────────────────────────────────────────────────
 
-import { conjugateSimple, type SimpleTense } from './conjugation';
+import { conjugateSimple, monoAccent, type SimpleTense } from './conjugation';
 import { LEXICON, type VerbLevel } from './lexicon';
-import { formUsed, isImpersonal, onlyPersonsNote } from './verbUsage';
+import { formUsed, onlyPersonsEnglish, onlyPersonsNote } from './verbUsage';
 
 /** Tenses formed with haber + past participle (besides the present perfect). */
 export type CompoundTense = 'pluperfect' | 'future-perfect' | 'conditional-perfect' | 'perfect-subjunctive' | 'pluperfect-subjunctive';
@@ -113,7 +113,7 @@ export const VERBS: Verb[] = [
     frequencyRank: 4, level: 'A1',
     origin: 'From Latin facere — English "fact", "factory".',
     trick: 'A FACtory MAKES things — hacer (facere) = to make / do.',
-    note: 'Only the yo form is irregular: hago. Also for weather: hace calor.',
+    note: 'In the present, only the yo form is irregular: hago. Hacer is irregular in other tenses too (hice, haré, hecho, haz). Also for weather: hace calor.',
     examples: [
       { es: 'Hoy {hace} mucho calor.', en: 'It is very hot today.', person: 2 },
       { es: 'Yo {hago} yoga los lunes.', en: 'I do yoga on Mondays.', person: 0 },
@@ -329,7 +329,7 @@ export const VERBS: Verb[] = [
     frequencyRank: 22, level: 'A1',
     origin: 'From Latin dare, "to give" — English "data" (literally "things given").',
     trick: 'DATA is what you are GIVEN.',
-    note: 'Note: dais (vosotros) has no accent because it is one syllable.',
+    note: 'dais (vosotros) has no accent because it is one syllable.',
     examples: [
       { es: 'Te {doy} mi número.', en: 'I\'ll give you my number.', person: 0 },
       { es: '¿Me {das} la llave?', en: 'Will you give me the key?', person: 1 },
@@ -390,7 +390,7 @@ export const VERBS: Verb[] = [
     trick: 'You ENCOUNTER (find) things.',
     examples: [
       { es: 'No {encuentro} mis llaves.', en: 'I can\'t find my keys.', person: 0 },
-      { es: '¿{Encuentras} las llaves?', en: 'Can you find the keys?', person: 1 },
+      { es: '¿{Encuentras} lo que buscas?', en: 'Can you find what you\'re looking for?', person: 1 },
     ],
   },
   {
@@ -475,7 +475,7 @@ export const VERBS: Verb[] = [
   {
     inf: 'empezar', en: 'to start / to begin', group: 'stem-e-ie',
     present: ['empiezo', 'empiezas', 'empieza', 'empezamos', 'empezáis', 'empiezan'], gerund: 'empezando', participle: 'empezado',
-    frequencyRank: 35, level: 'A2',
+    frequencyRank: 35, level: 'A1',
     trick: 'Start with a PIECE: em-PIEZ-o — the stem changes e→ie just like "piece".',
     examples: [
       { es: 'La película {empieza} a las nueve.', en: 'The film starts at nine.', person: 2 },
@@ -520,7 +520,7 @@ export const VERBS: Verb[] = [
     present: ['tomo', 'tomas', 'toma', 'tomamos', 'tomáis', 'toman'], gerund: 'tomando', participle: 'tomado',
     frequencyRank: 39, level: 'A1',
     trick: 'TOMorrow I\'ll TAKE a coffee.',
-    note: 'Tomar algo = to have a drink. In Spain, "coger" also means to take (a bus) — avoid "coger" in Mexico, where it is vulgar; use "tomar".',
+    note: 'Tomar algo = to have a drink. In Spain, "coger" also means to take (a bus) — avoid "coger" in Mexico, Argentina and much of Latin America, where it is vulgar; use "tomar".',
     examples: [
       { es: '¿Qué vas a {tomar}?', en: 'What are you going to have?', person: -1 },
       { es: 'Yo {tomo} un café solo.', en: 'I\'ll have an espresso.', person: 0 },
@@ -554,7 +554,7 @@ export const VERBS: Verb[] = [
 /** The wider bank (A1–C2, generated from the rules) follows the hand-written verbs in frequency order; it has no example sentences. */
 for (const [i, l] of LEXICON.entries()) {
   if (VERBS.some((v) => v.inf === l.inf)) continue;
-  VERBS.push({ inf: l.inf, en: l.en, group: l.group, present: l.present as Verb['present'], gerund: l.gerund, participle: l.participle, frequencyRank: 100 + i, level: l.level, trick: l.trick, examples: [] });
+  VERBS.push({ inf: l.inf, en: l.en, group: l.group, present: l.present as Verb['present'], gerund: l.gerund, participle: l.participle, frequencyRank: 100 + i, level: l.level, trick: l.trick, examples: [], ...(l.pronominal ? { pronominal: true } : {}) });
 }
 
 export const VERB_BY_INF: Record<string, Verb> = Object.fromEntries(VERBS.map((v) => [v.inf, v]));
@@ -595,7 +595,8 @@ export function voseo(verb: Verb): string {
   const inf = verb.inf.replace('í', 'i');
   const stem = inf.slice(0, -2);
   const end = inf.slice(-2);
-  return stem + (end === 'ar' ? 'ás' : end === 'er' ? 'és' : 'ís');
+  const form = stem + (end === 'ar' ? 'ás' : end === 'er' ? 'és' : 'ís');
+  return verb.inf.includes('í') ? form : monoAccent(form); // oís, but huis and fluis are one syllable
 }
 
 /**
@@ -621,9 +622,9 @@ export function conjugate(verb: Verb, tense: Tense, person: number, variety: Var
   return `${HABER_FORMS[tense][person]} ${verb.participle}`; // vos has = tú has
 }
 
-/** The person in English for a prompt: "it" for a weather verb (llueve), else the usual label. */
+/** The person in English for a prompt: "it" or "they" for a verb used in those persons only (llueve, ocurren), else the usual label. */
 export function personEnglish(verb: Verb, person: number): string {
-  return isImpersonal(verb.inf) ? 'it' : PERSONS_EN[person];
+  return onlyPersonsEnglish(verb.inf, person) ?? PERSONS_EN[person]; // "it" (llueve, ocurre), "they" (ocurren)
 }
 
 /** Subject label for a person in the active variety. */
@@ -642,6 +643,11 @@ export function personShort(person: number, variety: Variety = activeVariety): s
 /** The tense as a memory-review card names it: the app's own name for it, in lower case ("preterite", "present perfect"). */
 export function reviewTenseName(tense: Tense): string {
   return (TENSES.find((t) => t.id === tense)?.label ?? tense).toLowerCase();
+}
+
+/** What a gustar-type verb's prompt is about: "a mí ___ el café" (gustar), "a mí ___ la cabeza" (doler). */
+export function pronominalThing(verb: Verb): string {
+  return verb.inf === 'doler' ? 'la cabeza' : 'el café';
 }
 
 /** Who a gustar-type verb card is about, as memory review names it ("a él/ella"). */
@@ -703,6 +709,8 @@ export function bootRule(verb: Verb): string {
   // A verb used in some persons only has no boot to show (llover: only "llueve").
   const only = onlyPersonsNote(verb.inf, verb.present);
   if (only) return `${groupLabel(verb.group)}. ${only}`;
+  // A gustar-type verb keeps the third person for everyone (me duele, te duele), so it has no boot either.
+  if (verb.pronominal) return `${groupLabel(verb.group)}. Like gustar: ${verb.present[0]}, ${verb.present[1]}, ${verb.present[2]}…`;
   return `${groupLabel(verb.group)} — the "boot": yo, tú, él and ellos change; nosotros and vosotros don't.`;
 }
 
@@ -711,7 +719,7 @@ export function bootRule(verb: Verb): string {
  * subjunctive of -ar and -er verbs (piensen, pensemos) but not of -ir verbs (durmamos, pidamos). Not in the past.
  */
 export function bootApplies(verb: Verb, tense: Tense): boolean {
-  return verb.group.startsWith('stem') && !onlyPersonsNote(verb.inf, verb.present) && (tense === 'present' || (tense === 'subjunctive' && !verb.inf.endsWith('ir')));
+  return verb.group.startsWith('stem') && !verb.pronominal && !onlyPersonsNote(verb.inf, verb.present) && (tense === 'present' || (tense === 'subjunctive' && !verb.inf.endsWith('ir')));
 }
 
 /**

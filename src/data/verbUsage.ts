@@ -21,12 +21,47 @@ export interface VerbUsage {
 
 const COMMANDS: readonly Tense[] = ['imperative', 'negative-imperative'];
 const WEATHER = (why: string): VerbUsage => ({ persons: [2], impersonal: true, noTenses: COMMANDS, why });
+/** Something that happens, not something a person does: only "it" and "they" (ocurre, ocurren), and no command. */
+const EVENT = (why: string): VerbUsage => ({ persons: [2, 5], noTenses: COMMANDS, why });
 
+/**
+ * Checked verb by verb against the RAE's grammar and dictionaries (December 2026). Only what is clear is listed: a form
+ * that Spanish never or hardly ever uses, and that a learner should not drill.
+ */
 export const VERB_USAGE: Readonly<Record<string, VerbUsage>> = {
+  // No present progressive: a state, not an action in progress.
   estar: { noTenses: ['progressive'], gerund: 'estando', why: 'The present of estar already means "am, right now", so estar + its own gerund is not said.' },
   saber: { noTenses: ['progressive'], gerund: 'sabiendo', why: 'A state of knowing, not an action in progress: "sé", "ya lo sé", not a progressive.' },
+  querer: { noTenses: ['progressive'], gerund: 'queriendo', why: '"Quiero", not "estoy queriendo".' },
+  preferir: { noTenses: ['progressive'], gerund: 'prefiriendo', why: '"Prefiero", not "estoy prefiriendo".' },
+  poseer: { noTenses: ['progressive'], gerund: 'poseyendo', why: 'Owning is a state: "poseo", not "estoy poseyendo".' },
+  // No progressive and no command either: you cannot tell someone to be able, to need or to belong.
+  poder: { noTenses: ['progressive', ...COMMANDS], gerund: 'pudiendo', why: '"Puedo / no puedo", not "estoy pudiendo"; and no command.' },
+  necesitar: { noTenses: ['progressive', ...COMMANDS], gerund: 'necesitando', why: '"Necesito", not "estoy necesitando"; and no command.' },
+  deber: { noTenses: ['progressive', ...COMMANDS], gerund: 'debiendo', why: '"Debo", not "estoy debiendo"; and no command.' },
+  valer: { noTenses: ['progressive', ...COMMANDS], gerund: 'valiendo', why: '"Vale / cuesta", not "está valiendo"; and no command.' },
+  pertenecer: { noTenses: ['progressive', ...COMMANDS], gerund: 'perteneciendo', why: 'Belonging is a state: "pertenezco", not "estoy perteneciendo"; and no command.' },
+  carecer: { noTenses: ['progressive', ...COMMANDS], gerund: 'careciendo', why: 'Lacking is a state: "carezco de", not "estoy careciendo"; and no command.' },
+  // soler only names a habit: suelo, solía, suela, soliera. It has no future, conditional, command or progressive.
+  soler: {
+    noTenses: ['progressive', 'future', 'conditional', 'future-perfect', 'conditional-perfect', ...COMMANDS, 'preterite', 'perfect', 'pluperfect', 'perfect-subjunctive', 'pluperfect-subjunctive'],
+    gerund: 'soliendo', why: 'Only for habits: suelo, solía, suela, soliera. No future, conditional, command or progressive, and its other past forms are hardly used.',
+  },
+  // Only "it" and "they": things happen, people don't.
+  ocurrir: EVENT('Things happen: "ocurrió un accidente" (it happened), never "yo ocurro".'),
+  sobrevenir: EVENT('Something befalls someone: "le sobrevino una desgracia", never "yo sobrevengo".'),
+  surgir: EVENT('Something comes up: "me ha surgido un problema", never "yo surjo".'),
+  costar: EVENT('A thing costs: "cuesta diez euros"; "me cuesta" = I find it hard.'),
+  fluir: EVENT('Water, words or traffic flow: "el agua fluye".'),
+  zozobrar: EVENT('A boat or a plan founders: "el barco zozobró".'),
+  // Weather: only "it", with no subject.
   llover: WEATHER('Weather: only "it", with no subject (llueve, llovió, está lloviendo), and no command.'),
   nevar: WEATHER('Weather: only "it", with no subject (nieva, nevó, está nevando), and no command.'),
+  // No command: nobody can be told to do these.
+  nacer: { noTenses: COMMANDS, why: 'Nobody can be told to be born.' },
+  perecer: { noTenses: COMMANDS, why: 'Nobody is told to perish.' },
+  parecer: { noTenses: COMMANDS, why: 'Seeming is not something you can be told to do.' },
+  funcionar: { noTenses: COMMANDS, why: 'Things work or don\'t: "no funciona", not a command.' },
 };
 
 /** Whether Spanish uses this verb in this tense and person. */
@@ -50,12 +85,23 @@ export function onlyPersonsNote(inf: string, present: readonly string[]): string
   const u = VERB_USAGE[inf];
   if (!u?.persons) return null;
   const forms = u.persons.map((p) => present[p]).filter(Boolean).join(', ');
-  return u.impersonal ? `Only "it", with no subject: ${forms}.` : `Only the third person: ${forms}.`;
+  return u.impersonal ? `Only "it", with no subject: ${forms}.` : `Only "it" and "they": ${forms}.`;
+}
+
+/** The English for a person of a verb used in some persons only: "it" (llueve, ocurre) or "they" (ocurren); else null. */
+export function onlyPersonsEnglish(inf: string, person: number): string | null {
+  const u = VERB_USAGE[inf];
+  return u?.persons ? (person === 5 && !u.impersonal ? 'they' : 'it') : null;
 }
 
 /** A weather verb: no subject is said with it. */
 export function isImpersonal(inf: string): boolean {
   return !!VERB_USAGE[inf]?.impersonal;
+}
+
+/** No subject pronoun is said with it: a weather verb (llueve) or an event (ocurre, never "él ocurre" or "usted ocurre"). */
+export function noSubjectPronoun(inf: string): boolean {
+  return !!VERB_USAGE[inf]?.persons;
 }
 
 const VERB_KEY = /^verb:(.+)\|([\w-]+)\|(\d)$/;

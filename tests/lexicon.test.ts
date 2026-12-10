@@ -11,7 +11,8 @@ describe('the wider verb bank', () => {
       expect(infs.has(v.inf), v.inf).toBe(false);
       infs.add(v.inf);
       expect(v.present, v.inf).toHaveLength(6);
-      for (const f of v.present) expect(f, v.inf).toMatch(/^[a-záéíóúñü]+$/);
+      // A gustar-type verb (doler) carries its pronoun: me duele, te duele…
+      for (const f of v.present) expect(f, v.inf).toMatch(v.pronominal ? /^(me|te|le|nos|os|les) [a-záéíóúñü]+$/ : /^[a-záéíóúñü]+$/);
       expect(v.gerund, v.inf).toMatch(/(ando|iendo|yendo)$/);
       expect(v.participle, v.inf).toMatch(/(ado|ido|ído|to|cho)$/);
       expect(v.en.length, v.inf).toBeGreaterThan(2);

@@ -9,11 +9,11 @@
 // exercises and the document builder recognises their forms.
 // ───────────────────────────────────────────────────────────────
 
-import { patternYo, regularGerund, regularParticiple, regularPresentForms, type StemGroup } from './conjugation';
+import { patternYo, presentSubjunctive, regularGerund, regularParticiple, regularPresentForms, type StemGroup } from './conjugation';
 import { onlyPersonsNote } from './verbUsage';
 
 export type VerbLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
-interface Opts { group?: StemGroup; yo?: string; present?: string[]; gerund?: string; participle?: string }
+interface Opts { group?: StemGroup; yo?: string; present?: string[]; gerund?: string; participle?: string; /** gustar-type: me duele, te duele… */ pronominal?: boolean; trick?: string }
 type Entry = [inf: string, en: string, level: VerbLevel, opts?: Opts];
 
 const tener = (prefix: string): Opts => ({ group: 'irregular', present: [`${prefix}tengo`, `${prefix}tienes`, `${prefix}tiene`, `${prefix}tenemos`, `${prefix}tenéis`, `${prefix}tienen`] });
@@ -59,7 +59,7 @@ export const ENTRIES: Entry[] = [
   ['pasar', 'to spend (time) / to happen', 'A1'],
   ['preguntar', 'to ask', 'A1'],
   ['preparar', 'to prepare', 'A1'],
-  ['quedar', 'to stay / to arrange to meet', 'A1'],
+  ['quedar', 'to arrange to meet / to be left / to suit; to stay = quedarse', 'A1'],
   ['recibir', 'to receive', 'A1'],
   ['regresar', 'to return', 'A1'],
   ['responder', 'to reply', 'A1'],
@@ -78,7 +78,7 @@ export const ENTRIES: Entry[] = [
   ['servir', 'to serve', 'A1', { group: 'stem-e-i' }],
   ['repetir', 'to repeat', 'A1', { group: 'stem-e-i' }],
   ['seguir', 'to follow / to continue', 'A1', { group: 'stem-e-i' }],
-  ['mover', 'to move', 'A1', { group: 'stem-o-ue' }],
+  ['mover', 'to move (something); to move yourself = moverse', 'A1', { group: 'stem-o-ue' }],
   ['almorzar', 'to have lunch', 'A1', { group: 'stem-o-ue' }],
   ['probar', 'to try / to taste', 'A1', { group: 'stem-o-ue' }],
   ['mostrar', 'to show', 'A1', { group: 'stem-o-ue' }],
@@ -86,7 +86,7 @@ export const ENTRIES: Entry[] = [
   ['despertar', 'to wake (someone) up', 'A1', { group: 'stem-e-ie' }],
   ['llover', 'to rain', 'A1', { group: 'stem-o-ue' }],
   ['nevar', 'to snow', 'A1', { group: 'stem-e-ie' }],
-  ['sentir', 'to feel', 'A1', { group: 'stem-e-ie' }],
+  ['sentir', 'to feel (something) / to be sorry; to feel well = sentirse bien', 'A1', { group: 'stem-e-ie' }],
   ['morir', 'to die', 'A1', { group: 'stem-o-ue', participle: 'muerto' }],
   // ── A2 ──
   ['aceptar', 'to accept', 'A2'],
@@ -97,7 +97,7 @@ export const ENTRIES: Entry[] = [
   ['aprobar', 'to pass (an exam) / to approve', 'A2', { group: 'stem-o-ue' }],
   ['arreglar', 'to fix / to tidy', 'A2'],
   ['asistir', 'to attend', 'A2'],
-  ['bañar', 'to bathe', 'A2'],
+  ['bañar', 'to bathe (someone); to have a bath = bañarse', 'A2'],
   ['besar', 'to kiss', 'A2'],
   ['caer', 'to fall', 'A2', { yo: 'caigo' }],
   ['celebrar', 'to celebrate', 'A2'],
@@ -119,14 +119,14 @@ export const ENTRIES: Entry[] = [
   ['discutir', 'to argue / to discuss', 'A2'],
   ['disfrutar', 'to enjoy', 'A2'],
   ['divertir', 'to amuse', 'A2', { group: 'stem-e-ie' }],
-  ['doler', 'to hurt', 'A2', { group: 'stem-o-ue' }],
+  ['doler', 'to hurt (me duele la cabeza = my head hurts)', 'A2', { group: 'stem-o-ue', pronominal: true, trick: 'Like gustar: me duele, te duele, le duele… What hurts is the subject: me duele la cabeza, me duelen los pies.' }],
   ['echar', 'to throw / to pour', 'A2'],
   ['elegir', 'to choose', 'A2', { group: 'stem-e-i' }],
   ['encender', 'to switch on / to light', 'A2', { group: 'stem-e-ie' }],
   ['enviar', 'to send', 'A2', { present: ['envío', 'envías', 'envía', 'enviamos', 'enviáis', 'envían'] }],
   ['escoger', 'to choose', 'A2'],
   ['esquiar', 'to ski', 'A2', { present: ['esquío', 'esquías', 'esquía', 'esquiamos', 'esquiáis', 'esquían'] }],
-  ['faltar', 'to be missing / to lack', 'A2'],
+  ['faltar', 'to be missing / to be absent; to miss (class, work)', 'A2'],
   ['firmar', 'to sign', 'A2'],
   ['fumar', 'to smoke', 'A2'],
   ['funcionar', 'to work (function)', 'A2'],
@@ -153,7 +153,7 @@ export const ENTRIES: Entry[] = [
   ['pintar', 'to paint', 'A2'],
   ['planear', 'to plan', 'A2'],
   ['practicar', 'to practise', 'A2'],
-  ['preocupar', 'to worry', 'A2'],
+  ['preocupar', 'to worry (someone); to worry = preocuparse', 'A2'],
   ['prestar', 'to lend', 'A2'],
   ['prometer', 'to promise', 'A2'],
   ['quitar', 'to take away / to remove', 'A2'],
@@ -191,7 +191,7 @@ export const ENTRIES: Entry[] = [
   ['confiar', 'to trust', 'B1', { present: ['confío', 'confías', 'confía', 'confiamos', 'confiáis', 'confían'] }],
   ['contribuir', 'to contribute', 'B1'],
   ['convencer', 'to convince', 'B1'],
-  ['convertir', 'to convert / to turn into', 'B1', { group: 'stem-e-ie' }],
+  ['convertir', 'to convert / to turn (something) into; to become = convertirse en', 'B1', { group: 'stem-e-ie' }],
   ['corregir', 'to correct', 'B1', { group: 'stem-e-i' }],
   ['crecer', 'to grow', 'B1'],
   ['dedicar', 'to dedicate', 'B1'],
@@ -199,7 +199,7 @@ export const ENTRIES: Entry[] = [
   ['demostrar', 'to prove / to demonstrate', 'B1', { group: 'stem-o-ue' }],
   ['desaparecer', 'to disappear', 'B1'],
   ['desarrollar', 'to develop', 'B1'],
-  ['despedir', 'to say goodbye to / to dismiss', 'B1', { group: 'stem-e-i' }],
+  ['despedir', 'to dismiss / to see (someone) off; to say goodbye = despedirse', 'B1', { group: 'stem-e-i' }],
   ['destruir', 'to destroy', 'B1'],
   ['dirigir', 'to direct / to run (a business)', 'B1'],
   ['distinguir', 'to distinguish', 'B1'],
@@ -259,7 +259,7 @@ export const ENTRIES: Entry[] = [
   ['contradecir', 'to contradict', 'B2', { group: 'irregular', present: ['contradigo', 'contradices', 'contradice', 'contradecimos', 'contradecís', 'contradicen'], participle: 'contradicho' }],
   ['deducir', 'to deduce', 'B2'],
   ['derretir', 'to melt', 'B2', { group: 'stem-e-i' }],
-  ['detener', 'to stop / to arrest', 'B2', tener('de')],
+  ['detener', 'to stop (something, someone) / to arrest; to stop = detenerse', 'B2', tener('de')],
   ['disminuir', 'to decrease', 'B2'],
   ['disponer', 'to have available / to arrange', 'B2', poner('dis')],
   ['encerrar', 'to shut in', 'B2', { group: 'stem-e-ie' }],
@@ -271,14 +271,14 @@ export const ENTRIES: Entry[] = [
   ['influir', 'to influence', 'B2'],
   ['intervenir', 'to intervene', 'B2', venir('inter')],
   ['invertir', 'to invest / to invert', 'B2', { group: 'stem-e-ie' }],
-  ['oponer', 'to oppose', 'B2', poner('o')],
+  ['oponer', 'to set against / to put up (resistance); to oppose = oponerse a', 'B2', poner('o')],
   ['perseguir', 'to chase / to pursue', 'B2', { group: 'stem-e-i' }],
   ['poseer', 'to possess', 'B2'],
   ['presumir', 'to boast / to presume', 'B2'],
   ['prevenir', 'to prevent / to warn', 'B2', venir('pre')],
   ['promover', 'to promote', 'B2', { group: 'stem-o-ue' }],
-  ['referir', 'to refer', 'B2', { group: 'stem-e-ie' }],
-  ['reponer', 'to replace / to recover', 'B2', poner('re')],
+  ['referir', 'to recount / to refer (someone to); to refer to = referirse a', 'B2', { group: 'stem-e-ie' }],
+  ['reponer', 'to replace / to restock; to recover = reponerse', 'B2', poner('re')],
   ['retener', 'to retain', 'B2', tener('re')],
   ['sobresalir', 'to stand out', 'B2', { yo: 'sobresalgo' }],
   ['sostener', 'to hold / to maintain', 'B2', tener('sos')],
@@ -296,7 +296,7 @@ export const ENTRIES: Entry[] = [
   ['compadecer', 'to pity', 'C1'],
   ['condescender', 'to condescend', 'C1', { group: 'stem-e-ie' }],
   ['conferir', 'to confer', 'C1', { group: 'stem-e-ie' }],
-  ['desvanecer', 'to fade / to dispel', 'C1'],
+  ['desvanecer', 'to dispel / to make fade; to fade, to faint = desvanecerse', 'C1'],
   ['dilucidar', 'to elucidate', 'C1'],
   ['disuadir', 'to dissuade', 'C1'],
   ['encarecer', 'to make more expensive', 'C1'],
@@ -374,6 +374,8 @@ export interface LexiconVerb {
   participle: string;
   /** A one-line pattern note that stands in for the hand-written memory tricks. */
   trick: string;
+  /** gustar-type: conjugated with me, te, le… (me duele). */
+  pronominal?: boolean;
 }
 
 function trickFor(inf: string, group: StemGroup, present: string[]): string {
@@ -384,17 +386,34 @@ function trickFor(inf: string, group: StemGroup, present: string[]): string {
   switch (group) {
     case 'regular': return `Regular -${type} verb: keep the stem "${inf.slice(0, -2)}-" and add the endings.`;
     case 'stem-e-ie': case 'stem-o-ue': case 'stem-e-i': case 'stem-u-ue': return `Boot verb: yo, tú, él and ellos change the stem (${present[0]}, ${present[1]}…); nosotros and vosotros keep it (${present[3]}).`;
-    case 'irregular-yo': return `Only the yo form is irregular: ${present[0]}. The rest is regular.`;
-    case 'irregular': return `Irregular: learn the yo form (${present[0]}) and the pattern of its base verb.`;
+    case 'irregular-yo': {
+      // The present subjunctive is built on the yo form: conozco → conozca, escojo → escoja.
+      const sub = presentSubjunctive({ inf, group, present }, 0);
+      const spelling = /(ger|gir)$/.test(inf) ? 'g → j' : /guir$/.test(inf) ? 'gu → g' : /[^aeiou]c(er|ir)$/.test(inf) ? 'c → z' : null;
+      if (spelling) return `Regular, but ${spelling} before o and a to keep the sound: ${present[0]}, ${sub}.`;
+      return `In the present, only the yo form is irregular: ${present[0]}. The present subjunctive is built on it: ${sub}.`;
+    }
+    case 'irregular': {
+      const boot = `${present[0]}, ${present[1]}, ${present[2]}, ${present[5]}`;
+      if (/uir$/.test(inf)) return `Adds y before the ending in yo, tú, él and ellos: ${boot}.`;
+      const stressed = present[0].match(/[íú]/)?.[0];
+      if (stressed && !inf.includes(stressed)) return `Stressed ${stressed} in yo, tú, él and ellos: ${boot}.`;
+      const base = ['tener', 'venir', 'decir'].find((b) => inf.endsWith(b) && inf !== b);
+      if (base) return `Conjugated like ${base}: ${present[0]}, ${present[1]}, ${present[2]}…`;
+      return `Irregular: learn the yo form, ${present[0]}, and the rest of the table.`;
+    }
   }
 }
 
+const IO_PRONOUNS = ['me', 'te', 'le', 'nos', 'os', 'les'];
+
 export const LEXICON: LexiconVerb[] = ENTRIES.map(([inf, en, level, o = {}]) => {
   const baseGroup: StemGroup = o.group ?? 'regular';
-  const present = o.present ?? regularPresentForms(inf, baseGroup, o.yo);
+  // A gustar-type verb agrees with the thing (me duele la cabeza): the pronoun changes, the verb stays third person.
+  const present = o.pronominal ? IO_PRONOUNS.map((io) => `${io} ${regularPresentForms(inf, baseGroup)[2]}`) : o.present ?? regularPresentForms(inf, baseGroup, o.yo);
   const yoIrregular = !!o.yo || (!o.present && !!patternYo(inf)) || /guir$/.test(inf);
   // -uir verbs (construyo) and verbs with an explicit present (envío, atenúo) deviate from the regular paradigm in the whole boot.
   const wholeBoot = (/uir$/.test(inf) && !/guir$/.test(inf)) || (!!o.present && baseGroup === 'regular');
   const group: StemGroup = baseGroup === 'regular' && wholeBoot ? 'irregular' : baseGroup === 'regular' && yoIrregular ? 'irregular-yo' : baseGroup;
-  return { inf, en, level, group, present, gerund: o.gerund ?? regularGerund(inf, baseGroup), participle: o.participle ?? regularParticiple(inf), trick: trickFor(inf, group, present) };
+  return { inf, en, level, group, present, gerund: o.gerund ?? regularGerund(inf, baseGroup), participle: o.participle ?? regularParticiple(inf), trick: o.trick ?? trickFor(inf, group, present), ...(o.pronominal ? { pronominal: true } : {}) };
 });

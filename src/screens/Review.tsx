@@ -8,7 +8,7 @@ import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember'
 import { ExplainMistake } from '../components/ExplainMistake';
 import { Icon } from '../components/Icon';
 import { Bar, Empty, PageHeader } from '../components/ui';
-import { isImpersonal } from '../data/verbUsage';
+import { isImpersonal, noSubjectPronoun, onlyPersonsEnglish } from '../data/verbUsage';
 import { personShort, reviewTenseName, tensePattern, REVIEW_IO_LABELS, VERB_BY_INF, conjugate, groupLabel, type Tense } from '../data/verbs';
 import { VOCAB_BY_ID, acceptedAnswers, vocabForm, vocabKey } from '../data/vocab';
 import { PACK_BY_ID, VOCAB_PACKS } from '../data/vocabPacks';
@@ -62,7 +62,7 @@ export function toItem(card: SrsCard, region: import('../types').Region): Item |
   const form = conjugate(verb, tense, person);
   if (!form) return null; // no such form (there is no command for yo)
   return {
-    key: card.key, prompt: `${verb.pronominal || isImpersonal(verb.inf) ? '' : personShort(person) + ' · '}${verb.inf}`, sub: `${verb.en} — ${reviewTenseName(tense)}${verb.pronominal ? ` · ${REVIEW_IO_LABELS[person]}` : ''}`,
+    key: card.key, prompt: `${verb.pronominal || noSubjectPronoun(verb.inf) ? '' : personShort(person) + ' · '}${verb.inf}`, sub: `${verb.en} — ${reviewTenseName(tense)}${verb.pronominal ? ` · ${REVIEW_IO_LABELS[person]}` : !isImpersonal(verb.inf) && onlyPersonsEnglish(verb.inf, person) ? ` · ${onlyPersonsEnglish(verb.inf, person)}` : ''}`,
     answers: [form], display: form, isNew: false, verb: { inf: verb.inf, tense, person },
     // The verb's note and group describe the present; a card in another tense gets that tense's own pattern.
     memory: { key: card.key, answer: form, en: verb.en, origin: verb.origin, trick: verb.trick, pattern: tense === 'present' ? `${groupLabel(verb.group)}. ${verb.note ?? ''}` : tensePattern(verb, tense, form, region) },

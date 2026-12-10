@@ -112,6 +112,25 @@ function weakIrStem(stem: string, group: StemGroup): string {
   const i = lastIndexOfVowel(stem, m[0]);
   return i < 0 ? stem : stem.slice(0, i) + m[1] + stem.slice(i + 1);
 }
+/** Spelling before a/o for -er and -ir verbs, to keep the sound (sigu → sig, elig → elij, torc → torz, delinqu → delinc). */
+function spellBeforeA(stem: string): string {
+  if (/[gq]u$/.test(stem)) return stem.endsWith('qu') ? stem.slice(0, -2) + 'c' : stem.slice(0, -1);
+  if (stem.endsWith('g')) return stem.slice(0, -1) + 'j';
+  if (stem.endsWith('c')) return stem.slice(0, -1) + 'z';
+  return stem;
+}
+const noAcute = (s: string) => s.normalize('NFD').replace(/\u0301/g, '').normalize('NFC');
+/** One syllable in writing: a single run of vowels with no a/e/o pair (da, ve, hui, fluis, fiais; not lee). */
+const oneSyllable = (w: string) => { const g = w.match(/[aeiouáéíóúü]+/g) ?? []; return g.length === 1 && !/[íú]|[aeoáéó]{2}/.test(g[0]); };
+/**
+ * Drops the written accent from a built form that is one syllable, as the 2010 Ortografía has it: da, ve, hui, flui, huis
+ * (not dá, huí). A written í or ú beside a, e or o marks two syllables and stays (leí, oís, reí).
+ */
+export function monoAccent(form: string): string {
+  if (/[aeoáéó][íú]|[íú][aeoáéó]/.test(form)) return form;
+  const plain = noAcute(form);
+  return plain !== form && oneSyllable(plain) ? plain : form;
+}
 /** Spelling before e/i for -ar verbs (busc → busqu, pag → pagu, empez → empec, averigu → averigü). */
 function spellBeforeE(stem: string): string {
   if (stem.endsWith('gu')) return stem.slice(0, -2) + 'gü';
@@ -138,10 +157,11 @@ export function preterite(v: ConjugableVerb, person: number): string {
   let stem = infStem(inf);
   if (type === 'ar') {
     const ends = ['é', 'aste', 'ó', 'amos', 'asteis', 'aron'];
-    return (person === 0 ? spellBeforeE(stem) : stem) + ends[person];
+    return monoAccent((person === 0 ? spellBeforeE(stem) : stem) + ends[person]); // fie, fio would be one syllable
   }
   // -er / -ir
-  const vowelStem = isVowel(stem.slice(-1)) && !stem.endsWith('u') ? 'y' : stem.endsWith('u') && type === 'ir' ? 'uy' : '';
+  // The u of gu / qu is silent (seguir → siguió, distinguió), so only a sounded u takes -y- (construyó).
+  const vowelStem = isVowel(stem.slice(-1)) && !stem.endsWith('u') ? 'y' : stem.endsWith('u') && type === 'ir' && !/[gq]u$/.test(stem) ? 'uy' : '';
   if (type === 'ir' && (person === 2 || person === 5)) stem = weakIrStem(stem, v.group); // pidió, durmieron
   if (vowelStem === 'y') {
     // leer, creer, caer, oír: leí, leíste, leyó, leímos, leísteis, leyeron
@@ -151,10 +171,10 @@ export function preterite(v: ConjugableVerb, person: number): string {
   if (vowelStem === 'uy') {
     // construir: construí, construiste, construyó, construimos, construisteis, construyeron
     const ends = ['í', 'iste', 'yó', 'imos', 'isteis', 'yeron'];
-    return stem + ends[person];
+    return monoAccent(stem + ends[person]); // hui, flui (one syllable)
   }
   const ends = ['í', 'iste', 'ió', 'imos', 'isteis', 'ieron'];
-  return stem + ends[person];
+  return monoAccent(stem + ends[person]);
 }
 
 export function imperfect(v: ConjugableVerb, person: number): string {
@@ -186,14 +206,14 @@ export function presentSubjunctive(v: ConjugableVerb, person: number): string {
   const inBoot = person === 0 || person === 1 || person === 2 || person === 5;
   let stem: string;
   if (inBoot) stem = yoStem;
-  else if (type === 'ir' && v.group.startsWith('stem')) stem = weakIrStem(infStem(v.inf), v.group); // durmamos, sintamos, pidamos
-  else if (v.group.startsWith('stem')) stem = infStem(v.inf); // podamos, pensemos
-  else stem = yoStem; // tengamos, conozcamos, hablemos
+  else if (type === 'ir' && v.group.startsWith('stem')) stem = spellBeforeA(weakIrStem(infStem(v.inf), v.group)); // durmamos, pidamos, sigamos, elijamos
+  else if (v.group.startsWith('stem')) stem = type === 'ar' ? infStem(v.inf) : spellBeforeA(infStem(v.inf)); // podamos, pensemos, torzamos
+  else stem = noAcute(yoStem); // tengamos, conozcamos, hablemos; envío → enviemos (the stress moves to the ending)
   if (type === 'ar') {
     const s = spellBeforeE(stem);
-    return s + ['e', 'es', 'e', 'emos', 'éis', 'en'][person];
+    return monoAccent(s + ['e', 'es', 'e', 'emos', 'éis', 'en'][person]);
   }
-  return stem + ['a', 'as', 'a', 'amos', 'áis', 'an'][person];
+  return monoAccent(stem + ['a', 'as', 'a', 'amos', 'áis', 'an'][person]);
 }
 
 export function imperfectSubjunctive(v: ConjugableVerb, person: number): string {
@@ -210,7 +230,7 @@ export function imperative(v: ConjugableVerb, person: number, vos = false): stri
     if (vos) {
       const irr = baseOf(v.inf, VOS_IMPERATIVE);
       if (irr && !irr.prefix) return VOS_IMPERATIVE[irr.base];
-      return accentLastVowel(norm(v.inf).slice(0, -1)); // hablá, comé, viví
+      return monoAccent(accentLastVowel(norm(v.inf).slice(0, -1))); // hablá, comé, viví; da, ve, hui (one syllable)
     }
     const irr = REGULAR_TU.has(v.inf) ? null : baseOf(v.inf, IMPERATIVE_TU);
     if (irr) {
@@ -265,14 +285,13 @@ export function regularPresentForms(inf: string, group: StemGroup, yo?: string):
   const stem = infStem(inf);
   const boot = bootStem(stem, group);
   const uir = /uir$/.test(inf) && !/guir$/.test(inf); // construir → construyo (not seguir)
-  const mono = stem.length <= 1; // ver → veis, dar → dais: one-syllable forms take no accent
-  const ends = type === 'ar' ? ['o', 'as', 'a', 'amos', mono ? 'ais' : 'áis', 'an'] : type === 'er' ? ['o', 'es', 'e', 'emos', mono ? 'eis' : 'éis', 'en'] : ['o', 'es', 'e', 'imos', 'ís', 'en'];
+  const ends = type === 'ar' ? ['o', 'as', 'a', 'amos', 'áis', 'an'] : type === 'er' ? ['o', 'es', 'e', 'emos', 'éis', 'en'] : ['o', 'es', 'e', 'imos', 'ís', 'en'];
   const forms = [0, 1, 2, 3, 4, 5].map((p) => {
     const inBoot = p === 0 || p === 1 || p === 2 || p === 5;
     let s = inBoot ? boot : stem;
     if (uir && inBoot) s = s + 'y';
     if (/guir$/.test(inf) && inBoot && p === 0) s = s.slice(0, -1); // sigo, consigo, distingo
-    return s + ends[p];
+    return monoAccent(s + ends[p]); // one-syllable forms take no accent: dais, veis, huis
   });
   const y = yo ?? patternYo(inf, boot);
   if (y && !/guir$/.test(inf)) forms[0] = y;
@@ -295,5 +314,5 @@ export function regularParticiple(inf: string): string {
   const type = infType(inf);
   const stem = infStem(inf);
   if (type === 'ar') return stem + 'ado';
-  return isVowel(stem.slice(-1)) ? stem + 'ído' : stem + 'ido'; // leído, oído, caído
+  return /[aeo]$/.test(stem) ? stem + 'ído' : stem + 'ido'; // leído, oído, caído; but construido, seguido (u + i is one syllable)
 }

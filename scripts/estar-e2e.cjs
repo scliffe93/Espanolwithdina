@@ -1,6 +1,8 @@
 // Verbs Spanish does not use in some tenses or persons (src/data/verbUsage.ts): estar has no present progressive, so
-// the word "estando" never appears on its own anywhere a learner or the teacher looks, and llover has only "it". Old saved progress for it is dropped on load; a progressive session, the verb's
-// tense list, the Penalty game and the homework form all leave estar out. Phone-sized demo.
+// the word "estando" never appears on its own anywhere a learner or the teacher looks; llover has only "it", ocurrir only
+// "it" and "they", soler only its habit tenses, doler works like gustar, and seguir is "siguió". Old saved progress for a
+// form that is not used is dropped on load; a progressive session, the verb's tense list, the Penalty game and the
+// homework form all leave estar out. Phone-sized demo.
 // Needs a build served on :4173. Usage: node scripts/estar-e2e.cjs <outDir>
 const path = require('path'); const { execSync } = require('child_process');
 const { chromium } = require(path.join(execSync('npm root -g').toString().trim(), 'playwright'));
@@ -122,6 +124,30 @@ async function answer(p) {
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   const hablar = await openVerb('hablar');
   ok(hablar.chips.includes('Present progressive'), 'hablar still has the present progressive');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  // The verb review of December 2026. An event: only "it" and "they" (ocurre, ocurren), no commands.
+  const ocurrir = await openVerb('ocurrir');
+  ok(/\bocurre\b/.test(ocurrir.body) && /\bocurren\b/.test(ocurrir.body) && !/\b(ocurro|ocurres|ocurrimos|ocurrís)\b/.test(ocurrir.body), 'ocurrir\'s page: only ocurre and ocurren');
+  ok(/\bit\b/.test(ocurrir.body) && /\bthey\b/.test(ocurrir.body) && !/usted/.test(ocurrir.body), 'ocurrir\'s rows are "it" and "they", never "usted"');
+  ok(!ocurrir.chips.includes('Commands'), 'ocurrir has no commands');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  // doler works like gustar.
+  const doler = await openVerb('doler');
+  ok(/me duele/.test(doler.body) && !/\bduelo\b/.test(doler.body), 'doler\'s page: "me duele", never "duelo"');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  // soler only names habits; poder has no progressive and no commands.
+  const soler = await openVerb('soler');
+  ok(JSON.stringify(soler.chips) === JSON.stringify(['Present', 'Imperfect', 'Present subjunctive', 'Imperfect subjunctive']), `soler's tenses: ${soler.chips.join(', ')}`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  const poder = await openVerb('poder');
+  ok(!poder.chips.includes('Present progressive') && !poder.chips.includes('Commands') && poder.chips.includes('Preterite'), 'poder: no progressive, no commands');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+  // seguir: siguió, not "siguyó".
+  await openVerb('seguir');
+  await p.getByRole('dialog').last().locator('button.chip', { hasText: /^Preterite$/ }).click(); await p.waitForTimeout(300);
+  const seguir = await p.getByRole('dialog').last().innerText();
+  ok(/\bsiguió\b/.test(seguir) && /\bsiguieron\b/.test(seguir) && !/guy/.test(seguir), 'seguir in the preterite: siguió, siguieron');
+  await p.screenshot({ path: OUT + '/seguir-preterite.png' });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 
   // Penalty set to the progressive with estar: every shot uses a verb that has it.

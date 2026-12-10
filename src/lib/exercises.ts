@@ -2,7 +2,7 @@ import { SENTENCE_SHARE, laddersFor } from '../data/ladders';
 import { topicsOf } from '../data/topics';
 import type { Activity, AppState, Cefr, Region } from '../types';
 import { withinLevel } from './platform/level';
-import { isImpersonal } from '../data/verbUsage';
+import { noSubjectPronoun } from '../data/verbUsage';
 import { HABER_FORMS, VERBS, VERB_BY_INF, conjugate, getActiveVariety, hasTense, isCompound, parseExample, personsForTense, verbKey, type Tense, type Verb, type VerbExample } from '../data/verbs';
 import { conjugateSimple } from '../data/conjugation';
 import { GRAMMAR_DRILLS, type GrammarItem, type GrammarMode } from '../data/grammar';
@@ -100,7 +100,7 @@ const PRONOUN_CHOICES: string[][] = [['yo'], ['tú'], ['él', 'ella', 'usted'], 
 const IO_PRONOUN_CHOICES: string[][] = [['a mí'], ['a ti'], ['a él', 'a ella', 'a usted'], ['a nosotros'], ['a vosotros'], ['a ellos', 'a ellas', 'a ustedes']];
 
 export function pronounFor(verb: Verb, person: number, rng: Rng = Math.random): string {
-  if (isImpersonal(verb.inf)) return ''; // "llueve", never "él llueve"
+  if (noSubjectPronoun(verb.inf)) return ''; // "llueve", "ocurre": never "él llueve" or "usted ocurre"
   const vos = getActiveVariety() === 'argentina' && person === 1;
   if (vos) return verb.pronominal ? 'a vos' : 'vos';
   const list = (verb.pronominal ? IO_PRONOUN_CHOICES : PRONOUN_CHOICES)[person];

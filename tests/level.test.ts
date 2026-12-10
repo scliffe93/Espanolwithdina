@@ -63,7 +63,7 @@ describe('student settings in the demo workspace', () => {
     // Without a ceiling the same result earns a stretch task in the next tense.
     await teacher.saveStudentSettings({ studentId: anneka.id, maxLevel: null });
     const teacher2 = new DemoBackend(dina, storage.saved, storage, () => Date.UTC(2026, 10, 10, 12));
-    const [hw2] = await teacher2.assignHomework({ studentIds: [anneka.id], activity: { kind: 'verbs', title: 'Verb gym: poder (present)', verbs: ['poder'], tense: 'present' }, instructions: '', dueAt: '2026-11-12T20:00:00.000Z', plan: { week: '2026-11-09', day: 3 } });
+    const [hw2] = await teacher2.assignHomework({ studentIds: [anneka.id], activity: { kind: 'verbs', title: 'Verb gym: dormir (present)', verbs: ['dormir'], tense: 'present' }, instructions: '', dueAt: '2026-11-12T20:00:00.000Z', plan: { week: '2026-11-09', day: 3 } });
     const student2 = new DemoBackend(anneka, storage.saved, storage, () => Date.UTC(2026, 10, 11, 12));
     await student2.submitHomework(hw2.id, { completedAt: '2026-11-11T12:00:00.000Z', score: 1, attempts: 10, correct: 10 });
     expect(storage.saved.homework.some((h) => h.plan?.adaptive === 'stretch' && h.activity.tense === 'progressive')).toBe(true);

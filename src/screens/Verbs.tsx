@@ -2,11 +2,11 @@ import { useT } from '../lib/i18n';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
-import { isImpersonal } from '../data/verbUsage';
+import { noSubjectPronoun, onlyPersonsEnglish } from '../data/verbUsage';
 import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember';
 import { ExplainMistake } from '../components/ExplainMistake';
 import { Bar, ProgressRing, Sheet } from '../components/ui';
-import { bootRule, hasTense, personEnglish, personLabel, ROADMAP_TENSES, TENSES, TENSE_BY_ID, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, tensePattern, type Tense, type Verb } from '../data/verbs';
+import { bootRule, hasTense, personEnglish, personLabel, pronominalThing, ROADMAP_TENSES, TENSES, TENSE_BY_ID, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, tensePattern, type Tense, type Verb } from '../data/verbs';
 import { useSay, stopSpeaking } from '../hooks/useSpeech';
 import { VerbGrid } from './VerbGrid';
 import { VerbFamilies } from './VerbFamilies';
@@ -427,7 +427,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
         <div>
           <h2 className="mt-3 font-display text-3xl font-medium">
             <span className="text-ink-mute">{ex.pronoun}</span> <span className="inline-block min-w-[5ch] border-b-2 border-dashed border-ink/30">&nbsp;</span>
-            {verb.pronominal && <span className="text-ink-mute"> el café</span>} <span className="text-lg text-terracotta">({verb.inf} · {TENSES.find((t) => t.id === ex.tense)?.label.toLowerCase()})</span>
+            {verb.pronominal && <span className="text-ink-mute"> {pronominalThing(verb)}</span>} <span className="text-lg text-terracotta">({verb.inf} · {TENSES.find((t) => t.id === ex.tense)?.label.toLowerCase()})</span>
           </h2>
           <p className="mt-1 text-ink-mute">{personEnglish(verb, ex.person)}</p>
           <TypeInput locked={locked} verb={verb} answer={answer} card={cardKeyFor(ex)!} onHint={onHint} placeholder={t('Type the form')} onSubmit={(v) => onSubmit(conjResult(verb, ex.tense, ex.person, v, `${ex.pronoun} ${answer}`))} />
@@ -712,9 +712,9 @@ function VerbSheet({ verb, onClose, onPractise }: { verb: Verb | null; onClose: 
       <div className="grid gap-1.5">
         {persons.filter((p) => conjugate(verb, tense, p)).map((p) => {
           const f = conjugate(verb, tense, p);
-          // A weather verb has no subject: "llueve", shown as "it".
-          const none = verb.pronominal || isImpersonal(verb.inf);
-          const pron = verb.pronominal ? '' : none ? 'it' : personLabel(p);
+          // A weather verb or an event has no subject pronoun: "llueve", "ocurren", shown as "it" or "they".
+          const none = verb.pronominal || noSubjectPronoun(verb.inf);
+          const pron = verb.pronominal ? '' : onlyPersonsEnglish(verb.inf, p) ?? personLabel(p);
           return (
             <button key={p} onClick={() => say(`${none ? '' : personLabel(p).split(' ')[0]} ${f}`.trim())} className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-left ring-1 ring-ink/5 hover:ring-ink/20">
               <span className="text-ink-mute">{pron}</span>
@@ -748,7 +748,7 @@ function VerbSheet({ verb, onClose, onPractise }: { verb: Verb | null; onClose: 
 const GROUP_ORDER: Verb['group'][] = ['regular', 'stem-e-ie', 'stem-o-ue', 'stem-e-i', 'stem-u-ue', 'irregular-yo', 'irregular'];
 const GROUP_HINT: Record<Verb['group'], string> = {
   regular: 'they follow the pattern of their ending', 'stem-e-ie': 'quiero, but queremos', 'stem-o-ue': 'puedo, but podemos', 'stem-e-i': 'pido, but pedimos', 'stem-u-ue': 'juego, but jugamos',
-  'irregular-yo': 'only the yo form is special', irregular: 'learn these one by one',
+  'irregular-yo': 'in the present, only the yo form is special', irregular: 'learn these one by one',
 };
 
 /** One way of practising, as a card. */

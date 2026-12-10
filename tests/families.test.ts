@@ -5,7 +5,7 @@ import { VERB_BY_INF } from '../src/data/verbs';
 describe('verb families', () => {
   it('changes the stem inside the boot and nowhere else', () => {
     const yo: Record<string, string> = { querer: 'quiero', pensar: 'pienso', empezar: 'empiezo', entender: 'entiendo', cerrar: 'cierro', preferir: 'prefiero', sentir: 'siento', perder: 'pierdo', despertar: 'despierto', comenzar: 'comienzo',
-      poder: 'puedo', dormir: 'duermo', volver: 'vuelvo', encontrar: 'encuentro', contar: 'cuento', recordar: 'recuerdo', costar: 'cuesto', almorzar: 'almuerzo', mover: 'muevo', morir: 'muero',
+      poder: 'puedo', dormir: 'duermo', volver: 'vuelvo', encontrar: 'encuentro', contar: 'cuento', recordar: 'recuerdo', mostrar: 'muestro', almorzar: 'almuerzo', mover: 'muevo', morir: 'muero',
       pedir: 'pido', servir: 'sirvo', repetir: 'repito', vestir: 'visto', medir: 'mido' };
     const stems = FAMILIES.filter((f) => f.where === 'boot');
     expect(stems.flatMap((f) => f.verbs).map((v) => v.inf).sort()).toEqual(Object.keys(yo).sort());

@@ -238,15 +238,17 @@ describe('weather verbs have only "it"', () => {
 describe('the server keeps the same rules', () => {
   it('stretch homework and the lesson brief mirror src/data/verbUsage.ts', async () => {
     const { VERB_USAGE } = await import('../src/data/verbUsage');
-    const { NOT_SAID } = await import('../supabase/functions/_shared/adapt');
-    const { NOT_SAID_KEY, NOT_SAID_FORM } = await import('../supabase/functions/_shared/brief');
+    const { NOT_SAID, ONLY_PERSONS, NO_PROGRESSIVE_GERUNDS } = await import('../supabase/functions/_shared/adapt');
+    const { notSaidKey, NOT_SAID_FORM } = await import('../supabase/functions/_shared/brief');
     const client = Object.fromEntries(Object.entries(VERB_USAGE).filter(([, u]) => u.noTenses?.length).map(([inf, u]) => [inf, [...u.noTenses!].sort()]));
     const server = Object.fromEntries(Object.entries(NOT_SAID).map(([inf, t]) => [inf, [...(t ?? [])].sort()]));
     expect(server).toEqual(client);
+    expect(ONLY_PERSONS).toEqual(Object.fromEntries(Object.entries(VERB_USAGE).filter(([, u]) => u.persons).map(([inf, u]) => [inf, [...u.persons!]])));
+    expect([...NO_PROGRESSIVE_GERUNDS].sort()).toEqual(Object.values(VERB_USAGE).map((u) => u.gerund).filter(Boolean).sort());
     // Every card key the app drops, the brief drops too, and no other.
     for (const v of VERBS) for (const t of TENSES) for (let p = 0; p < 6; p++) {
       const key = verbKey(v.inf, t.id, p);
-      expect(NOT_SAID_KEY.test(key), key).toBe(notSaidRecord(key));
+      expect(notSaidKey(key), key).toBe(notSaidRecord(key));
     }
     for (const u of Object.values(VERB_USAGE)) if (u.gerund) expect(NOT_SAID_FORM.test(`estoy ${u.gerund}`)).toBe(true);
     for (const [inf, u] of Object.entries(VERB_USAGE)) if (u.gerund) expect(u.gerund).toBe(VERB_BY_INF[inf].gerund);
