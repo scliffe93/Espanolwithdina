@@ -23,7 +23,12 @@ export const AI_MODEL = 'claude-opus-5-5';
 export const AI_MONTHLY_LIMIT = 200;
 export const AI_MAX_FILES = 6;
 export const AI_MAX_TEXT = 40_000;
-export const AI_MAX_BYTES = 8 * 1024 * 1024;
+/** What one read may carry. The model's own limits are about 5 MB for a photo and 32 MB for a whole request once
+ *  encoded, and a long PDF costs by the page, so each is held well inside that. */
+export const AI_MAX_PDF_BYTES = 8 * 1024 * 1024;
+export const AI_MAX_IMAGE_BYTES = 3.5 * 1024 * 1024;
+export const AI_MAX_TOTAL_BYTES = 16 * 1024 * 1024;
+export const AI_MAX_PAGES = 15;
 export const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 export const WORKSHEET_SYSTEM = `You help a private Spanish teacher prepare homework inside her teaching app. She uploads her own material (worksheets, photos of a page, a typed task) for one adult learner whose first language is English. You read it and return a draft she will check and correct before the student sees anything.
@@ -111,5 +116,15 @@ export function parseDraft(answer: string): WorksheetDraft | null {
   try { return cleanDraft(JSON.parse(answer.slice(from, to + 1))); } catch { return null; }
 }
 
-/** Exercises that cannot be assigned as they stand: a gap or a choice with no answer to mark against. */
-export const needsAnswer = (it: DraftItem) => (it.kind === 'gap' || it.kind === 'choice') && !it.answer.trim();
+/** The options of a choice as the student gets them: trimmed, no blank lines, no repeats. */
+export const cleanOptions = (options: string[]) => [...new Set(options.map((o) => o.trim()).filter(Boolean))];
+
+/** Exercises that cannot be assigned as they stand: a gap with no answer, or a choice whose answer is not one of its options. */
+export const needsAnswer = (it: DraftItem) => (it.kind === 'gap' ? !it.answer.trim() : it.kind === 'choice' ? !cleanOptions(it.options).includes(it.answer.trim()) : false);
+
+/** A rough count of a PDF's pages from its own bytes (0 when the pages are packed where this cannot see them). */
+export function roughPdfPages(bytes: Uint8Array): number {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return (text.match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length;
+}

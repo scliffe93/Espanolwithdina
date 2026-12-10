@@ -16,8 +16,9 @@ import { MaterialBuilder } from './MaterialBuilder';
 import { VOCAB_PACKS } from '../../data/vocabPacks';
 import type { MaterialSet } from '../../lib/material';
 import { FilePicker } from '../../components/Files';
-import { AiWorksheet, StudentPreview, firstUnanswered, toMaterialItems } from './AiWorksheet';
-import { extractText, sourceKindOf } from '../../lib/extractText';
+import { AiWorksheet, StudentPreview, firstUnanswered, toMaterialItems, useAiReader } from './AiWorksheet';
+import { cleanOptions } from '../../../supabase/functions/_shared/worksheet';
+import { extractText, pdfPageCount, sourceKindOf } from '../../lib/extractText';
 import type { WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
 import { fileTitle } from '../../lib/platform/backend';
 import type { FileRef } from '../../lib/platform/types';
@@ -71,23 +72,29 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
   const [draft, setDraft] = useState<WorksheetDraft | null>(null);
   const [useExercises, setUseExercises] = useState(false);
   const [texts, setTexts] = useState<Record<string, string>>({});
+  const [pages, setPages] = useState<Record<string, number>>({});
   const [showPreview, setShowPreview] = useState(false);
   const [listQuery, setListQuery] = useState('');
   const own = mode === 'own';
   // Word and text files are read here, on this device, so the AI reader can be given their words.
   const keepText = (ref: FileRef, file: File) => {
     const kind = sourceKindOf(file);
+    // A PDF's pages are counted here: the AI reader leaves a long one out, because it is charged by the page.
+    if (kind === 'pdf') { pdfPageCount(file).then((n) => setPages((p) => ({ ...p, [ref.id]: n }))); return; }
     if (kind !== 'docx' && kind !== 'txt') return;
     extractText(file, { layout: true }).then((r) => setTexts((t) => ({ ...t, [ref.id]: r.text })), () => setTexts((t) => ({ ...t, [ref.id]: '' })));
   };
-  // The AI's draft fills the title and the instructions unless she has already written her own.
+  // A new read has come back. It fills the title and the instructions unless she has written her own (also while it
+  // was reading), and only on the own-homework side: a read that lands after she has moved to the list changes nothing there.
   const titleByAi = useRef(false); // a title she typed herself is never replaced
-  const takeDraft = (d: WorksheetDraft | null) => {
+  const [giveOriginal, setGiveOriginal] = useState(true);
+  const ai = useAiReader((d) => {
     setDraft(d);
-    if (!d) return;
+    setUseExercises(d.items.length > 0);
+    if (mode !== 'own') return;
     if (d.title && (!titleTouched || titleByAi.current)) { setTitle(d.title); setTitleTouched(true); titleByAi.current = true; }
     if (d.instructions) setInstructions((cur) => (cur.trim() ? cur : d.instructions));
-  };
+  });
   const exercises = own && useExercises && draft && draft.items.length ? draft.items : null;
   const track = (b: boolean) => setUploading((n) => Math.max(0, n + (b ? 1 : -1)));
 
@@ -116,8 +123,11 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
     setUploading(0);
     setDraft(null);
     titleByAi.current = false;
+    ai.reset();
+    setGiveOriginal(true);
     setUseExercises(false);
     setTexts({});
+    setPages({});
     setShowPreview(false);
     setListQuery('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,7 +155,8 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
       const allFiles = [...learning.map((f) => ({ ...f, role: 'learning' as const })), ...questions.map((f) => ({ ...f, role: 'questions' as const }))];
       const name = titleTouched && title.trim() ? title.trim() : first ? fileTitle(first.name) : 'Homework';
       // Exercises the AI drew out and she checked: done one at a time in the app and marked there.
-      if (exercises) return { kind: 'material', title: name, material: { title: name, excerpt: prompt.trim(), source: 'paste', words: 0, items: toMaterialItems(exercises) }, files: allFiles };
+      // The explanation always goes with them; her original file of questions only if she leaves that ticked.
+      if (exercises) return { kind: 'material', title: name, material: { title: name, excerpt: prompt.trim(), source: 'paste', words: 0, items: toMaterialItems(exercises) }, files: giveOriginal ? allFiles : allFiles.filter((f) => f.role === 'learning') };
       return { kind: 'written', title: titleTouched && title.trim() ? title.trim() : first ? fileTitle(first.name) : 'Homework', ...(prompt.trim() ? { prompt: prompt.trim() } : {}), files: [...learning.map((f) => ({ ...f, role: 'learning' as const })), ...questions.map((f) => ({ ...f, role: 'questions' as const }))] };
     }
     let a = template.build({
@@ -160,7 +171,7 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
     if (a.kind === 'vocabulary' && vocabVia !== 'review') a = { ...a, review: undefined, game: vocabVia };
     if (a.kind === 'material' && material) a = { ...a, material, title: titleTouched && title.trim() ? title.trim() : `From “${material.title}”` };
     return a;
-  }, [own, exercises, learning, questions, template, kind, verbs, effectiveScene, prompt, title, titleTouched, tense, minWords, vocabVia, material, packId]);
+  }, [own, exercises, giveOriginal, learning, questions, template, kind, verbs, effectiveScene, prompt, title, titleTouched, tense, minWords, vocabVia, material, packId]);
 
   const dueAt = useMemo(() => {
     if (!dueDate || !dueTime) return '';
@@ -194,10 +205,11 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
       return;
     }
     if (exercises) {
+      const bad = exercises.findIndex((it) => !it.prompt.trim() || (it.kind === 'gap' && !/_{2,}/.test(it.prompt)) || (it.kind === 'choice' && cleanOptions(it.options).length < 2)) + 1;
+      if (bad) return setError(`Question ${bad} is not finished: it needs its text${exercises[bad - 1].kind === 'gap' ? ' with ___ where the answer goes' : exercises[bad - 1].kind === 'choice' ? ' and at least two different options' : ''}.`);
       const n = firstUnanswered(exercises);
-      if (n) return setError(`Question ${n} has no answer yet. Add it, or change it to an open question.`);
-      const bad = exercises.findIndex((it) => !it.prompt.trim() || (it.kind === 'gap' && !/_{2,}/.test(it.prompt)) || (it.kind === 'choice' && it.options.filter((o) => o.trim()).length < 2)) + 1;
-      if (bad) return setError(`Question ${bad} is not finished: it needs its text${exercises[bad - 1].kind === 'gap' ? ' with ___ where the answer goes' : exercises[bad - 1].kind === 'choice' ? ' and at least two options' : ''}.`);
+      if (n) return setError(exercises[n - 1].kind === 'choice' ? `Question ${n}: choose the right answer from its options.` : `Question ${n} has no answer yet. Add it, or change it to an open question.`);
+      if (ai.busy) return setError('The AI reader is still reading. Wait for it to finish.');
     }
     if (!activity.title.trim()) return setError('Give the homework a title.');
     if (!own && kind === 'story' && !activity.sceneId) return setError('Choose a story chapter.');
@@ -260,9 +272,8 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
               </div>
               <AiWorksheet
                 files={[...learning.map((f) => ({ ...f, role: 'learning' as const })), ...questions.map((f) => ({ ...f, role: 'questions' as const }))]}
-                texts={texts} task={prompt} level={studentIds.length === 1 ? settings.data?.[studentIds[0]]?.maxLevel ?? undefined : undefined}
-                studentIds={studentIds} people={people}
-                uploading={uploading > 0} draft={draft} onDraft={takeDraft} use={useExercises} onUse={setUseExercises}
+                ai={ai} texts={texts} pages={pages} task={prompt}
+                uploading={uploading > 0} draft={draft} onDraft={setDraft} use={useExercises} onUse={setUseExercises} original={giveOriginal} onOriginal={setGiveOriginal}
               />
             </>
           )}
@@ -397,7 +408,7 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
           {own && (learning.length > 0 || hasWork) && <button type="button" className="btn-ghost" onClick={() => setShowPreview(!showPreview)} aria-expanded={showPreview} data-testid="hw-preview-toggle"><Icon name="eye" size={16} /> {showPreview ? 'Hide the student’s view' : 'See it as the student'}</button>}
           <button type="submit" className="btn-primary" disabled={busy || uploading > 0} data-testid="hw-assign-submit"><Icon name="send" size={16} /> {busy ? 'Sending…' : uploading ? 'Uploading…' : `${own && !hasWork ? 'Add to the learning bank of' : 'Assign to'} ${studentIds.length === 1 ? nameOf(people, studentIds[0]) : `${studentIds.length} students`}`}</button>
         </div>
-        {own && showPreview && <div className="lg:col-span-2"><StudentPreview title={activity.title} instructions={instructions} task={prompt} files={activity.files ?? []} items={exercises} /></div>}
+        {own && showPreview && <div className="lg:col-span-2"><StudentPreview title={activity.title} instructions={instructions} task={prompt} files={activity.files ?? []} items={activity.kind === 'material' ? activity.material?.items ?? [] : null} /></div>}
       </form>
       )}
     </Sheet>

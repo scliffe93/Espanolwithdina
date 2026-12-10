@@ -202,7 +202,6 @@ class CloudBackend implements PlatformBackend {
     // A server that has not had its update yet answers "not found": the feature is simply not there.
     return this.wrap(() => platformApi.ai<AiStatus>(this.token)).catch(() => ({ available: false, on: false, used: 0, limit: 0 }));
   }
-  async aiStudents(students: string[] | null) { this.assertTeacher(); return this.wrap(() => platformApi.aiStudents<AiStatus>(this.token, students)); }
   async aiSwitch(on: boolean) { this.assertTeacher(); return this.wrap(() => platformApi.aiSwitch<AiStatus>(this.token, on)); }
   async aiWorksheet(input: AiInput) { this.assertTeacher(); return this.wrap(() => platformApi.aiWorksheet<{ draft: WorksheetDraft; unread?: string[] } & AiStatus>(this.token, input)); }
   async resources(opts: { studentId?: string } = {}) {

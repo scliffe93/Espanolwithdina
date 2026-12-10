@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import { usePlatform } from '../lib/platform/context';
 import { fileProblem } from '../lib/platform/backend';
+import { shrinkPhoto } from '../lib/imageShrink';
 import { FILE_KIND_LABEL, fileKind, type FileRef } from '../lib/platform/types';
 
 // ───────────────────────────────────────────────────────────────
@@ -159,7 +160,8 @@ export function FilePicker({ id, files, onChange, onBusy, onLocal, button = 'Upl
     setError(null);
     onBusy?.(true);
     const problems: string[] = [];
-    for (const f of Array.from(chosen)) {
+    for (const original of Array.from(chosen)) {
+      const f = await shrinkPhoto(original); // a very large photo goes up as a lighter copy
       if (list.current.length >= 8) { problems.push('Eight files is the most for one homework.'); break; }
       const problem = fileProblem(f);
       if (problem) { problems.push(problem); continue; }

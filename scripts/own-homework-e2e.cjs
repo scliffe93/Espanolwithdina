@@ -118,42 +118,38 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(600);
   ok(/Question 1 has no answer yet/.test(await p.getByRole('alert').last().innerText()), 'a gap with no answer cannot be assigned');
   await p.getByTestId('ai-item-answer').nth(0).fill('Nosotros');
-  await p.getByTestId('ai-item-answer').nth(1).fill('Ella|ella');
+  await p.getByTestId('ai-item-answer').nth(1).fill('Él');
+  // The third becomes a choice. A blank line is not an option, and the right answer must be one of the options.
+  await p.getByLabel('Type of question 3').selectOption('choice'); await p.waitForTimeout(200);
+  await p.getByTestId('ai-item-options').fill('Ellos\nNosotros\n');
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(500);
+  ok(/Question 3: choose the right answer/.test(await p.getByRole('alert').last().innerText()), 'a choice with no right answer picked cannot be assigned');
+  await p.getByTestId('ai-item-answer').nth(2).selectOption('Ellos');
+  await p.getByTestId('ai-item-options').fill('Ellas\nNosotros\n'); await p.waitForTimeout(200);
+  ok((await p.getByTestId('ai-item-answer').nth(2).inputValue()) === '' && await p.getByTestId('ai-item-needs').isVisible(), 'changing the options away from the right answer clears it and says so');
+  await p.getByTestId('ai-item-options').fill('Ellos\nNosotros\n'); await p.getByTestId('ai-item-answer').nth(2).selectOption('Ellos');
+  // Going back to the two choices and returning keeps the checked draft: nothing is read again.
+  await p.getByTestId('hw-mode-back').click(); await p.waitForTimeout(300); await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(1500);
+  ok((await p.getByTestId('ai-item').count()) === 3 && (await p.getByTestId('ai-item-answer').nth(0).inputValue()) === 'Nosotros', 'leaving the form’s first step and coming back keeps the corrected draft');
   await p.getByTestId('hw-preview-toggle').click(); await p.waitForTimeout(500);
   ok((await p.getByTestId('preview-item').count()) === 3 && /somos de Leeds/.test(await p.getByTestId('student-preview-frame').innerText()), 'the student view shows the three questions');
+  ok((await p.getByTestId('preview-item').nth(2).locator('span[lang="es"]').count()) === 2, 'with two options on the choice, not a blank third');
+  ok(await p.getByTestId('preview-original').isVisible(), 'and the original worksheet, which the student is given too');
+  await p.getByTestId('ai-original').uncheck(); await p.waitForTimeout(300);
+  ok(!(await p.getByTestId('preview-original').count()), 'unless she unticks it (a file that shows the answers)');
+  await p.getByTestId('ai-original').check(); await p.waitForTimeout(200);
   const frame = await p.getByTestId('student-preview-frame').boundingBox();
   ok(Math.round(frame.width) === 375, 'at the width of a phone');
   await p.getByTestId('student-preview').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/own-7-ai.png', fullPage: true });
   await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
   ok(!(await p.getByTestId('hw-mode-back').count()), 'assigned');
-  // Kept to one student: on for Sam, nothing is read for Anneka.
+  // The teacher just uses it: no switch and no choice of students on her screen (those are the administrator's).
   await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
   await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);
-  ok(/every student/.test(await p.getByTestId('ai-for').innerText()), 'the AI reader says who it is used for: every student to begin with');
-  await p.getByTestId('ai-students-change').click(); await p.waitForTimeout(200);
-  await p.getByTestId('ai-student-sam').click(); await p.waitForTimeout(400);
-  ok(/Sam only/.test(await p.getByTestId('ai-for').innerText()), 'it can be kept to Sam only');
-  ok(await p.getByTestId('ai-student-sam').isDisabled(), 'the last student cannot be unticked by accident');
-  await p.getByTestId('ai-students-done').click(); await p.waitForTimeout(200);
-  await p.getByRole('group', { name: 'Students', exact: true }).getByRole('button', { name: 'Anneka' }).click(); await p.waitForTimeout(400);
-  ok(await p.getByTestId('ai-not-for').isVisible() && /only on for Sam, not for Anneka/.test(await p.getByTestId('ai-not-for').innerText()), 'with Anneka chosen it says it is only on for Sam');
-  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(1800);
-  ok(!(await p.getByTestId('ai-item').count()) && !(await p.getByTestId('ai-reader').count()), 'and her upload is not read');
-  await p.getByTestId('ai-add-student').click(); await p.waitForTimeout(2500);
-  ok((await p.getByTestId('ai-item').count()) === 3 && /Sam and Anneka only|Anneka and Sam only/.test(await p.getByTestId('ai-for').innerText()), 'adding Anneka turns it on for her and the upload is read');
-  await p.getByTestId('ai-students-change').click(); await p.waitForTimeout(200);
-  await p.getByTestId('ai-students-all').click(); await p.waitForTimeout(400);
-  ok(/every student/.test(await p.getByTestId('ai-for').innerText()), 'and it can go back to every student');
-  await p.screenshot({ path: OUT + '/own-7b-ai-students.png' });
-  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-  // Off switch.
-  await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
-  await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);
-  await p.getByTestId('ai-turn-off').click(); await p.waitForTimeout(500);
-  ok(await p.getByTestId('ai-off').isVisible(), 'the AI reader can be turned off');
-  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(1800);
-  ok(!(await p.getByTestId('ai-item').count()) && (await p.getByTestId('hw-questions-item').count()) === 1, 'when off, an upload is not read and the form works as before');
-  await p.getByTestId('ai-turn-on').click(); await p.waitForTimeout(400);
+  ok(await p.getByTestId('ai-reader').isVisible() && !(await p.getByTestId('ai-turn-off').count()) && !(await p.getByTestId('ai-students-change').count()), 'the teacher’s panel has no off switch and no choice of students');
+  await p.getByRole('group', { name: 'Students', exact: true }).getByRole('button', { name: 'Anneka' }).click(); await p.waitForTimeout(300);
+  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(2500);
+  ok((await p.getByTestId('ai-item').count()) === 3, 'it reads for any student: with Sam and Anneka chosen the upload is read');
   await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   // Sam does the AI-made exercises.
   await asActor(p, 'sam');
@@ -164,7 +160,18 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   ok(await p.getByTestId('material-files').isVisible() && (await p.getByTestId('file-page').count()) >= 1, 'he is shown the explanation first');
   await p.locator('[data-testid^="hw-start-"]').first().click(); await p.waitForTimeout(800);
   ok(await p.getByTestId('material-runner').isVisible(), 'then the exercises start');
+  ok(await p.getByTestId('material-files-again').isVisible(), 'with the teacher’s files still within reach');
   await p.screenshot({ path: OUT + '/own-8-ai-student.png', fullPage: true });
+  await p.getByTestId('material-typed').fill('nosotros'); await p.getByTestId('material-check').click(); await p.waitForTimeout(500);
+  ok(/Eso es/.test(await p.getByTestId('material-feedback').innerText()) && !(await p.getByTestId('material-accent').count()), 'a right answer is right');
+  await p.getByTestId('material-next').click(); await p.waitForTimeout(500);
+  await p.getByTestId('material-typed').fill('el'); await p.getByTestId('material-check').click(); await p.waitForTimeout(500);
+  ok(/Mind the accent/.test(await p.getByTestId('material-feedback').innerText()) && (await p.getByTestId('material-accent').innerText()) === 'Él', 'a missing accent counts as right but is pointed out');
+  await p.getByTestId('material-next').click(); await p.waitForTimeout(500);
+  ok((await p.getByRole('group', { name: 'Choose the answer' }).getByRole('button').count()) === 2, 'the choice shows its two options');
+  await p.getByRole('group', { name: 'Choose the answer' }).getByRole('button', { name: 'Ellos' }).click(); await p.waitForTimeout(500);
+  await p.getByTestId('material-next').click(); await p.waitForTimeout(1800);
+  ok(/3\/3 correct/.test(await p.getByTestId('hw-submitted').innerText()), 'and it hands in, three out of three');
 
   // The learning bank: always there.
   await p.goto(BASE + '#/student/learning'); await p.waitForTimeout(1500);

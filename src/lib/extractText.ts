@@ -97,6 +97,18 @@ async function fromDocx(buf: ArrayBuffer, layout = false): Promise<string> {
 }
 
 /** The document's text, capped at MAX_CHARS. Throws with a readable message when the file cannot be read. */
+/** How many pages a PDF has (0 when it cannot be opened). */
+export async function pdfPageCount(file: File): Promise<number> {
+  try {
+    const pdfjs = await import('pdfjs-dist');
+    const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+    return (await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise).numPages;
+  } catch {
+    return 0;
+  }
+}
+
 export async function extractText(file: File, opts: { layout?: boolean } = {}): Promise<{ text: string; kind: SourceKind; truncated: boolean }> {
   const kind = sourceKindOf(file);
   if (!kind) throw new Error('Use a PDF, a Word file (.docx) or a text file, or paste the text.');

@@ -277,6 +277,22 @@ export function dictationScore(given: string, expected: string): { ok: boolean; 
 }
 
 /** Human line for an item in result lists and the teacher's answer sheet. */
+const foldAnswer = (t: string) => t.trim().toLowerCase().replace(/[.,;:!?¡¿]+/g, '').replace(/\s+/g, ' ');
+// Accents off, but ñ kept: "ano" for "año" is another word, not a slip.
+const noAccents = (t: string) => foldAnswer(t).replace(/ñ/g, '\u0001').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u0001/g, 'ñ');
+/**
+ * A typed answer to a gap, against the right answer (alternatives separated by |). The right word with an accent
+ * missing or misplaced counts as right, as it does elsewhere in the app, but it is flagged so the student is shown
+ * the spelling and the teacher sees the slip.
+ */
+export function gapVerdict(answer: string, typed: string): { ok: boolean; accents: boolean; expected: string } {
+  const wanted = answer.split('|').map((a) => a.trim()).filter(Boolean);
+  const exact = wanted.find((w) => foldAnswer(w) === foldAnswer(typed));
+  if (exact) return { ok: true, accents: false, expected: exact };
+  const near = wanted.find((w) => noAccents(w) === noAccents(typed));
+  return near ? { ok: true, accents: true, expected: near } : { ok: false, accents: false, expected: wanted[0] ?? '' };
+}
+
 export function promptFor(item: MaterialItem): string {
   switch (item.kind) {
     case 'cloze': return `${item.before} ___ ${item.after}`.replace(/\s+/g, ' ').trim();

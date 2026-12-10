@@ -17,7 +17,7 @@
 //    overwrites; conflicts are returned to the client to merge.
 // ───────────────────────────────────────────────────────────────
 
-import { AI_MAX_BYTES, AI_MAX_FILES, AI_MAX_TEXT, AI_MODEL, AI_MONTHLY_LIMIT, WORKSHEET_SCHEMA, WORKSHEET_SYSTEM, parseDraft } from './worksheet.ts';
+import { AI_MAX_FILES, AI_MAX_IMAGE_BYTES, AI_MAX_PAGES, AI_MAX_PDF_BYTES, AI_MAX_TEXT, AI_MAX_TOTAL_BYTES, AI_MODEL, AI_MONTHLY_LIMIT, WORKSHEET_SCHEMA, WORKSHEET_SYSTEM, parseDraft, roughPdfPages } from './worksheet.ts';
 import { followUpFor, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
@@ -676,103 +676,112 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     }
 
     // ── the AI reader for the teacher's own homework ──
-    // One row holds the switch, this month's count and who it is for, so the feature can be turned off in the app,
-    // kept to chosen students, and can never run past the monthly limit, whatever the AI provider's account allows.
-    // `only` is null for every student, or the list of students it may be used for (an empty list is nobody: a
-    // limit never widens by itself, even when the one student it named has left).
+    // The teacher uses it for any student's homework and has nothing to manage. The switch is the administrator's
+    // (Admin page). Every read is a row in lwd_ai_reads, and this month's rows are the count against the monthly
+    // limit, so the reader stops at a set number of reads whatever the AI provider's account allows. Both live in
+    // tables of their own (migration 20261210000000) that no general record route can reach.
     if (path.startsWith('platform/ai')) {
       if (!isTeacher) throw new HttpError(403, 'forbidden', 'Only the teacher can use this.');
       const limit = config.ai?.monthlyLimit ?? AI_MONTHLY_LIMIT;
-      const month = iso(now()).slice(0, 7);
+      const monthStart = `${iso(now()).slice(0, 7)}-01T00:00:00.000Z`;
       const readState = async () => {
-        const rows = await db.query<{ data: unknown }>("select data from public.lwd_platform where id = 'ai-state' and kind = 'config'");
-        const d = rows[0] ? parseRow(rows[0]) : {};
-        return { on: d.on !== false, used: d.month === month ? Number(d.used) || 0 : 0, only: Array.isArray(d.only) ? (d.only as unknown[]).map(str).filter((x) => UUID.test(x)) : null };
+        const sw = await db.query<{ is_on: boolean }>('select is_on from public.lwd_ai_state where id = 1');
+        const n = await db.query<{ n: number | string }>('select count(*)::int as n from public.lwd_ai_reads where at >= $1', [monthStart]);
+        return { on: sw[0] ? sw[0].is_on !== false : true, used: Number(n[0]?.n ?? 0) };
       };
       type AiState = Awaited<ReturnType<typeof readState>>;
-      const writeState = (st: AiState) => db.query(
-        "insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ('ai-state', 'config', $1, $1, $2::jsonb, $3) on conflict (id) do update set data = excluded.data, updated_at = excluded.updated_at",
-        [user.id, JSON.stringify({ id: 'ai-state', ai: true, on: st.on, month, used: st.used, only: st.only }), iso(now())]);
-      const status = (st: AiState) => ({ available: !!config.ai, on: st.on, used: st.used, limit, students: st.only });
+      const status = (st: AiState) => ({ available: !!config.ai, on: st.on, used: st.used, limit });
 
       if (path === 'platform/ai' && method === 'GET') return { status: 200, json: status(await readState()) };
 
       if (path === 'platform/ai/switch' && method === 'POST') {
+        // Off and on is the administrator's decision (it is about what is spent); the teacher is not offered it.
+        if (!isAdmin) throw new HttpError(403, 'forbidden', 'Only the administrator can switch the AI reader on or off.');
         const b = await body(req);
-        const st = { ...(await readState()), on: b.on === true };
-        await writeState(st);
-        return { status: 200, json: status(st) };
-      }
-
-      if (path === 'platform/ai/students' && method === 'POST') {
-        // Who the AI reader may be used for: null for every student, or a list of the teacher's students.
-        const b = await body(req);
-        let only: string[] | null = null;
-        if (b.students !== null && b.students !== undefined) {
-          if (!Array.isArray(b.students) || b.students.length > 200) throw new HttpError(400, 'invalid', 'Choose the students from the list.');
-          only = [...new Set((b.students as unknown[]).map(str))];
-          for (const id of only) if (!(await studentExists(id))) throw new HttpError(400, 'invalid', 'One of those students could not be found.');
-        }
-        const st = { ...(await readState()), only };
-        await writeState(st);
-        return { status: 200, json: status(st) };
+        await db.query('insert into public.lwd_ai_state (id, is_on, updated_at, updated_by) values (1, $1, $2, $3) on conflict (id) do update set is_on = excluded.is_on, updated_at = excluded.updated_at, updated_by = excluded.updated_by', [b.on === true, iso(now()), user.id]);
+        return { status: 200, json: status(await readState()) };
       }
 
       if (path === 'platform/ai/worksheet' && method === 'POST') {
         if (!config.ai) throw new HttpError(503, 'ai_off', 'The AI reader is not set up yet.');
-        const st = await readState();
-        if (!st.on) throw new HttpError(403, 'ai_off', 'The AI reader is switched off.');
-        if (st.used >= limit) throw new HttpError(429, 'ai_limit', `The AI reader has reached this month’s limit of ${limit}. It starts again next month.`);
+        const gate = (st: AiState) => {
+          if (!st.on) throw new HttpError(403, 'ai_off', 'The AI reader is switched off.');
+          if (st.used >= limit) throw new HttpError(429, 'ai_limit', `The AI reader has reached this month’s limit of ${limit} reads. It starts again next month.`);
+        };
+        gate(await readState());
         const b = await body(req);
-        if (st.only) {
-          // Kept to chosen students: the read must be for them and nobody else, checked here so it cannot be got round.
-          const forIds = [...new Set((Array.isArray(b.studentIds) ? b.studentIds : []).map(str))];
-          if (!forIds.length || forIds.some((id) => !st.only!.includes(id))) throw new HttpError(403, 'ai_student', 'The AI reader is not switched on for this student.');
-        }
         const task = str(b.task).trim().slice(0, 2000);
-        const list = (Array.isArray(b.files) ? b.files : []).slice(0, AI_MAX_FILES) as Record<string, unknown>[];
+        const sentFiles = (Array.isArray(b.files) ? b.files : []) as Record<string, unknown>[];
+        const list = sentFiles.slice(0, AI_MAX_FILES);
         if (!task && !list.length) throw new HttpError(400, 'invalid', 'Upload a file or type the task first.');
         const content: Record<string, unknown>[] = [];
-        const unread: string[] = [];
+        // Files left out of the read, each with the reason, for the teacher (never sent to the model).
+        const unread: string[] = sentFiles.slice(AI_MAX_FILES, 40).map((f) => `${clip(f?.name, 120) || 'file'} (one read takes up to ${AI_MAX_FILES} files)`);
         const get = config.ai.fetch ?? fetch;
+        const mb = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
+        let total = 0;
         for (const f of list) {
           const id = str(f.id), name = clip(f.name, 120) || 'file', mime = str(f.mime), role = f.role === 'learning' ? 'LEARNING' : 'QUESTIONS';
           if (!FILE_ID.test(id) || !FILE_TYPES.includes(mime)) throw new HttpError(400, 'invalid', 'One of the files could not be used.');
           const given = str(f.text).slice(0, AI_MAX_TEXT);
           const direct = mime === 'application/pdf' ? 'document' : ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime) ? 'image' : null;
           let block: Record<string, unknown> | null = null;
+          let why = direct ? 'it could not be fetched' : /wordprocessingml|text\/plain/.test(mime) ? 'no text could be read from it' : 'the AI reads PDFs, photos (JPG, PNG), Word (.docx) and text files';
           if (direct && config.files) {
-            // The model reads a PDF or a photo itself (layout, tables, a scan), straight from the file store.
-            try {
-              const res = await get(await config.files.signDownload(id, 120));
-              const bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
-              if (bytes && bytes.length && bytes.length <= AI_MAX_BYTES) block = { type: direct, source: { type: 'base64', media_type: mime, data: base64(bytes) } };
-            } catch (e) { console.error('ai: file read failed', e); }
+            // The model reads a PDF or a photo itself (layout, tables, a scan), straight from the file store. A long
+            // PDF is charged by the page and a big photo is refused by the model, so both are left out with the reason.
+            const pages = Number(f.pages) || 0;
+            if (direct === 'document' && pages > AI_MAX_PAGES) why = `it has ${pages} pages and the AI reads PDFs of up to ${AI_MAX_PAGES}: upload just the pages you need`;
+            else {
+              try {
+                const res = await get(await config.files.signDownload(id, 120));
+                const bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+                const cap = direct === 'image' ? AI_MAX_IMAGE_BYTES : AI_MAX_PDF_BYTES;
+                if (!bytes || !bytes.length) why = 'it could not be fetched';
+                else if (bytes.length > cap) why = `it is ${mb(bytes.length)} and the AI reads ${direct === 'image' ? 'photos' : 'PDFs'} of up to ${mb(cap)}`;
+                else if (direct === 'document' && roughPdfPages(bytes) > AI_MAX_PAGES) why = `it has ${roughPdfPages(bytes)} pages and the AI reads PDFs of up to ${AI_MAX_PAGES}: upload just the pages you need`;
+                else if (total + bytes.length > AI_MAX_TOTAL_BYTES) why = `together the files are over ${mb(AI_MAX_TOTAL_BYTES)}: read fewer at once`;
+                else { total += bytes.length; block = { type: direct, source: { type: 'base64', media_type: mime, data: base64(bytes) } }; }
+              } catch (e) { console.error('ai: file read failed', e); }
+            }
           }
-          if (!block && given.trim()) block = { type: 'text', text: given };
-          if (!block) { unread.push(name); continue; }
+          if (!block && !direct && given.trim()) block = { type: 'text', text: given };
+          if (!block) { unread.push(`${name} (${why})`); continue; }
           // The file's name stays here: it often carries a student's name, and the model does not need it.
           content.push({ type: 'text', text: `File ${list.indexOf(f) + 1}, marked ${role}:` }, block);
         }
-        const readable = content.length > 0;
+        if (!content.length && !task) throw new HttpError(400, 'invalid', `Nothing could be read. ${unread.join('; ')}.`);
         if (task) content.push({ type: 'text', text: `The task the teacher typed: ${task}` });
-        if (str(b.level)) content.push({ type: 'text', text: `The student is working at level ${clip(b.level, 2)}.` });
-        if (!readable && !task) throw new HttpError(400, 'invalid', 'None of the files could be read. Upload a PDF, a photo or a Word file (.docx).');
         content.push({ type: 'text', text: 'Return the draft as JSON.' });
-        // Counted before the call, so a call that fails or is cut off still counts toward the limit.
-        await writeState({ ...st, used: st.used + 1 });
+        // Fetching the files takes a moment: the switch and the limit are looked at again just before anything is spent.
+        gate(await readState());
+        // Counted before the call, so a read that is cut off or times out still counts toward the limit. The count is
+        // taken and checked in one statement, so reads sent at the same moment cannot all slip under the limit.
+        const counted = await db.query<{ id: number | string }>('insert into public.lwd_ai_reads (user_id, at) select $1, $2 where (select count(*) from public.lwd_ai_reads where at >= $3) < $4 returning id', [user.id, iso(now()), monthStart, limit]);
+        if (!counted[0]) throw new HttpError(429, 'ai_limit', `The AI reader has reached this month’s limit of ${limit} reads. It starts again next month.`);
         let res: Awaited<ReturnType<AiClient['create']>>;
         try {
-          res = await config.ai.client.create({ model: config.ai.model ?? AI_MODEL, max_tokens: 16000, system: WORKSHEET_SYSTEM, messages: [{ role: 'user', content }], output_config: { effort: 'medium', format: { type: 'json_schema', schema: WORKSHEET_SCHEMA } } });
+          res = await config.ai.client.create({ model: config.ai.model ?? AI_MODEL, max_tokens: 10000, system: WORKSHEET_SYSTEM, messages: [{ role: 'user', content }], output_config: { effort: 'low', format: { type: 'json_schema', schema: WORKSHEET_SCHEMA } } });
         } catch (e) {
           console.error('ai: call failed', e);
-          const code = Number((e as { status?: number }).status);
-          throw new HttpError(502, 'ai_failed', code === 401 || code === 403 ? 'The AI reader’s key is not being accepted. Check the key in the server settings.' : code === 429 ? 'The AI reader is busy or out of credit. Try again in a minute.' : 'The AI reader could not be reached. Try again in a minute.');
+          const code = Number((e as { status?: number }).status), said = String((e as Error)?.message ?? '');
+          // The provider turned the request away before doing any work: nothing was charged, so it is not counted.
+          const turnedAway = [400, 401, 402, 403, 404, 413, 422, 429].includes(code);
+          if (turnedAway) await db.query('delete from public.lwd_ai_reads where id = $1', [counted[0].id]).catch(() => undefined);
+          const message = code === 402 || /credit balance|billing/i.test(said) ? 'The AI account is out of credit or has a billing problem. Tell the administrator.'
+            : code === 401 || code === 403 ? 'The AI reader’s key is not being accepted. Tell the administrator.'
+            : code === 404 ? 'The AI model is not available to this account. Tell the administrator.'
+            : code === 413 ? 'These files are too big for the AI reader together. Read fewer or smaller files.'
+            : code === 400 || code === 422 ? 'The AI could not take one of these files. Try a PDF, a clearer photo or fewer pages.'
+            : code === 429 ? 'The AI reader is busy, or the spending limit on the AI account has been reached. Try again in a few minutes.'
+            : /timed? ?out|timeout|abort/i.test(`${(e as Error)?.name ?? ''} ${said}`) ? 'The AI reader took too long. Try fewer pages, or read the questions on their own.'
+            : 'The AI service is busy. Try again in a minute.';
+          throw new HttpError(502, 'ai_failed', message);
         }
         if (res.stop_reason === 'refusal') throw new HttpError(422, 'ai_declined', 'The AI reader would not read this material. You can still assign it as it is.');
         const draft = parseDraft(res.content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join(''));
         if (!draft) throw new HttpError(502, 'ai_failed', res.stop_reason === 'max_tokens' ? 'That was too long for the AI reader. Try fewer pages.' : 'The AI reader gave an answer that could not be used. Try again.');
-        return { status: 200, json: { draft, unread, ...status({ ...st, used: st.used + 1 }) } };
+        return { status: 200, json: { draft, unread, ...status(await readState()) } };
       }
     }
 

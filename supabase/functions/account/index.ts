@@ -33,9 +33,13 @@ const files: FileStore | undefined = STORAGE.startsWith('http') && SERVICE_KEY ?
 
 // The AI reader: one Messages call per worksheet, through the official SDK. No key, no feature.
 const aiKey = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
-// One try again on a busy signal, and a time limit that keeps both tries inside the function's own limit.
-const anthropic = aiKey ? new Anthropic({ apiKey: aiKey, timeout: 70_000, maxRetries: 1 }) : null;
-const ai = anthropic ? { client: { create: (body) => anthropic.messages.create(body as never) as never } as AiClient, monthlyLimit: Number(Deno.env.get('AI_MONTHLY_LIMIT')) || undefined } : undefined;
+// The answer is streamed and gathered, so a long read is not dropped part-way, and it is never sent a second time by
+// itself: a retry would be a second charge. The time limit sits inside the function's own limit of about 150 seconds.
+const anthropic = aiKey ? new Anthropic({ apiKey: aiKey, timeout: 130_000, maxRetries: 0 }) : null;
+// AI_MONTHLY_LIMIT=0 is a real setting (no reads at all); only a missing or unreadable value falls back to the default.
+const limitSet = (Deno.env.get('AI_MONTHLY_LIMIT') ?? '').trim();
+const monthlyLimit = limitSet !== '' && Number.isFinite(Number(limitSet)) && Number(limitSet) >= 0 ? Math.floor(Number(limitSet)) : undefined;
+const ai = anthropic ? { client: { create: (body) => anthropic.messages.stream(body as never).finalMessage() as never } as AiClient, monthlyLimit } : undefined;
 
 const handler = createHandler(
   { query: (q, params = []) => sql.unsafe(q, params as never[]) as never },

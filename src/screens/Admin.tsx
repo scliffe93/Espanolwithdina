@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { PageHeader, Segmented, Sheet } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { dailySeries, errorBreakdown, todaySeconds } from '../lib/analytics';
+import type { AiStatus } from '../lib/platform/backend';
 import { adminApi, platformApi, type AdminOverview, type AdminUser, type ApiError, type ProblemReport } from '../lib/cloud';
 import { fmtDateTime, relative } from '../lib/platform/time';
 import type { ActivityEvent, Booking, Feedback, Homework, Person } from '../lib/platform/types';
@@ -66,6 +67,7 @@ export function Admin() {
       <div className="mb-4 overflow-x-auto scrollbar-none"><Segmented label="Admin section" value={tab} onChange={setTab} options={TABS} /></div>
       {error && <p role="alert" className="mb-4 rounded-xl bg-terracotta-50 px-3 py-2 text-sm text-terracotta-dark">{error}</p>}
       {!data && !error && <p className="text-sm text-ink-mute">Loading everything…</p>}
+      {tab === 'overview' && token && <AiCard token={token} />}
       {data && tab === 'overview' && <OverviewTab data={data} />}
       {data && tab === 'activity' && <ActivityTab data={data} />}
       {tab === 'problems' && token && <ProblemsTab token={token} />}
@@ -334,6 +336,38 @@ function ProblemsTab({ token }: { token: string }) {
         </ul>
       )}
       <p className="mt-3 text-xs text-ink-mute">Each report holds the problem, the page, the device type and who was logged in. It never holds a password or anyone’s answers. A page that stops also sends a notification to your phone, at most once an hour.</p>
+    </section>
+  );
+}
+
+/**
+ * The AI reader (it reads the teacher's own homework uploads): whether it is set up, this month's count against the
+ * server's limit, and the switch. The switch lives here only: the teacher uses the reader but does not manage it.
+ */
+function AiCard({ token }: { token: string }) {
+  const [st, setSt] = useState<AiStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // A server that has not had its update answers "not found": then there is nothing to show.
+  useEffect(() => { platformApi.ai<AiStatus>(token).then(setSt).catch(() => setSt(null)); }, [token]);
+  if (!st) return null;
+  const flip = async () => {
+    setBusy(true); setError(null);
+    try { setSt(await platformApi.aiSwitch<AiStatus>(token, !st.on)); } catch (e) { setError((e as ApiError).message); } finally { setBusy(false); }
+  };
+  return (
+    <section className="card mb-5 flex flex-wrap items-center gap-3 p-5" data-testid="admin-ai">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-white ${st.available && st.on ? 'bg-azul' : 'bg-ink-mute'}`} aria-hidden><Icon name="sparkle" size={18} /></span>
+      <div className="min-w-0 flex-1">
+        <h2 className="font-display text-xl font-semibold">AI reader <span className="font-sans text-sm font-semibold text-ink-soft" data-testid="admin-ai-state">· {!st.available ? 'not set up' : st.on ? 'on' : 'off'}</span></h2>
+        <p className="text-sm text-ink-soft">
+          {!st.available
+            ? 'No AI key is set on the server, so nothing can be read and nothing can be spent.'
+            : `Reads the teacher’s own homework uploads, for any student. ${st.used} of ${st.limit} reads used this month; it stops at the limit. Each read is charged by Anthropic.`}
+        </p>
+        {error && <p role="alert" className="mt-1 text-sm text-terracotta-dark">{error}</p>}
+      </div>
+      {st.available && <button type="button" className={st.on ? 'btn-ghost' : 'btn-primary'} onClick={flip} disabled={busy} data-testid="admin-ai-switch">{busy ? 'Saving…' : st.on ? 'Turn off' : 'Turn on'}</button>}
     </section>
   );
 }

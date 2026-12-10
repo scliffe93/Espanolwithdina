@@ -10,8 +10,7 @@ import { vocabKey } from '../../data/vocab';
 import { useSay } from '../../hooks/useSpeech';
 import { classifyVerbError, normalize, stripAccents } from '../../lib/answer';
 import { confetti, haptic, sfx } from '../../lib/fx';
-import { MATERIAL_KIND_LABEL, dictationScore, promptFor, type MaterialItem } from '../../lib/material';
-import { checkBlock } from '../../../supabase/functions/_shared/lesson';
+import { MATERIAL_KIND_LABEL, dictationScore, gapVerdict, promptFor, type MaterialItem } from '../../lib/material';
 import { usePlatform } from '../../lib/platform/context';
 import { relative } from '../../lib/platform/time';
 import type { Homework, ResultItem } from '../../lib/platform/types';
@@ -70,21 +69,27 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
   };
 
   const next = async () => {
-    setAnswer(null);
-    setTyped('');
-    setBuilt([]);
-    setTiles([]);
-    if (i + 1 < items.length) { setI(i + 1); return; }
-    // Finished: score over the auto-scored items, then submit.
+    if (i + 1 < items.length) {
+      setAnswer(null);
+      setTyped('');
+      setBuilt([]);
+      setTiles([]);
+      setI(i + 1);
+      return;
+    }
+    // Finished: score over the auto-scored items, then submit. The last answer stays on screen while it is sent, so
+    // "Submitting…" and any error are seen, and trying again never asks for the answer a second time.
     const scored = results.current.filter((r) => !r.prompt.startsWith('Q: '));
     const correct = scored.filter((r) => r.correct).length;
     const questions = results.current.length - scored.length;
-    const summary = `${correct}/${scored.length} correct${questions ? ` · ${questions} answer${questions === 1 ? '' : 's'} for Dina to mark` : ''}`;
+    const forDina = `${questions} answer${questions === 1 ? '' : 's'} for Dina to mark`;
+    const summary = scored.length ? `${correct}/${scored.length} correct${questions ? ` · ${forDina}` : ''}` : forDina;
     if (!backend) return;
     setBusy(true);
     setError(null);
     try {
-      await backend.submitHomework(h.id, { completedAt: new Date().toISOString(), score: scored.length ? correct / scored.length : 1, attempts: scored.length, correct, summary, items: results.current.slice(0, 60) });
+      // With nothing the app could mark (open questions only) there is no score: the mark is the teacher's to give.
+      await backend.submitHomework(h.id, { completedAt: new Date().toISOString(), ...(scored.length ? { score: correct / scored.length } : {}), attempts: scored.length, correct, summary, items: results.current.slice(0, 60) });
       bump();
       setDone(summary);
       sfx.win();
@@ -207,7 +212,7 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
           <div>
             <p className="text-sm text-ink-mute">Type the missing word or words.</p>
             <p lang="es" className="mt-1 font-display text-2xl font-semibold leading-snug">{item.sentence}</p>
-            <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (answer || !typed.trim()) return; check(checkBlock({ id: 'hw', type: 'gap', title: '', body: item.sentence, answer: item.answer, open: true }, typed) === true, typed.trim(), item.answer.split('|')[0].trim()); }}>
+            <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (answer || !typed.trim()) return; const v = gapVerdict(item.answer, typed); record(item, { ok: v.ok, given: typed.trim(), expected: v.expected, ...(v.accents ? { note: 'accents' } : {}) }); }}>
               <input lang="es" className="input min-w-0 flex-1 text-lg" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!!answer} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Tu respuesta…" data-testid="material-typed" />
               <button type="submit" className="btn-primary" disabled={!!answer || !typed.trim()} data-testid="material-check">Check</button>
             </form>
@@ -231,9 +236,15 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
           </div>
         )}
       </div>
+      {(h.activity.files ?? []).length > 0 && (
+        <details className="mt-4 rounded-2xl bg-cream-50 p-3 ring-1 ring-ink/5" data-testid="material-files-again">
+          <summary className="cursor-pointer text-sm font-semibold">Your teacher’s files</summary>
+          <div className="mt-2 grid gap-2">{(h.activity.files ?? []).map((f) => <FileCard key={f.id} file={f} label={f.role === 'learning' ? 'Explanation' : 'Worksheet'} />)}</div>
+        </details>
+      )}
       {answer && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-2xl p-4 ${answer.ok === null ? 'bg-azul-50' : answer.ok ? 'bg-olive-50' : 'bg-terracotta-50'}`} role="status" data-testid="material-feedback">
-          <p className="font-semibold">{answer.ok === null ? 'Saved for Dina.' : answer.ok ? '¡Eso es!' : 'Not quite.'}{answer.ok === false && answer.expected && <> The answer is: <span lang="es" className="font-display text-lg">{answer.expected}</span></>}</p>
+          <p className="font-semibold">{answer.ok === null ? 'Saved for Dina.' : answer.ok ? '¡Eso es!' : 'Not quite.'}{answer.ok === false && answer.expected && <> The answer is: <span lang="es" className="font-display text-lg">{answer.expected}</span></>}{answer.ok && answer.note === 'accents' && answer.expected && <> Mind the accent: <span lang="es" className="font-display text-lg" data-testid="material-accent">{answer.expected}</span></>}</p>
           <button className="btn-dark mt-3" onClick={next} disabled={busy} autoFocus data-testid="material-next">{busy ? 'Submitting…' : i + 1 < items.length ? 'Next' : 'Finish and send to Dina'} <Icon name="arrowRight" size={16} /></button>
           {error && <p role="alert" className="mt-2 text-sm text-terracotta-dark">{error}</p>}
         </motion.div>
