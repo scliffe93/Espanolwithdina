@@ -35,7 +35,6 @@ describe('present or preterite, from the sentence (hablamos, cenamos, vivimos)',
     ['Mi familia y yo vivimos en Sevilla desde 2015.', 'vivimos'],
     ['Una vez al mes cenamos en un restaurante.', 'cenamos'],
     ['Mañana cenamos con mis padres en su casa.', 'cenamos'],
-    ['Mi madre dice que hablamos demasiado.', 'hablamos'], // dice: a clear present
     ['Hace mucho calor y hablamos poco.', 'hablamos'], // the weather "hace", not "hace dos años"
   ])('present: %s', (sentence, form) => expect(when(sentence, form)).toBe('present'));
 
@@ -64,6 +63,13 @@ describe('present or preterite, from the sentence (hablamos, cenamos, vivimos)',
     ['Hace dos años que vivimos aquí.', 'vivimos'], // "hace … que" can go with either
     ['El año pasado cada día hablamos con él.', 'hablamos'], // the time words disagree
     ['Desde 2015 hasta 2018 vivimos en Sevilla.', 'vivimos'], // a stretch that may be over
+    ['Mi madre dice que hablamos demasiado.', 'hablamos'], // after "que" the tense can differ ("dice que hablamos ayer")
+    ['Creo que ganamos el partido por dos goles.', 'ganamos'], // "creo" says nothing about "ganamos"
+    ['No recuerdo dónde dejamos las llaves del coche.', 'dejamos'],
+    ['Hoy trabajamos en casa, pero ayer trabajamos en la oficina.', 'trabajamos'], // its own clause has "hoy"
+    ['Este año vivimos en Madrid, pero el año pasado vivimos en Lima.', 'vivimos'], // "este año": either
+    ['Esta noche cenamos en casa porque anoche cenamos fuera.', 'cenamos'],
+    ['En 2099 viajamos a Japón con toda la familia.', 'viajamos'], // a year still to come
   ])('cannot say: %s', (sentence, form) => expect(when(sentence, form)).toBeNull());
 
   it('reads the form’s own clause first: "Siempre hablamos de lo que pasó ayer" is present', () => {
@@ -113,7 +119,8 @@ describe('viste: ver in the past or vestir in the present', () => {
     expect(reading('¿Viste la película ayer?', 'viste')).toEqual(['ver preterite 1']);
     expect(reading('Mi hija se viste sola todas las mañanas.', 'viste')).toEqual(['vestir present 2']);
     expect(reading('Mi hija se viste sola.', 'viste')).toEqual(['vestir present 2']); // "se" alone settles it
-    expect(reading('¿Te viste en el espejo?', 'viste')).toEqual(['ver preterite 1']); // te goes with tú: what you saw
+    expect(reading('¿Te viste en el espejo?', 'viste')).toEqual([]); // "you saw yourself" or "she dresses you": nothing says
+    expect(reading('Tu madre te viste cada mañana antes del colegio.', 'viste')).toEqual(['vestir present 2']); // "cada mañana" settles it
     expect(reading('Viste a tu hermano en la fiesta.', 'viste')).toEqual([]); // nothing says which
   });
   it('is never a vestir gap with Present ticked in a past question, nor counted as ver in a present one', () => {
@@ -205,5 +212,29 @@ describe('a set saved before: the runner reads each gap again', () => {
     const built = clozes(text);
     expect(built.length).toBeGreaterThanOrEqual(5);
     for (const c of built) expect(clozeReading(c), c.answer).toEqual({ inf: c.inf, tense: c.tense, person: c.person });
+  });
+});
+
+describe('cautious readings (review of the first version)', () => {
+  it('reads the second clause on its own when the first has a time of its own', () => {
+    const s = analyseSentence('Este año vivimos en Madrid, pero el año pasado vivimos en Lima.');
+    const hs = s.hits.map((x, j) => [x.form, j] as const).filter(([f]) => f === 'vivimos').map(([, j]) => j);
+    expect(hs.map((j) => presentOrPreterite(s, j))).toEqual([null, 'preterite']);
+  });
+  it('still uses the other verbs when nothing between them can change the tense', () => {
+    expect(when('Llegamos a Madrid y fuimos directamente al hotel.', 'llegamos')).toBe('preterite');
+    expect(when('Mi padre hace mucho trabajo en casa y cenamos tarde.', 'cenamos')).toBe('present'); // not "hace mucho" = ago
+  });
+  it('keeps usted commands joined by "y", or after a comma, as commands', () => {
+    expect(reading('Abra el libro y lea el texto en voz alta.', 'lea')[0]).toBe('leer imperative 2');
+    expect(reading('Hable con su jefe y pida un día libre.', 'pida')[0]).toBe('pedir imperative 2');
+    expect(reading('Si ve algo que le parece raro, llame a la policía.', 'llame')[0]).toBe('llamar imperative 2');
+    expect(reading('Por favor venga a mi oficina.', 'venga')[0]).toBe('venir imperative 2');
+    expect(reading('¡Que tenga un buen día!', 'tenga')).toEqual(['tener subjunctive 2']); // a wish for usted
+    expect(reading('Espero que mi hermana tenga mucha suerte.', 'tenga')).toEqual(['tener subjunctive 2']);
+  });
+  it('does not take an object pronoun, or a later subject, for the subject of tenía', () => {
+    for (const t of ['Te llamé porque tenía una pregunta para ti.', 'Lo hice ayer porque tenía tiempo libre.', 'Le escribí una carta porque tenía muchas ganas de verla.', 'Cuando tenía diez años, mi familia vivía en Lima.'])
+      expect(reading(t, 'tenía'), t).toEqual(['tener imperfect 0']);
   });
 });
