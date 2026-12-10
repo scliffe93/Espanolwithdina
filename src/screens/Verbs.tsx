@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember';
 import { Bar, ProgressRing, Sheet } from '../components/ui';
-import { personLabel, PERSONS_EN, ROADMAP_TENSES, TENSES, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, type Tense, type Verb } from '../data/verbs';
+import { bootRule, personLabel, PERSONS_EN, ROADMAP_TENSES, TENSES, TENSE_BY_ID, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, tensePattern, type Tense, type Verb } from '../data/verbs';
 import { useSay, stopSpeaking } from '../hooks/useSpeech';
 import { VerbGrid } from './VerbGrid';
 import { VerbFamilies } from './VerbFamilies';
@@ -27,17 +27,19 @@ import { confetti, haptic, sfx } from '../lib/fx';
 import { logIssue } from '../lib/diagnostics';
 import { useHomeworkCompletion } from '../lib/platform/homework';
 import { useLevelAccess } from '../lib/platform/useLevelAccess';
-import { GRAMMAR_MODES, type GrammarMode } from '../data/grammar';
+import { GRAMMAR_MODES, GRAMMAR_MODE_BY_ID, type GrammarMode } from '../data/grammar';
 import type { FocusTag } from '../lib/platform/types';
 import type { ErrorCategory } from '../types';
 import type { Grade } from '../lib/srs';
 
 const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ñ', 'ü'];
 
-function memoryFor(verb: Verb, answer: string, key: string): MemorySource {
+/** "Help me remember" for a verb question (exported for tests). The stem, the boot and the verb's note are about the present. */
+export function memoryFor(verb: Verb, tense: Tense, answer: string, key: string): MemorySource {
   const pattern =
+    tense !== 'present' ? tensePattern(verb, tense, answer) :
     verb.group === 'regular' ? `Regular ${verb.inf.slice(-2)} verb — keep the stem "${verb.inf.slice(0, -2)}-" and add the ending.` :
-    verb.group.startsWith('stem') ? `${groupLabel(verb.group)} — the "boot": yo, tú, él and ellos change; nosotros and vosotros don't.` :
+    verb.group.startsWith('stem') ? bootRule(verb) :
     `${groupLabel(verb.group)}. ${verb.note ?? ''}`.trim();
   return { key, answer, en: verb.en, origin: verb.origin, trick: verb.trick, pattern };
 }
@@ -112,6 +114,14 @@ function loadSaved(): SavedSession | null {
 }
 function clearSaved() { try { sessionStorage.removeItem(SAVED); } catch { /* ignore */ } }
 
+/** What a session practised, as its results card and the activity feed name it: a grammar drill by its name ("Preterite vs imperfect"), not the gym's tense. */
+export function sessionLabel(exercises: Exercise[], tense: Tense): string {
+  const first = exercises[0];
+  if (exercises.some((e) => e.kind === 'serEstar')) return GRAMMAR_MODE_BY_ID['ser-estar'].label; // with a couple of ser / estar forms mixed in
+  if (first?.kind === 'grammar' && exercises.every((e) => e.kind === 'grammar' && e.mode === first.mode)) return GRAMMAR_MODE_BY_ID[first.mode].label;
+  return TENSE_BY_ID[tense]?.label ?? tense;
+}
+
 function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exercises: Exercise[]; tense: Tense; onExit: () => void; onAgain?: () => void; resume?: { i: number; log: LogRow[] } }) {
   const { t, stage } = useT();
   const { state, update } = useStore();
@@ -177,7 +187,7 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
     else {
       update((s) => completeLesson(s));
       setDone(true);
-      if (!hw.isHomework) hw.log('practice', `Verb session: ${log.filter((l) => l.correct).length}/${log.length} correct (${tense})`);
+      if (!hw.isHomework) hw.log('practice', `Verb session: ${log.filter((l) => l.correct).length}/${log.length} correct (${sessionLabel(initial, tense).toLowerCase()})`);
       if (hw.isHomework) {
         const correct = log.filter((l) => l.correct).length;
         const cats = [...new Set(log.filter((l) => !l.correct && l.category).map((l) => CATEGORY_LABEL[l.category!]))];
@@ -200,7 +210,7 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
             <span className="font-display text-2xl font-semibold">{Math.round((correct / Math.max(1, log.length)) * 100)}%</span>
           </ProgressRing>
           <h2 className="mt-3 text-3xl font-semibold">{correct === log.length ? '¡Perfecto!' : correct / log.length > 0.7 ? '¡Muy bien!' : 'Buen trabajo'}</h2>
-          <p className="text-ink-soft">{correct} of {log.length} correct · {[...new Set(log.map((l) => l.verb))].length} verbs · {TENSES.find((t) => t.id === tense)?.label}</p>
+          <p className="text-ink-soft">{correct} of {log.length} correct · {[...new Set(log.map((l) => l.verb))].length} verbs · {sessionLabel(initial, tense)}</p>
           {cats.size > 0 && (
             <div className="mt-5 grid gap-2 text-left">
               {[...cats.entries()].map(([c, n]) => (
@@ -267,7 +277,7 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
             {result.category && !result.correct && !(result.category === 'other' && result.explain) && <p className="mt-2 text-sm"><b>{CATEGORY_LABEL[result.category]}.</b> {CATEGORY_TIP[result.category]}</p>}
             {result.explain && <p className="mt-2 text-sm text-ink-soft">{result.explain}</p>}
             {!result.correct && verb && cardKeyFor(ex) && (
-              <div className="mt-3"><HelpMeRemember source={memoryFor(verb, result.expected, cardKeyFor(ex)!.key)} /></div>
+              <div className="mt-3"><HelpMeRemember source={memoryFor(verb, cardKeyFor(ex)!.tense, result.expected, cardKeyFor(ex)!.key)} /></div>
             )}
             <div className="mt-4 flex flex-wrap gap-2">
               {result.sayText && <button className="ctrl" onClick={() => say(result.sayText!)}><Icon name="volume" size={16} /> {t('Listen')}</button>}
@@ -304,7 +314,7 @@ function AccentBar({ onInsert }: { onInsert: (c: string) => void }) {
   );
 }
 
-function TypeInput({ onSubmit, locked, placeholder, verb, answer, cardKey, onHint }: { onSubmit: (v: string) => void; locked: boolean; placeholder: string; verb: Verb; answer: string; cardKey: string; onHint: () => void }) {
+function TypeInput({ onSubmit, locked, placeholder, verb, answer, card, onHint }: { onSubmit: (v: string) => void; locked: boolean; placeholder: string; verb: Verb; answer: string; card: { key: string; tense: Tense }; onHint: () => void }) {
   const { t } = useT();
   const [v, setV] = useState('');
   const ref = useRef<HTMLInputElement>(null);
@@ -365,7 +375,7 @@ function TypeInput({ onSubmit, locked, placeholder, verb, answer, cardKey, onHin
       {!locked && <AccentBar onInsert={insert} />}
       {!locked && (
         <div className="mt-3">
-          {showHelp ? <HelpMeRemember source={memoryFor(verb, answer, cardKey)} onHintUsed={onHint} onReveal={() => onSubmit('')} /> : <button type="button" className="ctrl" onClick={() => setShowHelp(true)}><Icon name="bulb" size={16} /> {t('Help me remember')}</button>}
+          {showHelp ? <HelpMeRemember source={memoryFor(verb, card.tense, answer, card.key)} onHintUsed={onHint} onReveal={() => onSubmit('')} /> : <button type="button" className="ctrl" onClick={() => setShowHelp(true)}><Icon name="bulb" size={16} /> {t('Help me remember')}</button>}
         </div>
       )}
     </form>
@@ -415,7 +425,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
             {verb.pronominal && <span className="text-ink-mute"> el café</span>} <span className="text-lg text-terracotta">({verb.inf} · {TENSES.find((t) => t.id === ex.tense)?.label.toLowerCase()})</span>
           </h2>
           <p className="mt-1 text-ink-mute">{PERSONS_EN[ex.person]}</p>
-          <TypeInput locked={locked} verb={verb} answer={answer} cardKey={cardKeyFor(ex)!.key} onHint={onHint} placeholder={t('Type the form')} onSubmit={(v) => onSubmit(conjResult(verb, ex.tense, ex.person, v, `${ex.pronoun} ${answer}`))} />
+          <TypeInput locked={locked} verb={verb} answer={answer} card={cardKeyFor(ex)!} onHint={onHint} placeholder={t('Type the form')} onSubmit={(v) => onSubmit(conjResult(verb, ex.tense, ex.person, v, `${ex.pronoun} ${answer}`))} />
         </div>
       );
     }
@@ -429,7 +439,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
             <p className="mt-2 text-ink-mute">{ex.example.en}</p>
             <p className="mt-1 text-sm text-terracotta">({verb.inf})</p>
           </div>
-          <TypeInput locked={locked} verb={verb} answer={pe.answer} cardKey={cardKeyFor(ex)!.key} onHint={onHint} placeholder={t('Fill the gap')} onSubmit={(v) => {
+          <TypeInput locked={locked} verb={verb} answer={pe.answer} card={cardKeyFor(ex)!} onHint={onHint} placeholder={t('Fill the gap')} onSubmit={(v) => {
             const res = checkAnswer(v, [pe.answer]);
             const category = v ? classifyVerbError(verb, 'present', ex.person, v) : ('other' as ErrorCategory);
             const r = res === 'wrong' && slip(v, pe.answer, category)
