@@ -46,6 +46,8 @@ export const ONLY_PERSONS: Record<string, number[] | undefined> = {
 };
 /** Gerunds of the verbs with no present progressive, to spot an old saved answer such as "estoy sabiendo". */
 export const NO_PROGRESSIVE_GERUNDS = ['estando', 'sabiendo', 'queriendo', 'prefiriendo', 'poseyendo', 'pudiendo', 'necesitando', 'debiendo', 'valiendo', 'perteneciendo', 'careciendo', 'soliendo'];
+/** gustar-type verbs: every form has its pronoun (me duele). Mirrors `pronominal` in src/data (a test keeps them the same). */
+export const PRONOMINAL = ['doler', 'gustar'];
 /** Lowest level each tense is recommended from (mirrors TENSES in src/data/verbs.ts). */
 const TENSE_MIN_LEVEL: Record<string, string> = { present: 'A1', progressive: 'A2', perfect: 'A2', preterite: 'A2', imperfect: 'A2', imperative: 'A2', future: 'B1', conditional: 'B1', subjunctive: 'B1', pluperfect: 'B1', 'negative-imperative': 'B1', 'imperfect-subjunctive': 'B2', 'perfect-subjunctive': 'B2', 'pluperfect-subjunctive': 'B2', 'conditional-perfect': 'B2', 'future-perfect': 'B2' };
 
@@ -76,9 +78,13 @@ export function followUpFor(h: AdaptHomework, nowIso: string, id: string, opts: 
     if (!next) return null;
     const tense = next;
     if (opts.maxLevel && LEVELS.indexOf(TENSE_MIN_LEVEL[tense] ?? 'A1') > LEVELS.indexOf(opts.maxLevel)) return null;
+    // The title names the verbs ("Verb gym: estar, querer, hablar"): the ones left out go from it too.
+    const kept = given?.filter((v) => !lacks(v, tense));
+    let title = h.activity.title.replace(/\(([a-z -]+)\)\s*$/i, '').trim();
+    if (given && kept && kept.length < given.length) title = title.replace(given.join(', '), kept.join(', '));
     return {
       id, teacherId: h.teacherId, studentId: h.studentId, status: 'assigned', assignedAt: nowIso, dueAt: due(3),
-      activity: { ...h.activity, tense, ...(given ? { verbs: given.filter((v) => !lacks(v, tense)) } : {}), title: `Stretch: ${h.activity.title.replace(/\(([a-z -]+)\)\s*$/i, '').trim()} (${tense})` },
+      activity: { ...h.activity, tense, ...(kept ? { verbs: kept } : {}), title: `Stretch: ${title} (${tense})` },
       instructions: `${Math.round(score * 100)}% — excellent. Same verbs, next tense.`,
       plan: { week: h.plan.week, goal: h.plan.goal, adaptive: 'stretch', sourceId: h.id },
     };

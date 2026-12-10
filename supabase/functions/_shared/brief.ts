@@ -10,7 +10,7 @@ export interface BriefDay {
   verbsPracticed?: string[];
   mistakes?: { at?: number; key?: string; category?: string; expected?: string; context?: string }[];
 }
-import { NOT_SAID, NO_PROGRESSIVE_GERUNDS, ONLY_PERSONS } from './adapt.ts';
+import { NOT_SAID, NO_PROGRESSIVE_GERUNDS, ONLY_PERSONS, PRONOMINAL } from './adapt.ts';
 
 // A mistake on a form Spanish does not use (estar or saber in the present progressive, "yo" of llover or ocurrir),
 // saved before the app stopped teaching it. Mirrors notSaidRecord in src/data/verbUsage.ts (a test keeps them the
@@ -20,6 +20,15 @@ export function notSaidKey(key: string): boolean {
   if (!m) return false;
   const only = ONLY_PERSONS[m[1]];
   return !!NOT_SAID[m[1]]?.includes(m[2]) || (!!only && !only.includes(Number(m[3])));
+}
+/**
+ * A saved answer for a gustar-type verb with no pronoun in it: an old "duelo" or "dueles" from before doler worked like
+ * gustar. The app drops these, and any other answer that is no longer the verb's form, when it next loads
+ * (staleVerbAnswer in src/data/verbs.ts); the server cannot conjugate, so it catches this case.
+ */
+export function staleKeyAnswer(key: string, expected: string): boolean {
+  const m = key.match(/^verb:(.+)\|[\w-]+\|\d$/);
+  return !!m && PRONOMINAL.includes(m[1]) && !/(^|[^a-záéíóúñü])(me|te|le|nos|os|les)\s/i.test(expected.trim());
 }
 export const NOT_SAID_FORM = new RegExp(`(^|[^a-záéíóúñü])est(?:oy|ás|as|á|a|amos|áis|ais|án|an)\\s+(?:${NO_PROGRESSIVE_GERUNDS.join('|')})(?![a-záéíóúñü])`, 'i');
 
@@ -72,7 +81,7 @@ export function lessonBrief(days: Record<string, BriefDay> | null | undefined, h
   const byVerb = new Map<string, number>();
   for (const d of inWindow) for (const m of d.mistakes ?? []) {
     if (typeof m.at === 'number' && m.at < from) continue;
-    if ((m.key && notSaidKey(m.key)) || (m.expected && NOT_SAID_FORM.test(m.expected))) continue;
+    if ((m.key && notSaidKey(m.key)) || (m.expected && NOT_SAID_FORM.test(m.expected)) || (m.key && m.expected && staleKeyAnswer(m.key, m.expected))) continue;
     const c = m.category || 'other';
     const row = byCat.get(c) ?? { count: 0, examples: [] };
     row.count++;

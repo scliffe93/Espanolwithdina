@@ -298,14 +298,17 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
 // ─────────────────────────── Exercise views ───────────────────────────
 
 /**
- * What the phone heard, tidied for checking. People say the pronoun too ("yo hablo"), and speech recognition adds
- * capitals and full stops, so those are dropped; if any of its guesses is the right answer, that guess is used.
+ * What the phone heard, tidied for checking. People say the pronoun too ("yo hablo"), or the subject the card shows
+ * ("el accidente ocurrió", passed as `subject`), and speech recognition adds capitals and full stops, so those are
+ * dropped; if any of its guesses is the right answer, that guess is used.
  */
-export function bestHeard(alternatives: string[], answer: string): string {
+export function bestHeard(alternatives: string[], answer: string, subject = ''): string {
   const clean = (t: string) => t.trim().replace(/[.,;:!?¡¿]+/g, '').replace(/\s+/g, ' ').toLowerCase();
   const pron = /^(yo|tú|tu|él|el|ella|usted|nosotros|nosotras|vosotros|vosotras|ellos|ellas|ustedes|vos)\s+/;
+  const subj = clean(subject);
+  const drop = (c: string) => (subj && normalize(c).startsWith(normalize(subj) + ' ') ? c.split(' ').slice(subj.split(' ').length).join(' ') : c.replace(pron, ''));
   const want = clean(answer);
-  const tries = alternatives.flatMap((a) => { const c = clean(a); return [c, c.replace(pron, '')]; }).filter(Boolean);
+  const tries = alternatives.flatMap((a) => { const c = clean(a); return [c, drop(c)]; }).filter(Boolean);
   return tries.find((t) => t === want) ?? tries.find((t) => normalize(t) === normalize(want)) ?? tries[1] ?? tries[0] ?? '';
 }
 
@@ -319,7 +322,7 @@ function AccentBar({ onInsert }: { onInsert: (c: string) => void }) {
   );
 }
 
-function TypeInput({ onSubmit, locked, placeholder, verb, answer, card, onHint }: { onSubmit: (v: string) => void; locked: boolean; placeholder: string; verb: Verb; answer: string; card: { key: string; tense: Tense }; onHint: () => void }) {
+function TypeInput({ onSubmit, locked, placeholder, verb, answer, card, onHint, subject = '' }: { onSubmit: (v: string) => void; locked: boolean; placeholder: string; verb: Verb; answer: string; card: { key: string; tense: Tense }; onHint: () => void; subject?: string }) {
   const { t } = useT();
   const [v, setV] = useState('');
   const ref = useRef<HTMLInputElement>(null);
@@ -341,7 +344,7 @@ function TypeInput({ onSubmit, locked, placeholder, verb, answer, card, onHint }
     setHeard(null);
     let best = '';
     const h = recognize(regionLang(state.profile?.region ?? 'spain'), (alts, isFinal) => {
-      best = bestHeard(alts, answer);
+      best = bestHeard(alts, answer, subject);
       setV(best);
       if (isFinal) mic.current?.stop();
     }, (err) => {
@@ -430,7 +433,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
             {verb.pronominal && <span className="text-ink-mute"> {pronominalThing(verb)}</span>} <span className="text-lg text-terracotta">({verb.inf} · {TENSES.find((t) => t.id === ex.tense)?.label.toLowerCase()})</span>
           </h2>
           <p className="mt-1 text-ink-mute">{personEnglish(verb, ex.person)}</p>
-          <TypeInput locked={locked} verb={verb} answer={answer} card={cardKeyFor(ex)!} onHint={onHint} placeholder={t('Type the form')} onSubmit={(v) => onSubmit(conjResult(verb, ex.tense, ex.person, v, `${ex.pronoun} ${answer}`))} />
+          <TypeInput locked={locked} verb={verb} answer={answer} subject={ex.pronoun} card={cardKeyFor(ex)!} onHint={onHint} placeholder={t('Type the form')} onSubmit={(v) => onSubmit(conjResult(verb, ex.tense, ex.person, v, `${ex.pronoun} ${answer}`))} />
         </div>
       );
     }

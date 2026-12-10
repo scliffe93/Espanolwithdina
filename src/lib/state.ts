@@ -8,6 +8,7 @@ import {
   type TechniqueStats,
 } from '../types';
 import { notSaidRecord } from '../data/verbUsage';
+import { staleVerbAnswer } from '../data/verbs';
 import { dayKey } from './dates';
 import { isDelayedReview, newCard, review, type Grade } from './srs';
 
@@ -45,7 +46,8 @@ export function defaultState(): AppState {
 function withoutNotSaid(raw: Partial<AppState>): Partial<Pick<AppState, 'srs' | 'days'>> {
   const out: Partial<Pick<AppState, 'srs' | 'days'>> = {};
   if (raw.srs && Object.keys(raw.srs).some((k) => notSaidRecord(k))) out.srs = Object.fromEntries(Object.entries(raw.srs).filter(([k]) => !notSaidRecord(k)));
-  const bad = (m: MistakeRecord | undefined) => !!m && notSaidRecord(m.key, m.expected);
+  // A mistake on a form that is not used, or whose saved answer is not the verb's form any more (an old "duelo").
+  const bad = (m: MistakeRecord | undefined) => !!m && (notSaidRecord(m.key, m.expected) || staleVerbAnswer(m.key, m.expected));
   if (raw.days && Object.values(raw.days).some((d) => Array.isArray(d?.mistakes) && d.mistakes.some(bad))) {
     out.days = Object.fromEntries(Object.entries(raw.days).map(([k, d]) => [k, Array.isArray(d?.mistakes) && d.mistakes.some(bad) ? { ...d, mistakes: d.mistakes.filter((m) => !bad(m)) } : d]));
   }

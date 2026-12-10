@@ -16,7 +16,9 @@ import { withinLevel } from './platform/level';
 // them. Nothing is sent to any service.
 // ───────────────────────────────────────────────────────────────
 
-export interface FormHit { inf: string; tense: Tense; person: number }
+/** `bare`: a gustar-type verb's form without its pronoun (duelen, gustó). It is counted as the verb, but it is never a
+ * gap: its person is who likes or hurts, which the bare word does not say, and the options would all carry a pronoun. */
+export interface FormHit { inf: string; tense: Tense; person: number; bare?: true }
 export interface SentenceAnalysis { text: string; tokens: string[]; hits: { index: number; span: number; form: string; analyses: FormHit[] }[] }
 export interface VocabHit { item: VocabItem; sentence: number }
 export interface MaterialAnalysis {
@@ -61,22 +63,23 @@ let FORM_INDEX: Map<string, FormHit[]> | null = null;
 export function formIndex(): Map<string, FormHit[]> {
   if (FORM_INDEX) return FORM_INDEX;
   const idx = new Map<string, FormHit[]>();
-  const add = (form: string, inf: string, tense: Tense, person: number) => {
+  const add = (form: string, inf: string, tense: Tense, person: number, bare = false) => {
     if (!form) return;
     const key = form.toLowerCase();
     const list = idx.get(key) ?? [];
-    if (!list.some((h) => h.inf === inf && h.tense === tense && h.person === person)) list.push({ inf, tense, person });
+    if (!list.some((h) => h.inf === inf && h.tense === tense && h.person === person)) list.push({ inf, tense, person, ...(bare ? { bare: true as const } : {}) });
     idx.set(key, list);
   };
   for (const v of VERBS) {
     // A gustar-type verb is conjugated with its pronoun (me duele), but a text also has it bare and in the plural
-    // ("le duelen las rodillas", "dolió"): those are its third persons.
+    // ("le duelen las rodillas", "dolió"): those are found too, marked bare, and only where the verb has the tense
+    // (gustar has no command, so "no guste" is not gustar).
     const bare = v.pronominal ? { ...v, pronominal: false, present: regularPresentForms(v.inf, v.group) as Verb['present'] } : null;
     for (const t of TENSES) {
       for (let p = 0; p < 6; p++) {
         try { add(conjugate(v, t.id, p, 'spain'), v.inf, t.id, p); } catch { continue; }
       }
-      if (bare) for (const p of [2, 5]) add(conjugate(bare, t.id, p, 'spain'), v.inf, t.id, p);
+      if (bare) for (const p of [2, 5]) if (conjugate(v, t.id, p, 'spain')) add(conjugate(bare, t.id, p, 'spain'), v.inf, t.id, p, true);
     }
   }
   FORM_INDEX = idx;
@@ -453,7 +456,7 @@ export function buildMaterialItems(a: MaterialAnalysis, opts: BuildOptions): Mat
         if (AMBIGUOUS_FORMS.has(hit.form)) return;
         // The reading its sentence gives ("Anoche cenamos" is the preterite, "Mi abuela tenía" is él / ella), never
         // simply the first: that labelled a past sentence present. None when the sentence cannot say: not a gap.
-        const an = readingsIn(s, hi).find((x) => wantTenses.size === 0 || wantTenses.has(x.tense)) ?? null;
+        const an = readingsIn(s, hi).find((x) => !x.bare && (wantTenses.size === 0 || wantTenses.has(x.tense))) ?? null;
         if (!an) return;
         const verb = VERB_BY_INF[an.inf];
         if (!verb || !withinLevel(verb.level, opts.maxLevel ?? null)) return;
@@ -583,7 +586,8 @@ export function clozeReading(item: Extract<MaterialItem, { kind: 'cloze' }>): Fo
   const s = analyseSentence([...before, lead + item.answer + trail, ...after].join(' '));
   const h = s.hits.findIndex((x) => x.index === before.length && x.form === item.answer.toLowerCase());
   if (h < 0) return null;
-  const r = readingsIn(s, h);
+  // A bare gustar-type form ("Me gustan…", in a set made before those were left out) goes to no card.
+  const r = readingsIn(s, h).filter((x) => !x.bare);
   const same = (x: FormHit) => x.inf === item.inf && x.tense === item.tense;
   return r.find((x) => same(x) && x.person === item.person) ?? r.find(same) ?? r.find((x) => x.inf === item.inf) ?? r[0] ?? null;
 }

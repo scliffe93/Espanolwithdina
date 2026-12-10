@@ -622,6 +622,21 @@ export function conjugate(verb: Verb, tense: Tense, person: number, variety: Var
   return `${HABER_FORMS[tense][person]} ${verb.participle}`; // vos has = tú has
 }
 
+/**
+ * A saved right answer for a verb card that is not a form of the verb any more: an old "duelo" from before doler worked
+ * like gustar ("me duele"), or "construído" from before the accent was put right. A whole sentence (from building or
+ * translating one) holds the form and is kept; so is a form in any variety, whatever its capitals.
+ */
+export function staleVerbAnswer(key: string | undefined, expected: string | undefined): boolean {
+  const m = key?.match(/^verb:(.+)\|([\w-]+)\|(\d)$/);
+  const verb = m ? VERB_BY_INF[m[1]] : undefined;
+  const said = (expected ?? '').toLowerCase().replace(/[¿¡.,;:!?…"“”«»()]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!m || !verb || !said) return false;
+  let forms: string[];
+  try { forms = (['spain', 'mexico', 'argentina', 'colombia'] as const).map((v) => conjugate(verb, m[2] as Tense, Number(m[3]), v).toLowerCase()).filter(Boolean); } catch { return false; }
+  return forms.length > 0 && !forms.some((f) => said.includes(f)); // no form at all is notSaidRecord's case
+}
+
 /** The person in English for a prompt: "it" or "they" for a verb used in those persons only (llueve, ocurren), else the usual label. */
 export function personEnglish(verb: Verb, person: number): string {
   return onlyPersonsEnglish(verb.inf, person) ?? PERSONS_EN[person]; // "it" (llueve, ocurre), "they" (ocurren)

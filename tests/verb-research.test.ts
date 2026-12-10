@@ -240,8 +240,11 @@ describe('what the second review of the change found', () => {
       mistake('verb:ocurrir|preterite|5', 'ocurrieron', now - 2000),
       mistake('verb:doler|present|1', 'dueles', now - 3000), // from before doler worked like gustar
     ] } as never;
-    const gaps = draftLesson(state, 'Sam', now).filter((b) => b.type === 'gap');
-    expect(gaps.map((g) => g.body)).toEqual(['a mí ___ la cabeza (doler)', 'los accidentes ___ (ocurrir)']);
+    // Saved progress is always loaded through migrate, which drops the old "dueles" everywhere, not only from the gaps.
+    const { migrate } = await import('../src/lib/state');
+    const blocks = draftLesson(migrate(state), 'Sam', now);
+    expect(blocks.filter((b) => b.type === 'gap').map((g) => g.body)).toEqual(['a mí ___ la cabeza (doler)', 'los accidentes ___ (ocurrir)']);
+    expect(JSON.stringify(blocks)).not.toContain('dueles');
   });
 
   it('a teacher\'s text still finds doler in "le duelen las rodillas" and "me dolió"', async () => {
@@ -266,5 +269,102 @@ describe('what the second review of the change found', () => {
     expect(verbKind(VERB_BY_INF.doler).hint).not.toMatch(/nosotros|vosotros/);
     expect(VERB_BY_INF.contradecir.trick).toContain('contradice');
     expect(VERB_BY_INF.surgir.trick).not.toMatch(/surjo|irregular/i);
+  });
+});
+
+describe('fixes from the third check', () => {
+  const sentence = async (text: string) => {
+    const { analyseText, buildMaterialItems } = await import('../src/lib/material');
+    return buildMaterialItems(analyseText(text), { kinds: ['cloze'], count: 6, rng: () => 0.3 } as never).filter((i) => i.kind === 'cloze') as { answer: string; inf: string; tense: string; options: string[] }[];
+  };
+
+  it('a teacher\'s text never makes a gap of a bare gustan or duelen (its person is who likes, which the word does not say)', async () => {
+    for (const t of ['Me gustan mucho los perros de mi vecino.', 'Siempre me duelen los pies después de correr.', 'Ayer nos gustaron mucho las películas.', 'Me ha gustado mucho la película de anoche.']) {
+      for (const c of await sentence(t)) expect(['gustar', 'doler'], `${t} → ${c.answer}`).not.toContain(c.inf);
+    }
+    // With its pronoun it is still a gap, and every option keeps the pronoun.
+    const [c] = await sentence('A mi hermana le duele mucho la cabeza.');
+    expect(c).toMatchObject({ inf: 'doler', answer: 'le duele' });
+    expect(c.options.every((o) => /^(me|te|le|nos|os|les) /.test(o))).toBe(true);
+  });
+
+  it('gustar has no command, so "no guste" is not read as one and no gap has an empty option', async () => {
+    const { formIndex } = await import('../src/lib/material');
+    expect(formIndex().get('no guste')?.some((h) => h.inf === 'gustar') ?? false).toBe(false);
+    for (const t of ['Guste o no guste, mañana vamos todos al médico.', 'No gusten de nada, por favor, que esto es para ustedes.']) {
+      for (const c of await sentence(t)) { expect(c.inf).not.toBe('gustar'); expect(c.options).not.toContain(''); }
+    }
+  });
+
+  it('a gap made from a bare form before this fix goes to no memory card', async () => {
+    const { clozeReading } = await import('../src/lib/material');
+    expect(clozeReading({ kind: 'cloze', before: 'Me', after: 'mucho los perros.', answer: 'gustan', options: [], inf: 'gustar', tense: 'present', person: 5, en: '' })).toBeNull();
+    expect(clozeReading({ kind: 'cloze', before: 'A mi hermana', after: 'la cabeza.', answer: 'le duele', options: [], inf: 'doler', tense: 'present', person: 2, en: '' })).toMatchObject({ inf: 'doler', person: 2 });
+  });
+
+  it('the lesson draft keeps mistakes saved with a capital ("¿Tienes…?") and leaves out whole sentences', async () => {
+    const { draftLesson } = await import('../src/lib/platform/lessonDraft');
+    const state = defaultState(); const now = Date.now(); const day = new Date(now).toISOString().slice(0, 10);
+    const mistake = (key: string, expected: string, at: number) => ({ at, key, expected, given: 'x', category: 'other', context: 'Verb gym' });
+    state.days[day] = { ...(state.days[day] ?? {}), date: day, mistakes: [
+      mistake('verb:tener|present|1', 'Tienes', now - 1000),
+      mistake('verb:ser|present|5', 'Son', now - 2000),
+      mistake('verb:gustar|present|1', 'Te gusta', now - 3000),
+      mistake('verb:hablar|present|0', 'Hablo español en casa.', now - 4000),
+    ] } as never;
+    const gaps = draftLesson(state, 'Sam', now).filter((b) => b.type === 'gap') as { body: string; answer: string }[];
+    expect(gaps.map((g) => g.answer)).toEqual(['tienes', 'son', 'te gusta']);
+  });
+
+  it('saved progress drops an answer that is no longer the verb\'s form, and keeps every real one', async () => {
+    const { migrate } = await import('../src/lib/state');
+    const { staleVerbAnswer } = await import('../src/data/verbs');
+    const { SER_ESTAR } = await import('../src/lib/exercises');
+    const { parseExample } = await import('../src/data/verbs');
+    expect(staleVerbAnswer('verb:doler|present|0', 'duelo')).toBe(true);
+    expect(staleVerbAnswer('verb:construir|perfect|0', 'he construído')).toBe(true);
+    for (const { v, t, p, f } of allForms()) if (staleVerbAnswer(`verb:${v.inf}|${t}|${p}`, f[0].toUpperCase() + f.slice(1))) throw new Error(`${v.inf} ${t} ${p} ${f}`);
+    for (const v of VERBS) for (const ex of v.examples) {
+      const pe = parseExample(ex);
+      expect(staleVerbAnswer(`verb:${v.inf}|present|${ex.person}`, pe.answer), pe.plain).toBe(false);
+      expect(staleVerbAnswer(`verb:${v.inf}|present|${ex.person}`, pe.plain), pe.plain).toBe(false);
+    }
+    for (const it of SER_ESTAR) expect(staleVerbAnswer(`verb:${it.verb}|present|${it.person}`, it.answer)).toBe(false);
+    const day = '2026-12-09';
+    const m = (key: string, expected: string) => ({ at: 1, key, expected, given: 'x', category: 'other', context: 'x' });
+    const out = migrate({ ...defaultState(), days: { [day]: { date: day, mistakes: [m('verb:doler|present|0', 'duelo'), m('verb:tener|present|0', 'Tengo dos hermanos.'), m('verb:tener|present|1', 'Tienes'), m('verb:gustar|present|5', 'gustan')] } } } as never);
+    expect(out.days[day].mistakes.map((x) => x.expected)).toEqual(['Tengo dos hermanos.', 'Tienes']);
+  });
+
+  it('the lesson brief on the server leaves out old doler answers too, and agrees with the app on every real form', async () => {
+    const { lessonBrief, staleKeyAnswer } = await import('../supabase/functions/_shared/brief');
+    const { PRONOMINAL } = await import('../supabase/functions/_shared/adapt');
+    expect([...PRONOMINAL].sort()).toEqual(VERBS.filter((v) => v.pronominal).map((v) => v.inf).sort());
+    for (const { v, t, p, f } of allForms()) if (v.pronominal) expect(staleKeyAnswer(`verb:${v.inf}|${t}|${p}`, f), f).toBe(false);
+    expect(staleKeyAnswer('verb:doler|present|0', 'duelo')).toBe(true);
+    expect(staleKeyAnswer('verb:gustar|present|0', 'A mí me gusta el café.')).toBe(false);
+    const at = Date.parse('2026-12-05T10:00:00Z');
+    const days = (expected: [string, string]) => ({ '2026-12-05': { date: '2026-12-05', exercisesAttempted: 4, exercisesCorrect: 1, mistakes: [
+      { at, key: 'verb:doler|present|0', expected: expected[0], category: 'stem-change' }, { at, key: 'verb:doler|present|1', expected: expected[1], category: 'stem-change' },
+    ] } });
+    const brief = (e: [string, string]) => JSON.stringify(lessonBrief(days(e), [], Date.parse('2026-12-01T10:00:00Z'), Date.parse('2026-12-09T10:00:00Z')));
+    expect(brief(['duelo', 'dueles'])).not.toMatch(/duelo|dueles/);
+    expect(brief(['me duele', 'te duele'])).toContain('me duele'); // the check is not simply dropping everything
+  });
+
+  it('the weekly plan\'s speaking and writing tasks still name every verb from the lesson', async () => {
+    const { generatePlan } = await import('../src/lib/platform/plan');
+    const items = generatePlan({ lessonDate: '2026-12-07', covered: { tenses: ['progressive'], verbs: ['estar', 'hablar', 'comer'], themes: ['mi fin de semana'] }, wentWell: '', toFix: ['pronunciation', 'spelling'], goals: ['x'], minutesPerDay: 15, planWeek: '2026-12-07' } as never, defaultState());
+    const prompt = (kind: string) => (items.find((i) => i.activity.kind === kind)?.activity as { prompt?: string } | undefined)?.prompt ?? '';
+    expect(prompt('speaking')).toContain('estar, hablar, comer');
+    expect(prompt('written')).toContain('estar, hablar, comer');
+    for (const it of items.filter((i) => i.activity.kind === 'verbs')) expect((it.activity as { verbs?: string[] }).verbs ?? []).not.toContain('estar');
+  });
+
+  it('a stretch homework\'s title names only the verbs it keeps', async () => {
+    const { followUpFor } = await import('../supabase/functions/_shared/adapt');
+    const h = { id: 'h1', teacherId: 't', studentId: 's', status: 'done', activity: { kind: 'verbs', title: 'Verb gym: estar, querer, hablar (present)', verbs: ['estar', 'querer', 'hablar'], tense: 'present' }, plan: { week: '2026-12-07', goal: 'x' }, result: { score: 0.95 } };
+    const next = followUpFor(h as never, '2026-12-09T10:00:00Z', 'h2');
+    expect(next?.activity).toMatchObject({ title: 'Stretch: Verb gym: hablar (progressive)', verbs: ['hablar'], tense: 'progressive' });
   });
 });

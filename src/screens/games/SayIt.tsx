@@ -68,7 +68,7 @@ function Mic({ api }: { api: GameApi }) {
     if (listening) { mic.current?.stop(); return; }
     stopSpeaking(); setNote(null);
     let best = '';
-    const h = recognize(regionLang(state.profile?.region ?? 'spain'), (alts, isFinal) => { best = bestHeard(alts, round.answer); if (isFinal) mic.current?.stop(); }, (err) => {
+    const h = recognize(regionLang(state.profile?.region ?? 'spain'), (alts, isFinal) => { best = bestHeard(alts, round.answer, round.pronoun); if (isFinal) mic.current?.stop(); }, (err) => {
       setListening(false); mic.current = null; window.clearTimeout(stopTimer.current);
       if (best) judge(best);
       else setNote(err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture' ? 'The microphone is not available. Allow it for this site in your phone’s settings.' : 'I did not catch that. Tap and try again.');

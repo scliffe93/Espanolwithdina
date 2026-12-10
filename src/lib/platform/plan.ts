@@ -38,8 +38,10 @@ function nextScene(state: AppState | null): { id: string; title: string } | null
 export function generatePlan(d: LessonDebrief, state: AppState | null, opts: { minLevel?: Cefr | null } = {}): PlanItem[] {
   const items: PlanItem[] = [];
   const tense = d.covered.tenses[0] ?? 'present';
-  // A verb with no form in the tense (estar or poder in the present progressive) is left out, as the homework form does.
-  const verbs = d.covered.verbs.map((v) => v.trim().toLowerCase()).filter((v) => VERB_BY_INF[v] && hasTense(VERB_BY_INF[v], tense));
+  // The verb drills leave out a verb with no form in the tense (estar or poder in the present progressive), as the
+  // homework form does; the speaking and writing tasks have no tense, so they name every verb from the lesson.
+  const lessonVerbs = d.covered.verbs.map((v) => v.trim().toLowerCase()).filter((v) => VERB_BY_INF[v]);
+  const verbs = lessonVerbs.filter((v) => hasTense(VERB_BY_INF[v], tense));
   const likesFootball = state?.profile?.interests.includes('football') ?? false;
   const fix = new Set<FocusTag>(d.toFix);
   const goal = (i: number) => d.goals[i] || d.goals[0];
@@ -83,10 +85,10 @@ export function generatePlan(d: LessonDebrief, state: AppState | null, opts: { m
   }
   if (fix.has('speaking') || fix.has('pronunciation') || fix.has('confidence')) {
     const theme = d.covered.themes[0];
-    items.push({ day: 4, goal: goal(2), activity: { kind: 'speaking', title: `Speak for one minute: ${theme ?? 'your week'}`, prompt: theme ? `Record one minute in Spanish about ${theme}. Use the verbs from our lesson${verbs.length ? ` (${verbs.join(', ')})` : ''}.` : 'Record one minute in Spanish about your week so far, using the verbs from our lesson.' }, instructions: fix.has('pronunciation') ? 'Listen back once and re-record the phrase you found hardest.' : 'Do not worry about mistakes; aim for a full minute.' });
+    items.push({ day: 4, goal: goal(2), activity: { kind: 'speaking', title: `Speak for one minute: ${theme ?? 'your week'}`, prompt: theme ? `Record one minute in Spanish about ${theme}. Use the verbs from our lesson${lessonVerbs.length ? ` (${lessonVerbs.join(', ')})` : ''}.` : 'Record one minute in Spanish about your week so far, using the verbs from our lesson.' }, instructions: fix.has('pronunciation') ? 'Listen back once and re-record the phrase you found hardest.' : 'Do not worry about mistakes; aim for a full minute.' });
   }
   if (fix.has('spelling')) {
-    items.push({ day: 5, goal: goal(2), activity: { kind: 'written', title: `Write 60 words: ${d.covered.themes[0] ?? 'this week'}`, prompt: `Write about ${d.covered.themes[0] ?? 'your week'} in about 60 words, using ${verbs.length ? verbs.join(', ') : 'the verbs from our lesson'}.`, minWords: 60 }, instructions: 'Check accents and endings before you submit.' });
+    items.push({ day: 5, goal: goal(2), activity: { kind: 'written', title: `Write 60 words: ${d.covered.themes[0] ?? 'this week'}`, prompt: `Write about ${d.covered.themes[0] ?? 'your week'} in about 60 words, using ${lessonVerbs.length ? lessonVerbs.join(', ') : 'the verbs from our lesson'}.`, minWords: 60 }, instructions: 'Check accents and endings before you submit.' });
   }
   // 3. Keep the story moving.
   const scene = d.covered.sceneId ? null : nextScene(state);

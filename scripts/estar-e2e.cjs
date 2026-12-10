@@ -102,15 +102,20 @@ async function answer(p) {
   // An event drilled on its own: each question gives a noun for the subject, so "it" or "they" is clear (never "usted").
   await p.goto(BASE + '#/world'); await p.waitForTimeout(300);
   await p.goto(BASE + '#/verbs?start=1&tense=preterite&focus=ocurrir&hw='); await p.waitForTimeout(1400);
-  let ev = '';
+  // Every typed or chosen question's subject is read from the card itself, and the page is read after each answer too.
+  let ev = ''; const subjects = []; let asked = 0;
   for (let step = 0; step < 12; step++) {
     if (await p.getByTestId('session-again').count() || await p.getByText(/of \d+ correct/).count()) break;
+    const card = p.locator('h2').filter({ hasText: '(ocurrir' });
+    if (await card.count()) { asked++; subjects.push((await card.first().locator('span.text-ink-mute').first().innerText().catch(() => '')).trim()); }
     ev += await text(p);
     await answer(p); await p.waitForTimeout(200);
+    ev += await text(p);
     await p.getByRole('button', { name: /Continu(e|ar)/ }).click({ timeout: 8000 }).catch(() => {}); await p.waitForTimeout(300);
   }
-  ok(/ocurrir/.test(ev) && /\blos accidentes\b|\bel accidente\b/.test(ev), 'ocurrir in a session is asked with "el accidente" or "los accidentes"');
-  ok(!/\b(usted|yo|tú|nosotros|vosotros)\s+ocurr/i.test(ev) && !/\bocurr(í|iste|imos|isteis)\b/.test(ev), 'ocurrir: never a person, never "ocurrí"');
+  ok(asked >= 3 && subjects.length === asked && subjects.every((x) => /^(el accidente|los accidentes)$/.test(x)), `ocurrir in a session: all ${asked} typed or chosen questions are asked with "el accidente" or "los accidentes" (${[...new Set(subjects)].join(', ')})`);
+  const W = 'a-záéíóúñü';
+  ok(!new RegExp(`(^|[^${W}])(él|ella|usted|ustedes|ellos|ellas|yo|tú|nosotr[oa]s|vosotr[oa]s)\\s+(___|\\(ocurrir|ocurr)`, 'i').test(ev) && !new RegExp(`(^|[^${W}])ocurr(í|iste|imos|isteis)(?![${W}])`, 'i').test(ev), 'ocurrir: never a person, never "ocurrí", on any question or answer');
 
   // The verb's tense list: estar has no "Present progressive" chip; hablar has one.
   await p.goto(BASE + '#/world'); await p.waitForTimeout(300);
