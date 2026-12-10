@@ -1,7 +1,7 @@
 import { motion } from 'motion/react';
 import { ReadAloud, partsOf } from '../../lib/support';
 import type { SpeechPart } from '../../lib/speech';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { DinaArt } from '../../components/Dina';
 import { Icon } from '../../components/Icon';
 import { Bar } from '../../components/ui';
@@ -10,7 +10,7 @@ import { vocabKey } from '../../data/vocab';
 import { useSay } from '../../hooks/useSpeech';
 import { classifyVerbError, normalize, stripAccents } from '../../lib/answer';
 import { confetti, haptic, sfx } from '../../lib/fx';
-import { MATERIAL_KIND_LABEL, dictationScore, promptFor, type MaterialItem } from '../../lib/material';
+import { MATERIAL_KIND_LABEL, clozeReading, dictationScore, promptFor, type MaterialItem } from '../../lib/material';
 import { checkBlock } from '../../../supabase/functions/_shared/lesson';
 import { usePlatform } from '../../lib/platform/context';
 import { relative } from '../../lib/platform/time';
@@ -49,16 +49,22 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
   const results = useRef<ResultItem[]>([]);
   const items = set?.items ?? [];
   const item = items[i];
+  // A gap-fill is read again in its sentence: a set saved before that may say "present" for "Anoche ___" (cenamos).
+  const reading = useMemo(() => (item?.kind === 'cloze' ? clozeReading(item) : null), [item]);
 
   if (!set) return <p className="mt-4 text-sm text-ink-mute">This homework has no exercises attached.</p>;
 
   const record = (it: MaterialItem, a: Answer) => {
     results.current.push({ prompt: promptFor(it), given: a.given, ...(a.expected ? { expected: a.expected } : {}), correct: a.ok !== false, ...(a.note ? { category: a.note } : {}) });
     if (it.kind === 'cloze' && a.ok !== null) {
-      const verb = VERB_BY_INF[it.inf];
-      const category = a.ok ? undefined : classifyVerbError(verb, it.tense, it.person, a.given);
+      // Recorded for memory review under the reading its sentence gives now (a set saved earlier may say "present" for
+      // "Anoche ___"), and not at all when the sentence cannot say whether the form is present or past.
+      const r = clozeReading(it);
+      const at = r ?? it;
+      const category = a.ok ? undefined : classifyVerbError(VERB_BY_INF[at.inf], at.tense, at.person, a.given);
       if (category) results.current[results.current.length - 1].category = category;
-      update((s) => recordAttempt(s, { key: verbKey(it.inf, it.tense, it.person), grade: a.ok ? 2 : 0, exerciseType: 'material-cloze', verb: it.inf, tense: it.tense, mistake: a.ok ? undefined : { expected: it.answer, given: a.given, category: category ?? 'other', context: `Lesson material: ${set.title}` } }));
+      if (r) update((s) => recordAttempt(s, { key: verbKey(r.inf, r.tense, r.person), grade: a.ok ? 2 : 0, exerciseType: 'material-cloze', verb: r.inf, tense: r.tense, mistake: a.ok ? undefined : { expected: it.answer, given: a.given, category: category ?? 'other', context: `Lesson material: ${set.title}` } }));
+      else update((s) => updateDay(s, (d) => ({ ...d, exercisesAttempted: d.exercisesAttempted + 1, exercisesCorrect: d.exercisesCorrect + (a.ok ? 1 : 0) })));
     } else if (it.kind === 'vocab' && a.ok !== null) {
       results.current[results.current.length - 1].category = a.ok ? undefined : 'vocabulary';
       update((s) => recordAttempt(s, { key: vocabKey(it.id), grade: a.ok ? 2 : 0, exerciseType: 'material-vocab', mistake: a.ok ? undefined : { expected: it.en, given: a.given, category: 'vocabulary', context: `Lesson material: ${set.title}` } }));
@@ -162,12 +168,12 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
         <p className="eyebrow">{i + 1}/{items.length} · {MATERIAL_KIND_LABEL[item.kind]}</p>
         <div className="w-32"><Bar value={(i + (answer ? 1 : 0)) / items.length} /></div>
       </div>
-      <ReadAloud key={i} parts={materialParts(item)} auto={!answer && item.kind !== 'dictation'} className="mt-2" />
+      <ReadAloud key={i} parts={materialParts(item, reading ? VERB_BY_INF[reading.inf]?.en : undefined)} auto={!answer && item.kind !== 'dictation'} className="mt-2" />
       <div className="mt-4">
         {item.kind === 'cloze' && (
           <div>
             <p lang="es" className="font-display text-2xl font-semibold leading-snug">{item.before} <span className="inline-block min-w-[5ch] border-b-2 border-dashed border-ink/40 px-1 text-terracotta">{answer ? item.answer : ' '}</span> {item.after}</p>
-            <p className="mt-1 text-sm text-ink-mute">{item.inf} — {item.en} · {TENSES.find((t) => t.id === item.tense)?.label.toLowerCase()}</p>
+            <p className="mt-1 text-sm text-ink-mute" data-testid="material-cloze-verb">{reading ? `${reading.inf} — ${VERB_BY_INF[reading.inf]?.en ?? item.en} · ${TENSES.find((t) => t.id === reading.tense)?.label.toLowerCase()}` : `${item.inf} — ${item.en}`}</p>
             <div className="mt-4 grid gap-2 sm:grid-cols-2" role="group" aria-label="Choose the form">
               {item.options.map((o) => <button key={o} type="button" lang="es" className={`rounded-2xl px-4 py-3 text-left text-lg font-medium ring-1 transition ${answer ? (o === item.answer ? 'bg-olive-50 ring-olive' : o === answer.given ? 'bg-terracotta-50 ring-terracotta' : 'ring-ink/10 opacity-60') : 'bg-white ring-ink/10 hover:ring-ink/40'}`} disabled={!!answer} onClick={() => check(normalize(o) === normalize(item.answer), o, item.answer)} data-testid="material-option">{o}</button>)}
             </div>
@@ -243,11 +249,11 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
 }
 
 /** What "Read aloud" says for one exercise: the instruction in English, the Spanish in the Spanish voice. */
-function materialParts(item: MaterialItem): SpeechPart[] {
+function materialParts(item: MaterialItem, verbEn?: string): SpeechPart[] {
   const en = (text: string): SpeechPart => ({ text, lang: 'en' });
   const es = (text: string): SpeechPart => ({ text, lang: 'es' });
   switch (item.kind) {
-    case 'cloze': return [en('Choose the missing form.'), es(`${item.before} … ${item.after}`), en(`The verb means ${item.en}. The choices are:`), es(item.options.join(', '))];
+    case 'cloze': return [en('Choose the missing form.'), es(`${item.before} … ${item.after}`), en(`The verb means ${verbEn ?? item.en}. The choices are:`), es(item.options.join(', '))];
     case 'build': return [en('Tap the words in order. The words are:'), es(item.tiles.join(', '))];
     case 'dictation': return [en('Listen, then type what you hear.')];
     case 'vocab': return [en('What does this mean?'), es(item.es), en(`The choices are: ${item.options.join(', ')}.`)];

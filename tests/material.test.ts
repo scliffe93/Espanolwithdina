@@ -78,16 +78,17 @@ describe('exercise building', () => {
     expect(items.every((i) => i.kind === 'cloze' && i.inf !== 'mantener')).toBe(true);
     expect(items.some((i) => i.kind === 'cloze' && (i.inf === 'hablar' || i.inf === 'comer'))).toBe(true);
   });
-  it('never labels a past sentence as present: a form that is both (cenamos, vivimos) is not a gap', () => {
+  it('never labels a past sentence as present: "Anoche cenamos" and "El año pasado vivimos" are the preterite', () => {
     const a = analyseText('Anoche cenamos en un restaurante italiano del barrio. El año pasado vivimos tres meses en Madrid con mis tíos. Mi abuela tuvo una vida muy difícil en el pueblo. Ayer mi madre habló mucho por teléfono con su hermana.');
-    expect(a.tenses.map((t) => t.id)).toEqual(['preterite']); // cenamos and vivimos count for no tense
+    expect(a.tenses).toEqual([{ id: 'preterite', label: 'Preterite', count: 4 }]); // cenamos and vivimos read from "anoche", "el año pasado"
     for (const tenses of [[], ['present', 'preterite'], ['present']] as Tense[][]) {
       const cloze = buildMaterialItems(a, { count: 8, kinds: ['cloze'], tenses, rng: () => 0.42 }).filter((i) => i.kind === 'cloze');
-      for (const it of cloze) {
-        expect(it.kind === 'cloze' && it.tense, `${tenses.join(',')}: ${promptFor(it)}`).toBe('preterite');
-        expect(it.kind === 'cloze' && ['cenamos', 'vivimos'].includes(it.answer)).toBe(false);
-      }
+      if (tenses.length === 1) expect(cloze).toEqual([]); // nothing in this text is present
+      for (const it of cloze) expect(it.kind === 'cloze' && it.tense, `${tenses.join(',')}: ${promptFor(it)}`).toBe('preterite');
     }
+    const both = buildMaterialItems(a, { count: 8, kinds: ['cloze'], rng: () => 0.42 });
+    expect(both.find((i) => i.kind === 'cloze' && i.answer === 'cenamos')).toMatchObject({ before: 'Anoche', inf: 'cenar', tense: 'preterite', person: 3 });
+    expect(both.find((i) => i.kind === 'cloze' && i.answer === 'vivimos')).toMatchObject({ inf: 'vivir', tense: 'preterite', person: 3 });
     const tener = buildMaterialItems(a, { count: 8, kinds: ['cloze'], rng: () => 0.42 }).find((i) => i.kind === 'cloze' && i.inf === 'tener');
     expect(tener).toMatchObject({ answer: 'tuvo', tense: 'preterite', person: 2 });
   });
