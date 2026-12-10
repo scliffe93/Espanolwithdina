@@ -629,12 +629,36 @@ export function personShort(person: number, variety: Variety = activeVariety): s
   return ['yo', 'tú', 'él / ella', 'nosotros', 'vosotros', 'ellos / ellas'][person] ?? '';
 }
 
-/** Strips the {braces}, returning the plain sentence and the blanked form. */
 /** The tense as a memory-review card names it: the app's own name for it, in lower case ("preterite", "present perfect"). */
 export function reviewTenseName(tense: Tense): string {
   return (TENSES.find((t) => t.id === tense)?.label ?? tense).toLowerCase();
 }
 
+/** Who a gustar-type verb card is about, as memory review names it ("a él/ella"). */
+export const REVIEW_IO_LABELS = ['a mí', 'a ti', 'a él/ella', 'a nosotros', 'a vosotros', 'a ellos'];
+const VARIETIES: Variety[] = ['spain', 'mexico', 'argentina', 'colombia'];
+
+/**
+ * A memory-review line on a homework answer sheet, as the teacher and the student see it now. Until 25 November 2026
+ * a card in any tense but the present and the present progressive was saved as "present perfect" ("to have — present
+ * perfect: él / ella · tener", answer tuvo). Such a line names the tense its answer is in instead, worked out from the
+ * answer (several when they share the form). A real present perfect, or an answer no tense gives, is left as saved; the
+ * saved record itself is never changed.
+ */
+export function correctedReviewPrompt(prompt: string, expected?: string): string {
+  const m = prompt.match(/^.+ — present perfect: (.+) · (\S+)$/) ?? prompt.match(/^.+ — present perfect · (a [^:]+): (\S+)$/);
+  const verb = m ? VERB_BY_INF[m[2]] : undefined;
+  if (!m || !verb || !expected) return prompt;
+  const want = expected.trim().toLowerCase();
+  const gives = (tense: Tense) => VARIETIES.some((v) => [0, 1, 2, 3, 4, 5].some((p) =>
+    (verb.pronominal ? REVIEW_IO_LABELS[p] : personShort(p, v)) === m[1] && conjugate(verb, tense, p, v).toLowerCase() === want));
+  if (gives('perfect')) return prompt;
+  // The present and the present progressive always had their own names, so the label stood for one of the others.
+  const tenses = TENSES.filter((t) => t.id !== 'present' && t.id !== 'progressive' && gives(t.id));
+  return tenses.length ? prompt.replace(' — present perfect', ` — ${tenses.map((t) => reviewTenseName(t.id)).join(' or ')}`) : prompt;
+}
+
+/** Strips the {braces}, returning the plain sentence and the blanked form. */
 export function parseExample(ex: VerbExample): { before: string; answer: string; after: string; plain: string } {
   const m = ex.es.match(/^(.*)\{(.+?)\}(.*)$/);
   if (!m) return { before: ex.es, answer: '', after: '', plain: ex.es };
@@ -662,6 +686,31 @@ export function personsForRegion(region: Variety = activeVariety): number[] {
 export function personsForTense(tense: Tense, region: Variety = activeVariety): number[] {
   const all = personsForRegion(region);
   return tense === 'imperative' || tense === 'negative-imperative' ? all.filter((p) => p !== 0) : all;
+}
+
+/** The "boot" of a stem-changing verb, as "Help me remember" gives it. */
+export function bootRule(verb: Verb): string {
+  return `${groupLabel(verb.group)} — the "boot": yo, tú, él and ellos change; nosotros and vosotros don't.`;
+}
+
+/**
+ * Whether the boot holds for a stem-changing verb in a tense: in the present (piensan, pensamos), and in the present
+ * subjunctive of -ar and -er verbs (piensen, pensemos) but not of -ir verbs (durmamos, pidamos). Not in the past.
+ */
+export function bootApplies(verb: Verb, tense: Tense): boolean {
+  return verb.group.startsWith('stem') && (tense === 'present' || (tense === 'subjunctive' && !verb.inf.endsWith('ir')));
+}
+
+/**
+ * "Help me remember" for a verb card in any tense but the present: the verb's own forms in that tense, in the usual
+ * order, with the answer left as a gap wherever it comes ("Preterite of tener: tuve, tuviste, ___, tuvimos…"). A verb's
+ * note and its group describe the present, so they are not given here; the boot is, where it holds.
+ */
+export function tensePattern(verb: Verb, tense: Tense, answer: string, variety: Variety = activeVariety): string {
+  const want = answer.trim().toLowerCase();
+  const forms = personsForTense(tense, variety).map((p) => conjugate(verb, tense, p, variety)).filter(Boolean).map((f) => (f.toLowerCase() === want ? '___' : f));
+  const own = `${TENSE_BY_ID[tense]?.label ?? tense} of ${verb.inf}: ${forms.join(', ')}.`;
+  return bootApplies(verb, tense) ? `${bootRule(verb)} ${own}` : own;
 }
 
 export function verbKey(inf: string, tense: Tense, person: number): string {

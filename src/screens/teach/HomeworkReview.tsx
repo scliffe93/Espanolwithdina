@@ -10,6 +10,7 @@ import { FOCUS_TAG_LABEL, HOMEWORK_KIND_LABEL, type Correction, type FocusTag, t
 import { useStore } from '../../lib/store';
 import type { ErrorCategory } from '../../types';
 import { ConfirmButton, ErrorText, Field, StatusChip, ZoneSelect, nameOf, toneFor, useAction } from './shared';
+import { correctedReviewPrompt } from '../../data/verbs';
 
 const TAGS = Object.keys(FOCUS_TAG_LABEL) as FocusTag[];
 /** In a sentence, what the student was asked to do, so the teacher can talk it through without opening the exercise. */
@@ -256,7 +257,7 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
                         <li key={i} className={`rounded-xl px-3 py-2 ring-1 ${open && m?.ok === undefined ? 'bg-azul-50 ring-azul/20' : ok ? 'bg-white ring-ink/5' : 'bg-terracotta-50 ring-terracotta/20'}`} data-testid={`rv-answer-${i}`}>
                           <div className="flex cursor-pointer flex-wrap items-baseline gap-x-2 gap-y-0.5" onClick={(e) => { if (!(e.target as HTMLElement).closest('button,input')) setExpanded(expanded === i ? null : i); }} data-testid={`rv-row-${i}`}>
                             <span className="w-5 shrink-0 text-xs text-ink-mute">{i + 1}.</span>
-                            <span className="text-ink-soft" lang="es"><Asked text={it.prompt} /></span>
+                            <span className="text-ink-soft" lang="es"><Asked text={correctedReviewPrompt(it.prompt, it.expected)} /></span>
                             <span lang="es" className={`font-semibold ${ok ? 'text-olive' : 'text-terracotta-dark'}`}>{it.given || '—'}</span>
                             {!ok && it.expected && !isMatch && <span lang="es" className="text-ink-soft">→ <b className="text-ink">{it.expected}</b></span>}
                             {!ok && it.category && !slip && <span className="text-xs text-ink-mute">{categoryLabel(it.category)}</span>}
@@ -274,7 +275,7 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
                           {expanded === i && (
                             <dl className="mt-2 grid gap-x-3 gap-y-1 rounded-xl bg-cream-100 p-3 text-sm sm:grid-cols-[auto_1fr]" data-testid={`rv-detail-${i}`}>
                               <dt className="text-ink-mute">The exercise</dt><dd className="text-ink-soft">{whatItWas(it.prompt, h.activity.kind)}</dd>
-                              <dt className="text-ink-mute">Asked</dt><dd lang="es" data-testid={`rv-asked-${i}`}><Asked text={it.prompt} /></dd>
+                              <dt className="text-ink-mute">Asked</dt><dd lang="es" data-testid={`rv-asked-${i}`}><Asked text={correctedReviewPrompt(it.prompt, it.expected)} /></dd>
                               <dt className="text-ink-mute">{name} answered</dt><dd lang="es" className="font-semibold">{it.given || (it.correct ? 'Completed. This kind of exercise does not keep each answer.' : 'No answer was kept.')}</dd>
                               {it.expected && !isMatch && <><dt className="text-ink-mute">Right answer</dt><dd lang="es" className="font-semibold">{it.expected}</dd></>}
                               {it.expected && isMatch && <><dt className="text-ink-mute">The right pairs</dt><dd lang="es" className="flex flex-wrap gap-1.5">{it.expected.split(' · ').map((pair) => { const [pro, ...form] = pair.includes(' → ') ? pair.split(' → ') : [pair]; const missed = !!it.given && it.given.startsWith('Mixed up') && (it.given.includes(`: ${pro} + `) || it.given.includes(`, ${pro} + `)); return <span key={pair} className={`rounded-full px-2.5 py-1 ring-1 ${missed ? 'bg-terracotta-50 ring-terracotta/40' : 'bg-white ring-ink/10'}`}>{pro} <b>{form.join(' → ')}</b>{missed ? ' ✗' : ''}</span>; })}</dd></>}
