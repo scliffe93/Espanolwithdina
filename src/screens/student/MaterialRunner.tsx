@@ -19,6 +19,7 @@ import { recordAttempt, updateDay } from '../../lib/state';
 import { useStore } from '../../lib/store';
 import { Marked } from './Marked';
 import { FileCard } from '../../components/Files';
+import { ExplainMistake } from '../../components/ExplainMistake';
 
 // ───────────────────────────────────────────────────────────────
 // Runs the exercises the teacher built from their own material, one at
@@ -245,6 +246,8 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
       {answer && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-2xl p-4 ${answer.ok === null ? 'bg-azul-50' : answer.ok ? 'bg-olive-50' : 'bg-terracotta-50'}`} role="status" data-testid="material-feedback">
           <p className="font-semibold">{answer.ok === null ? 'Saved for Dina.' : answer.ok ? '¡Eso es!' : 'Not quite.'}{answer.ok === false && answer.expected && <> The answer is: <span lang="es" className="font-display text-lg">{answer.expected}</span></>}{answer.ok && answer.note === 'accents' && answer.expected && <> Mind the accent: <span lang="es" className="font-display text-lg" data-testid="material-accent">{answer.expected}</span></>}</p>
+          {/* The AI helper, for students who have it switched on; it shows nothing for anyone else. A verb gap also says which verb and tense, as the screen did; the kind of slip is the one just noted on the answer sheet. */}
+          {answer.ok === false && answer.expected && <ExplainMistake key={i} className="mt-3" prompt={item.kind === 'cloze' ? `${promptFor(item)} (${item.inf}, ${TENSES.find((t) => t.id === item.tense)?.label.toLowerCase() ?? item.tense})` : promptFor(item)} expected={answer.expected} given={answer.given} category={results.current[results.current.length - 1]?.category} />}
           <button className="btn-dark mt-3" onClick={next} disabled={busy} autoFocus data-testid="material-next">{busy ? 'Submitting…' : i + 1 < items.length ? 'Next' : 'Finish and send to Dina'} <Icon name="arrowRight" size={16} /></button>
           {error && <p role="alert" className="mt-2 text-sm text-terracotta-dark">{error}</p>}
         </motion.div>

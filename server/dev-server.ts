@@ -15,6 +15,13 @@ const stored = new Map<string, { bytes: Uint8Array; type: string }>();
 const files: FileStore = { signUpload: async (k) => `http://localhost:${port}/dev-files/${k}`, signDownload: async (k) => `http://localhost:${port}/dev-files/${k}`, remove: async (keys) => { for (const k of keys) stored.delete(k); } };
 const fakeAi: AiClient = {
   create: async (body) => {
+    // The helper on a student's pages: a labelled stand-in answer in the shape each kind of help expects.
+    const system = String(body.system ?? '');
+    const said = ((body.messages as { content: { text?: string }[] }[])[0]?.content ?? []).map((c) => c.text ?? '').join('\n');
+    if (/practice exercises/.test(system)) return { content: [{ type: 'text', text: JSON.stringify({ items: [{ kind: 'gap', prompt: 'Ayer yo ___ (ir) al mercado.', options: [], answer: 'fui' }, { kind: 'choice', prompt: 'Ella ___ profesora.', options: ['es', 'está'], answer: 'es' }] }) }], stop_reason: 'end_turn' };
+    if (/first comments/.test(system)) return { content: [{ type: 'text', text: JSON.stringify({ praise: 'Stand-in praise. No AI was called.', summary: 'Stand-in summary: watch the verb endings.', corrections: [{ original: 'yo es', better: 'yo soy', why: 'Stand-in: ser with yo is soy.' }] }) }], stop_reason: 'end_turn' };
+    if (/got an exercise wrong/.test(system)) return { content: [{ type: 'text', text: `Stand-in explanation. No AI was called. ${said.split('\n').slice(1, 3).join(' ')}` }], stop_reason: 'end_turn' };
+    if (/Answer the learner's question/.test(system)) return { content: [{ type: 'text', text: `Stand-in answer. No AI was called. ${said.split('\n').pop()}` }], stop_reason: 'end_turn' };
     const blocks = ((body.messages as { content: { type: string; text?: string }[] }[])[0]?.content ?? []);
     const lines = blocks.filter((c) => c.type === 'text' && !/^File \d+, marked|^Return the draft|^The student is working/.test(c.text ?? '')).flatMap((c) => (c.text ?? '').replace(/^The task the teacher typed: /, '').split('\n')).map((l) => l.replace(/^\s*\d{1,2}[.)]\s*/, '').trim()).filter(Boolean);
     const items = lines.map((l) => (/_{2,}/.test(l) ? { kind: 'gap', prompt: l, options: [], answer: 'respuesta' } : { kind: 'question', prompt: l, options: [], answer: '' }));

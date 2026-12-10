@@ -1,13 +1,14 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, type AiInput, type AiStatus, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport } from './backend';
+import { PlatformError, type AiInput, type AiStatus, type TutorStatus, type TutorStudent, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
 import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
 import { cleanPlan } from '../../../supabase/functions/_shared/lesson';
 import { DEFAULT_TEACHER_CONFIG, fileMime } from './types';
 import type { WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
+import type { TutorInput, TutorResult } from '../../../supabase/functions/_shared/tutor';
 
 // ───────────────────────────────────────────────────────────────
 // The teaching platform for real accounts: every record lives in the
@@ -197,6 +198,14 @@ class CloudBackend implements PlatformBackend {
     if (!res.ok) throw new PlatformError('not_found', 'That file could not be opened.');
     return res.blob();
   }
+  async aiMe(): Promise<TutorStatus> {
+    if (this.isTeacher()) return { available: false, used: 0, limit: 0 };
+    // A server that has not had its update yet answers "not found": the helper is simply not there.
+    return this.wrap(() => platformApi.aiMe<TutorStatus>(this.token)).catch(() => ({ available: false, used: 0, limit: 0 }));
+  }
+  async aiTutor(input: TutorInput) { return this.wrap(() => platformApi.aiTutor<TutorResult & { used: number; limit: number }>(this.token, input)); }
+  async aiStudents() { return (await this.wrap(() => platformApi.aiStudents<{ students: TutorStudent[] }>(this.token))).students; }
+  async aiSetStudent(studentId: string, on: boolean, monthlyLimit?: number) { return (await this.wrap(() => platformApi.aiSetStudent<{ students: TutorStudent[] }>(this.token, studentId, on, monthlyLimit))).students; }
   async aiStatus(): Promise<AiStatus> {
     if (!this.isTeacher()) return { available: false, on: false, used: 0, limit: 0 };
     // A server that has not had its update yet answers "not found": the feature is simply not there.

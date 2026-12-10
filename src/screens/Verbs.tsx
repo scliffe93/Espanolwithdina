@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember';
+import { ExplainMistake } from '../components/ExplainMistake';
 import { Bar, ProgressRing, Sheet } from '../components/ui';
 import { personLabel, PERSONS_EN, ROADMAP_TENSES, TENSES, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, type Tense, type Verb } from '../data/verbs';
 import { useSay, stopSpeaking } from '../hooks/useSpeech';
@@ -266,6 +267,8 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
             {result.correct && !result.accentOnly && showEnding && <p className="mt-1 font-display text-2xl" lang="es" data-testid="ending-answer"><EndingForm form={result.expected} tense={endingTense} mark={ENDING_MARK} /></p>}
             {result.category && !result.correct && !(result.category === 'other' && result.explain) && <p className="mt-2 text-sm"><b>{CATEGORY_LABEL[result.category]}.</b> {CATEGORY_TIP[result.category]}</p>}
             {result.explain && <p className="mt-2 text-sm text-ink-soft">{result.explain}</p>}
+            {/* The AI helper, for students who have it switched on; it shows nothing for anyone else, or when nothing was typed. */}
+            {!result.correct && <ExplainMistake key={i} className="mt-3" prompt={promptFor(ex)} expected={result.expected} given={result.given} category={result.focus ?? result.category} />}
             {!result.correct && verb && cardKeyFor(ex) && (
               <div className="mt-3"><HelpMeRemember source={memoryFor(verb, result.expected, cardKeyFor(ex)!.key)} /></div>
             )}

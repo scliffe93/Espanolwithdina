@@ -17,6 +17,7 @@
 //    overwrites; conflicts are returned to the client to merge.
 // ───────────────────────────────────────────────────────────────
 
+import { TUTOR_MONTHLY_LIMIT, tutorRequest, tutorResult } from './tutor.ts';
 import { AI_MAX_FILES, AI_MAX_IMAGE_BYTES, AI_MAX_PAGES, AI_MAX_PDF_BYTES, AI_MAX_TEXT, AI_MAX_TOTAL_BYTES, AI_MODEL, AI_MONTHLY_LIMIT, WORKSHEET_SCHEMA, WORKSHEET_SYSTEM, parseDraft, roughPdfPages } from './worksheet.ts';
 import { followUpFor, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
@@ -47,7 +48,7 @@ export interface Config {
   /** The shared secret the scheduler sends with `cron/tick` (absent = timed notifications are off). */
   cronSecret?: string;
   /** The AI reader for the teacher's own homework (absent = the feature is off). `fetch` is overridden in tests only. */
-  ai?: { client: AiClient; model?: string; monthlyLimit?: number; fetch?: typeof fetch };
+  ai?: { client: AiClient; model?: string; /** The model for the helper on a student's pages (default: the same as `model`). */ studentModel?: string; monthlyLimit?: number; fetch?: typeof fetch };
   /** Where uploaded files live (absent = uploads are off). The function only signs links; the browser sends and reads the file itself. */
   files?: FileStore;
 }
@@ -681,13 +682,84 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     // limit, so the reader stops at a set number of reads whatever the AI provider's account allows. Both live in
     // tables of their own (migration 20261210000000) that no general record route can reach.
     if (path.startsWith('platform/ai')) {
-      if (!isTeacher) throw new HttpError(403, 'forbidden', 'Only the teacher can use this.');
-      const limit = config.ai?.monthlyLimit ?? AI_MONTHLY_LIMIT;
       const monthStart = `${iso(now()).slice(0, 7)}-01T00:00:00.000Z`;
+      const switchedOn = async () => { const sw = await db.query<{ is_on: boolean }>('select is_on from public.lwd_ai_state where id = 1'); return sw[0] ? sw[0].is_on !== false : true; };
+      // What went wrong with a call, in words for the person waiting, and whether the provider turned it away before
+      // doing any work (then nothing was charged, and it is not counted).
+      const failure = (e: unknown) => {
+        const code = Number((e as { status?: number }).status), said = String((e as Error)?.message ?? '');
+        const message = code === 402 || /credit balance|billing/i.test(said) ? 'The AI account is out of credit or has a billing problem. Tell the administrator.'
+          : code === 401 || code === 403 ? 'The AI’s key is not being accepted. Tell the administrator.'
+          : code === 404 ? 'The AI model is not available to this account. Tell the administrator.'
+          : code === 413 ? 'That is too big for the AI. Try fewer or smaller files.'
+          : code === 400 || code === 422 ? 'The AI could not take that. Try a PDF, a clearer photo or fewer pages.'
+          : code === 429 ? 'The AI is busy, or the spending limit on the AI account has been reached. Try again in a few minutes.'
+          : /timed? ?out|timeout|abort/i.test(`${(e as Error)?.name ?? ''} ${said}`) ? 'The AI took too long. Try again with less.'
+          : 'The AI service is busy. Try again in a minute.';
+        return { message, turnedAway: [400, 401, 402, 403, 404, 413, 422, 429].includes(code) };
+      };
+
+      // ── the helper on a student's own pages: off until the administrator turns it on for that student, with a
+      // monthly limit of their own, counted apart from the teacher's reads ──
+      const tutorRow = async (studentId: string) => (await db.query<{ monthly_limit: number | string }>('select monthly_limit from public.lwd_ai_students where student_id = $1', [studentId]))[0];
+      const tutorUsed = async (studentId: string) => Number((await db.query<{ n: number | string }>("select count(*)::int as n from public.lwd_ai_reads where user_id = $1 and kind <> 'worksheet' and at >= $2", [studentId, monthStart]))[0]?.n ?? 0);
+
+      if (path === 'platform/ai/me' && method === 'GET') {
+        const row = await tutorRow(user.id);
+        return { status: 200, json: { available: !!config.ai && !!row && (await switchedOn()), used: row ? await tutorUsed(user.id) : 0, limit: row ? Number(row.monthly_limit) : 0 } };
+      }
+
+      if (path === 'platform/ai/tutor' && method === 'POST') {
+        if (!config.ai) throw new HttpError(503, 'ai_off', 'The AI helper is not set up yet.');
+        const row = await tutorRow(user.id);
+        if (!row || !(await switchedOn())) throw new HttpError(403, 'ai_off', 'The AI helper is not switched on for you.');
+        const cap = Number(row.monthly_limit);
+        const built = tutorRequest(await body(req));
+        if (!built) throw new HttpError(400, 'invalid', 'There is nothing there for the AI helper to work on.');
+        // Counted and checked against this student's limit in one statement, before anything is spent.
+        const counted = await db.query<{ id: number | string }>("insert into public.lwd_ai_reads (user_id, at, kind) select $1, $2, $3 where (select count(*) from public.lwd_ai_reads where user_id = $1 and kind <> 'worksheet' and at >= $4) < $5 returning id", [user.id, iso(now()), built.kind, monthStart, cap]);
+        if (!counted[0]) throw new HttpError(429, 'ai_limit', `You have used this month’s AI help (${cap}). It starts again next month.`);
+        let res: Awaited<ReturnType<AiClient['create']>>;
+        try {
+          const { request } = built;
+          res = await config.ai.client.create({ model: config.ai.studentModel ?? config.ai.model ?? AI_MODEL, max_tokens: request.maxTokens, system: request.system, messages: [{ role: 'user', content: request.content }], output_config: { effort: 'low', ...(request.schema ? { format: { type: 'json_schema', schema: request.schema } } : {}) } });
+        } catch (e) {
+          console.error('ai: helper call failed', e);
+          const f = failure(e);
+          if (f.turnedAway) await db.query('delete from public.lwd_ai_reads where id = $1', [counted[0].id]).catch(() => undefined);
+          throw new HttpError(502, 'ai_failed', f.message);
+        }
+        if (res.stop_reason === 'refusal') throw new HttpError(422, 'ai_declined', 'The AI helper would not answer that. Ask Dina instead.');
+        const result = tutorResult(built.kind, res.content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join(''));
+        if (!result) throw new HttpError(502, 'ai_failed', 'The AI helper gave an answer that could not be used. Try again.');
+        return { status: 200, json: { ...result, used: await tutorUsed(user.id), limit: cap } };
+      }
+
+      if (!isTeacher) throw new HttpError(403, 'forbidden', 'Only the teacher can use this.');
+
+      // Which students have the helper, and each one's limit and use this month: the administrator's to see and set.
+      if (path === 'platform/ai/students') {
+        if (!isAdmin) throw new HttpError(403, 'forbidden', 'Only the administrator can change who has the AI helper.');
+        if (method === 'POST') {
+          const b = await body(req);
+          const sid = str(b.studentId);
+          if (!UUID.test(sid)) throw new HttpError(400, 'invalid', 'Choose a student.');
+          if (b.on === false) await db.query('delete from public.lwd_ai_students where student_id = $1', [sid]);
+          else {
+            if (!(await studentExists(sid))) throw new HttpError(404, 'not_found', 'Unknown student.');
+            const wanted = Number(b.monthlyLimit);
+            const cap = Number.isFinite(wanted) && wanted >= 0 ? Math.min(5000, Math.floor(wanted)) : null;
+            await db.query('insert into public.lwd_ai_students (student_id, monthly_limit, updated_at) values ($1, $2, $3) on conflict (student_id) do update set monthly_limit = coalesce($4, public.lwd_ai_students.monthly_limit), updated_at = excluded.updated_at', [sid, cap ?? TUTOR_MONTHLY_LIMIT, iso(now()), cap]);
+          }
+        } else if (method !== 'GET') throw new HttpError(404, 'not_found', 'Not found.');
+        const rows = await db.query<{ student_id: string; monthly_limit: number | string; used: number | string }>("select s.student_id, s.monthly_limit, (select count(*)::int from public.lwd_ai_reads r where r.user_id = s.student_id and r.kind <> 'worksheet' and r.at >= $1) as used from public.lwd_ai_students s order by s.updated_at", [monthStart]);
+        return { status: 200, json: { students: rows.map((r) => ({ studentId: r.student_id, monthlyLimit: Number(r.monthly_limit), used: Number(r.used) })) } };
+      }
+
+      const limit = config.ai?.monthlyLimit ?? AI_MONTHLY_LIMIT;
       const readState = async () => {
-        const sw = await db.query<{ is_on: boolean }>('select is_on from public.lwd_ai_state where id = 1');
-        const n = await db.query<{ n: number | string }>('select count(*)::int as n from public.lwd_ai_reads where at >= $1', [monthStart]);
-        return { on: sw[0] ? sw[0].is_on !== false : true, used: Number(n[0]?.n ?? 0) };
+        const n = await db.query<{ n: number | string }>("select count(*)::int as n from public.lwd_ai_reads where kind = 'worksheet' and at >= $1", [monthStart]);
+        return { on: await switchedOn(), used: Number(n[0]?.n ?? 0) };
       };
       type AiState = Awaited<ReturnType<typeof readState>>;
       const status = (st: AiState) => ({ available: !!config.ai, on: st.on, used: st.used, limit });
@@ -757,25 +829,17 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         gate(await readState());
         // Counted before the call, so a read that is cut off or times out still counts toward the limit. The count is
         // taken and checked in one statement, so reads sent at the same moment cannot all slip under the limit.
-        const counted = await db.query<{ id: number | string }>('insert into public.lwd_ai_reads (user_id, at) select $1, $2 where (select count(*) from public.lwd_ai_reads where at >= $3) < $4 returning id', [user.id, iso(now()), monthStart, limit]);
+        const counted = await db.query<{ id: number | string }>("insert into public.lwd_ai_reads (user_id, at, kind) select $1, $2, 'worksheet' where (select count(*) from public.lwd_ai_reads where kind = 'worksheet' and at >= $3) < $4 returning id", [user.id, iso(now()), monthStart, limit]);
         if (!counted[0]) throw new HttpError(429, 'ai_limit', `The AI reader has reached this month’s limit of ${limit} reads. It starts again next month.`);
         let res: Awaited<ReturnType<AiClient['create']>>;
         try {
-          res = await config.ai.client.create({ model: config.ai.model ?? AI_MODEL, max_tokens: 10000, system: WORKSHEET_SYSTEM, messages: [{ role: 'user', content }], output_config: { effort: 'low', format: { type: 'json_schema', schema: WORKSHEET_SCHEMA } } });
+          res = await config.ai.client.create({ model: config.ai.model ?? AI_MODEL, max_tokens: 8000, system: WORKSHEET_SYSTEM, messages: [{ role: 'user', content }], output_config: { effort: 'low', format: { type: 'json_schema', schema: WORKSHEET_SCHEMA } } });
         } catch (e) {
           console.error('ai: call failed', e);
-          const code = Number((e as { status?: number }).status), said = String((e as Error)?.message ?? '');
           // The provider turned the request away before doing any work: nothing was charged, so it is not counted.
-          const turnedAway = [400, 401, 402, 403, 404, 413, 422, 429].includes(code);
-          if (turnedAway) await db.query('delete from public.lwd_ai_reads where id = $1', [counted[0].id]).catch(() => undefined);
-          const message = code === 402 || /credit balance|billing/i.test(said) ? 'The AI account is out of credit or has a billing problem. Tell the administrator.'
-            : code === 401 || code === 403 ? 'The AI reader’s key is not being accepted. Tell the administrator.'
-            : code === 404 ? 'The AI model is not available to this account. Tell the administrator.'
-            : code === 413 ? 'These files are too big for the AI reader together. Read fewer or smaller files.'
-            : code === 400 || code === 422 ? 'The AI could not take one of these files. Try a PDF, a clearer photo or fewer pages.'
-            : code === 429 ? 'The AI reader is busy, or the spending limit on the AI account has been reached. Try again in a few minutes.'
-            : /timed? ?out|timeout|abort/i.test(`${(e as Error)?.name ?? ''} ${said}`) ? 'The AI reader took too long. Try fewer pages, or read the questions on their own.'
-            : 'The AI service is busy. Try again in a minute.';
+          const f = failure(e);
+          if (f.turnedAway) await db.query('delete from public.lwd_ai_reads where id = $1', [counted[0].id]).catch(() => undefined);
+          const message = /took too long/.test(f.message) ? 'The AI reader took too long. Try fewer pages, or read the questions on their own.' : f.message.replace('The AI could not take that.', 'The AI could not take one of these files.').replace('That is too big for the AI. Try fewer or smaller files.', 'These files are too big for the AI reader together. Read fewer or smaller files.');
           throw new HttpError(502, 'ai_failed', message);
         }
         if (res.stop_reason === 'refusal') throw new HttpError(422, 'ai_declined', 'The AI reader would not read this material. You can still assign it as it is.');

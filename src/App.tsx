@@ -6,6 +6,7 @@ import { Sheet, Toasts } from './components/ui';
 import { BrandLogo } from './components/BrandLogo';
 import { SyncBadge } from './components/SyncBadge';
 import { WelcomeBack } from './components/WelcomeBack';
+import { AskAi } from './components/AskAi';
 import { Account } from './screens/Account';
 import { Journey } from './screens/Journey';
 import { Dele } from './screens/Dele';
@@ -147,6 +148,8 @@ function Shell({ children, route, routeId }: { children: ReactNode; route: Route
       <main id="main" className="px-4 pb-28 pt-5 sm:px-6 lg:ml-60 lg:px-10 lg:pb-12 lg:pt-10">
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
+      {/* The AI helper, outside <main> so its own words are never sent as "what the page shows". It draws nothing unless it is on for this student. */}
+      <AskAi page={route} />
 
       {/* Mobile tab bar: four main places and "More" for everything else, so it never wraps onto two rows */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/5 bg-cream/90 pb-safe backdrop-blur lg:hidden" aria-label="Main">

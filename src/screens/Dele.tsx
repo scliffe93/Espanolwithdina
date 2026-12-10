@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/ui';
+import { WritingFeedback } from '../components/WritingFeedback';
 import { DELE_BY_ID, DELE_FORMAT, DELE_LEVELS, DELE_TASKS, PART_LABEL, PASS, type DeleLevel, type DeleTask } from '../data/dele';
 import { useSay, stopSpeaking } from '../hooks/useSpeech';
 import { confetti, sfx } from '../lib/fx';
@@ -107,6 +108,8 @@ function Writing({ task, onSent }: { task: DeleTask; onSent: (words: number) => 
         <div className="mt-2"><AccentBar target={ref} value={text} onChange={setText} disabled={done} /></div>
         <textarea id="dele-text" ref={ref} className="input mt-2 min-h-[220px] w-full text-base leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} readOnly={done} lang="es" spellCheck={false} autoCapitalize="sentences" data-testid="dele-text" />
         {!done && <p className="mt-1 text-sm text-ink-mute">{state === 'short' ? `${w.minWords - n} more word${w.minWords - n === 1 ? '' : 's'} to reach the minimum.` : state === 'long' ? `${n - w.maxWords} over the limit: the exam marks down texts that are too long.` : 'Inside the word range.'}</p>}
+        {/* First comments from the AI helper, for a student it is on for. It stays here after "I have finished", so comments already asked for do not vanish. */}
+        <WritingFeedback className="mt-3" text={text} prompt={task.instructions} level={task.level} />
         {!done && <button type="button" className="btn-primary mt-3" disabled={n < Math.min(10, w.minWords)} onClick={() => { setDone(true); onSent(n); }} data-testid="dele-finish">I have finished</button>}
       </div>
       {done && (

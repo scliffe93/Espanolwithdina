@@ -17,6 +17,7 @@ import { DemoChip, ErrorCard, HomeworkStatus, Loading } from './shared';
 import { Marked } from './Marked';
 import { MaterialRunner } from './MaterialRunner';
 import { FileCard } from '../../components/Files';
+import { WritingFeedback } from '../../components/WritingFeedback';
 
 // ───────────────────────────────────────────────────────────────
 // Homework runner — performs written and speaking homework in place.
@@ -258,6 +259,8 @@ function WrittenRunner({ h, now, readOnly }: { h: Homework; now: number; readOnl
             <p className="mt-1 text-xs text-ink-mute">{words >= target ? `Dina’s target of ${target} words reached.` : `Dina asked for at least ${target} words — ${target - words} to go. You can still submit a shorter answer.`}</p>
           </div>
         )}
+        {/* First comments from the AI helper, for the student only. They stay on this screen: nothing of them is saved or sent to Dina. */}
+        {!readOnly && <WritingFeedback className="mt-4" text={text} prompt={h.activity.prompt} />}
         <SubmitError error={error} />
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button className="btn-primary" onClick={submit} disabled={busy || readOnly || !text.trim()} data-testid="hw-submit"><Icon name="send" size={16} /> {busy ? 'Submitting…' : h.result ? 'Submit again' : 'Submit to Dina'}</button>

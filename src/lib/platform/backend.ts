@@ -4,7 +4,8 @@ import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFree
 import type { AppState } from '../../types';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
 import { FILE_MAX_BYTES, fileMime } from './types';
-import { cleanDraft, type WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
+import { cleanDraft, cleanItem, type WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
+import type { TutorInput, TutorResult } from '../../../supabase/functions/_shared/tutor';
 import { settingsId } from './level';
 import { DEFAULT_TEACHER_CONFIG } from './types';
 import { overlaps } from './time';
@@ -91,6 +92,13 @@ export interface PlatformBackend {
   aiSwitch(on: boolean): Promise<AiStatus>;
   /** Teacher: have the AI read the uploaded files and the typed task into a draft to check. */
   aiWorksheet(input: AiInput): Promise<{ draft: WorksheetDraft; unread?: string[] } & AiStatus>;
+  /** The AI helper on a student's own pages: whether it is on for the person signed in, and this month's use. */
+  aiMe(): Promise<TutorStatus>;
+  /** One piece of AI help for the student signed in (a question, an explanation, practice, comments on writing). */
+  aiTutor(input: TutorInput): Promise<TutorResult & { used: number; limit: number }>;
+  /** Administrator: which students have the AI helper, with each one's monthly limit and use. */
+  aiStudents(): Promise<TutorStudent[]>;
+  aiSetStudent(studentId: string, on: boolean, monthlyLimit?: number): Promise<TutorStudent[]>;
   /** The learning bank: explanations the teacher has shared, newest first (student: their own). */
   resources(opts?: { studentId?: string }): Promise<Resource[]>;
   shareResources(input: { studentIds: string[]; files: FileRef[] }): Promise<Resource[]>;
@@ -208,6 +216,19 @@ export interface DemoStorage {
   loadFile?(id: string): Promise<Blob | null>;
 }
 
+export interface TutorStatus { available: boolean; used: number; limit: number; /** The demo has no AI: it answers with labelled samples. */ sample?: boolean }
+export interface TutorStudent { studentId: string; monthlyLimit: number; used: number }
+const demoTutor = { used: 0 };
+/** In the demo the helper stays out of sight unless it is asked for (the key 'lwd-demo-ai' set to '1' on this device), so the demo shows the app as most students have it. */
+const demoTutorOn = () => { try { return globalThis.localStorage?.getItem('lwd-demo-ai') === '1'; } catch { return false; } };
+/** The demo's stand-in for the AI helper: no model is called. */
+export function sampleTutor(input: TutorInput): TutorResult {
+  if (input.kind === 'ask') return { kind: 'ask', answer: `Sample answer (the demo does not call the AI). You asked: “${input.question}”. With a real account the AI helper answers here, using what is on your page.` };
+  if (input.kind === 'explain') return { kind: 'explain', answer: `Sample explanation (the demo does not call the AI). The right answer is “${input.expected}”, and you wrote “${input.given}”. With a real account the AI helper explains the rule and gives a new example.` };
+  if (input.kind === 'practice') return { kind: 'practice', items: input.mistakes.slice(0, 4).flatMap((m, i) => [cleanItem(i % 2 ? { kind: 'choice', prompt: `Muestra ${i + 1}: ___`, options: [m.expected, m.given || 'otra'], answer: m.expected } : { kind: 'gap', prompt: `Muestra ${i + 1}: ___`, options: [], answer: m.expected })!]) };
+  const first = input.text.trim().split(/\s+/).slice(0, 3).join(' ');
+  return { kind: 'writing', praise: 'Sample comments (the demo does not call the AI).', summary: 'With a real account the AI helper says what to work on next, before Dina marks it.', corrections: [{ original: first, better: first, why: 'Sample only: nothing was checked.' }] };
+}
 export interface AiStatus { available: boolean; on: boolean; used: number; limit: number; /** The demo has no AI: it shows a sample draft so the screen can be tried. */ sample?: boolean }
 /** `text` is what was read on this device from a Word or text file; `pages` is a PDF's page count (long PDFs are left out of a read). */
 export interface AiInput { files: { id: string; name: string; mime: string; role: 'learning' | 'questions'; text?: string; pages?: number }[]; task: string }
@@ -409,6 +430,14 @@ export class DemoBackend implements PlatformBackend {
     if (!blob) throw new PlatformError('not_found', 'That file is no longer here.');
     return blob;
   }
+  async aiMe(): Promise<TutorStatus> { return { available: !this.isTeacher() && demoTutorOn(), used: demoTutor.used, limit: 300, sample: true }; }
+  async aiTutor(input: TutorInput) {
+    if (this.isTeacher()) throw new PlatformError('forbidden', 'The AI helper is for students.');
+    demoTutor.used += 1;
+    return { ...sampleTutor(input), used: demoTutor.used, limit: 300 };
+  }
+  async aiStudents(): Promise<TutorStudent[]> { return []; }
+  async aiSetStudent(): Promise<TutorStudent[]> { throw new PlatformError('forbidden', 'Only the administrator can change who has the AI helper.'); }
   async aiStatus(): Promise<AiStatus> { return { available: this.isTeacher(), on: demoAi.on, used: demoAi.used, limit: 200, sample: true }; }
   async aiSwitch(on: boolean) { this.assertTeacher(); demoAi.on = on; return this.aiStatus(); }
   async aiWorksheet(input: AiInput) {

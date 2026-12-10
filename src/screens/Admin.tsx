@@ -4,7 +4,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { PageHeader, Segmented, Sheet } from '../components/ui';
 import { useAccount } from '../lib/account';
 import { dailySeries, errorBreakdown, todaySeconds } from '../lib/analytics';
-import type { AiStatus } from '../lib/platform/backend';
+import type { AiStatus, TutorStudent } from '../lib/platform/backend';
 import { adminApi, platformApi, type AdminOverview, type AdminUser, type ApiError, type ProblemReport } from '../lib/cloud';
 import { fmtDateTime, relative } from '../lib/platform/time';
 import type { ActivityEvent, Booking, Feedback, Homework, Person } from '../lib/platform/types';
@@ -67,7 +67,7 @@ export function Admin() {
       <div className="mb-4 overflow-x-auto scrollbar-none"><Segmented label="Admin section" value={tab} onChange={setTab} options={TABS} /></div>
       {error && <p role="alert" className="mb-4 rounded-xl bg-terracotta-50 px-3 py-2 text-sm text-terracotta-dark">{error}</p>}
       {!data && !error && <p className="text-sm text-ink-mute">Loading everything…</p>}
-      {tab === 'overview' && token && <AiCard token={token} />}
+      {tab === 'overview' && token && <AiCard token={token} students={(users ?? []).filter((u) => u.role === 'student')} />}
       {data && tab === 'overview' && <OverviewTab data={data} />}
       {data && tab === 'activity' && <ActivityTab data={data} />}
       {tab === 'problems' && token && <ProblemsTab token={token} />}
@@ -341,33 +341,68 @@ function ProblemsTab({ token }: { token: string }) {
 }
 
 /**
- * The AI reader (it reads the teacher's own homework uploads): whether it is set up, this month's count against the
- * server's limit, and the switch. The switch lives here only: the teacher uses the reader but does not manage it.
+ * Everything about AI, which is paid for by the use, in one place and for the administrator only:
+ * the reader on the teacher's own homework uploads (set up or not, this month's count, the main switch), and the
+ * helper on students' own pages, which is off for each student until it is turned on here, with a monthly limit each.
+ * The main switch stops both. Neither the teacher nor a student is offered any of these controls.
  */
-function AiCard({ token }: { token: string }) {
+function AiCard({ token, students }: { token: string; students: AdminUser[] }) {
   const [st, setSt] = useState<AiStatus | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [helped, setHelped] = useState<TutorStudent[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   // A server that has not had its update answers "not found": then there is nothing to show.
-  useEffect(() => { platformApi.ai<AiStatus>(token).then(setSt).catch(() => setSt(null)); }, [token]);
+  useEffect(() => {
+    platformApi.ai<AiStatus>(token).then(setSt).catch(() => setSt(null));
+    platformApi.aiStudents<{ students: TutorStudent[] }>(token).then((r) => setHelped(r.students)).catch(() => setHelped(null));
+  }, [token]);
   if (!st) return null;
-  const flip = async () => {
-    setBusy(true); setError(null);
-    try { setSt(await platformApi.aiSwitch<AiStatus>(token, !st.on)); } catch (e) { setError((e as ApiError).message); } finally { setBusy(false); }
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key); setError(null);
+    try { await fn(); } catch (e) { setError((e as ApiError).message); } finally { setBusy(null); }
   };
+  const flip = () => run('switch', async () => setSt(await platformApi.aiSwitch<AiStatus>(token, !st.on)));
+  const setStudent = (id: string, on: boolean, limit?: number) => run(`s-${id}`, async () => setHelped((await platformApi.aiSetStudent<{ students: TutorStudent[] }>(token, id, on, limit)).students));
   return (
-    <section className="card mb-5 flex flex-wrap items-center gap-3 p-5" data-testid="admin-ai">
-      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-white ${st.available && st.on ? 'bg-azul' : 'bg-ink-mute'}`} aria-hidden><Icon name="sparkle" size={18} /></span>
-      <div className="min-w-0 flex-1">
-        <h2 className="font-display text-xl font-semibold">AI reader <span className="font-sans text-sm font-semibold text-ink-soft" data-testid="admin-ai-state">· {!st.available ? 'not set up' : st.on ? 'on' : 'off'}</span></h2>
-        <p className="text-sm text-ink-soft">
-          {!st.available
-            ? 'No AI key is set on the server, so nothing can be read and nothing can be spent.'
-            : `Reads the teacher’s own homework uploads, for any student. ${st.used} of ${st.limit} reads used this month; it stops at the limit. Each read is charged by Anthropic.`}
-        </p>
-        {error && <p role="alert" className="mt-1 text-sm text-terracotta-dark">{error}</p>}
+    <section className="card mb-5 p-5" data-testid="admin-ai">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-white ${st.available && st.on ? 'bg-azul' : 'bg-ink-mute'}`} aria-hidden><Icon name="sparkle" size={18} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-xl font-semibold">AI <span className="font-sans text-sm font-semibold text-ink-soft" data-testid="admin-ai-state">· {!st.available ? 'not set up' : st.on ? 'on' : 'off'}</span></h2>
+          <p className="text-sm text-ink-soft">
+            {!st.available
+              ? 'No AI key is set on the server, so nothing can be read and nothing can be spent.'
+              : `Each use is charged by Anthropic. The homework reader, for the teacher: ${st.used} of ${st.limit} reads used this month, and it stops at the limit.`}
+          </p>
+        </div>
+        {st.available && <button type="button" className={st.on ? 'btn-ghost' : 'btn-primary'} onClick={flip} disabled={busy === 'switch'} data-testid="admin-ai-switch">{busy === 'switch' ? 'Saving…' : st.on ? 'Turn all AI off' : 'Turn AI on'}</button>}
       </div>
-      {st.available && <button type="button" className={st.on ? 'btn-ghost' : 'btn-primary'} onClick={flip} disabled={busy} data-testid="admin-ai-switch">{busy ? 'Saving…' : st.on ? 'Turn off' : 'Turn on'}</button>}
+      {error && <p role="alert" className="mt-2 rounded-xl bg-terracotta-50 px-3 py-2 text-sm text-terracotta-dark">{error}</p>}
+      {helped && (
+        <div className="mt-4 border-t border-ink/10 pt-4" data-testid="admin-ai-students">
+          <h3 className="font-semibold">AI helper on a student’s own pages</h3>
+          <p className="text-sm text-ink-soft">Ask AI on every page, explanations of mistakes, practice made for them and first comments on writing. Off for each student until you turn it on. What a student types there is sent to Anthropic to be answered.</p>
+          {students.length === 0 && <p className="mt-2 text-sm text-ink-mute">No students yet.</p>}
+          <ul className="mt-3 grid gap-2">
+            {students.map((u) => {
+              const row = helped.find((h) => h.studentId === u.id);
+              return (
+                <li key={u.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-cream-50 px-3 py-2 ring-1 ring-ink/5" data-testid={`admin-ai-student-${u.username.toLowerCase()}`}>
+                  <span className="min-w-0 flex-1"><b>{u.firstName}</b> <span className="text-sm text-ink-mute">{row ? `${row.used} of ${row.monthlyLimit} uses this month` : 'off'}</span></span>
+                  {row && (
+                    <label className="flex items-center gap-2 text-sm">Monthly limit
+                      <input type="number" min={0} max={5000} step={50} className="input !w-24 !py-1.5" defaultValue={row.monthlyLimit} key={row.monthlyLimit} aria-label={`Monthly limit for ${u.firstName}`} disabled={busy === `s-${u.id}`}
+                        onBlur={(e) => { const n = Math.max(0, Math.min(5000, Math.floor(Number(e.target.value) || 0))); if (n !== row.monthlyLimit) void setStudent(u.id, true, n); }} data-testid="admin-ai-limit" />
+                    </label>
+                  )}
+                  <button type="button" className={row ? 'btn-ghost !py-2' : 'btn-primary !py-2'} onClick={() => setStudent(u.id, !row)} disabled={busy === `s-${u.id}` || (!row && !st.available)} data-testid="admin-ai-student-switch">{busy === `s-${u.id}` ? 'Saving…' : row ? 'Turn off' : 'Turn on'}</button>
+                </li>
+              );
+            })}
+          </ul>
+          {!st.available && <p className="mt-2 text-xs text-ink-mute">A student can be turned on once the AI key is set.</p>}
+        </div>
+      )}
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { AccountProvider } from './lib/account';
 import { ReportIssue } from './components/ReportIssue';
 import { UpdateWatcher } from './components/UpdateWatcher';
 import { PlatformProvider } from './lib/platform/context';
+import { StudentAiProvider } from './lib/studentAi';
 import { installDiagnostics } from './lib/diagnostics';
 import { LanguageProvider } from './lib/i18n';
 import { SupportProvider } from './lib/support';
@@ -18,9 +19,11 @@ createRoot(document.getElementById('root')!).render(
     <StoreProvider>
       <AccountProvider>
         <PlatformProvider>
-          <SupportProvider><LanguageProvider><App /></LanguageProvider></SupportProvider>
-          <ReportIssue />
-          <UpdateWatcher />
+          <StudentAiProvider>
+            <SupportProvider><LanguageProvider><App /></LanguageProvider></SupportProvider>
+            <ReportIssue />
+            <UpdateWatcher />
+          </StudentAiProvider>
         </PlatformProvider>
       </AccountProvider>
     </StoreProvider>

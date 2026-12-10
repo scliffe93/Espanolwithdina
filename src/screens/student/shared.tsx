@@ -8,6 +8,7 @@ import { addMinutes, browserZone, fmtDate, fmtDateTime, fmtTime, relative, utcIs
 import { HOMEWORK_KIND_LABEL, type Booking, type Feedback, type FeedbackKind, type Homework } from '../../lib/platform/types';
 import { markLabel } from '../../lib/platform/marking';
 import { navigate } from '../../lib/router';
+import { useStudentAi } from '../../lib/studentAi';
 import { downloadIcs, isMeetingLink } from './ics';
 
 // ───────────────────────────────────────────────────────────────
@@ -125,16 +126,19 @@ export function DemoChip() {
   );
 }
 
-export type StudentPage = 'home' | 'calendar' | 'homework' | 'learning' | 'feedback' | 'invoices';
+export type StudentPage = 'home' | 'calendar' | 'homework' | 'learning' | 'practice' | 'feedback' | 'invoices';
 
 export function StudentNav({ page }: { page: StudentPage }) {
+  // AI practice is listed only for a student the AI helper is on for; everyone else has the pages they always had.
+  const { available } = useStudentAi();
+  const options: { value: StudentPage; label: string }[] = [{ value: 'home', label: 'Overview' }, { value: 'calendar', label: 'Lessons' }, { value: 'homework', label: 'Homework' }, { value: 'learning', label: 'Learning' }, ...(available ? [{ value: 'practice' as const, label: 'AI practice' }] : []), { value: 'feedback', label: 'Feedback' }, { value: 'invoices', label: 'Invoices' }];
   return (
     <div className="-mx-4 mb-5 overflow-x-auto px-4 scrollbar-none sm:mx-0 sm:px-0" data-testid="student-nav">
       <Segmented
         label="Student pages"
         value={page}
         onChange={(p) => navigate(p === 'home' ? 'student' : `student/${p}`)}
-        options={[{ value: 'home', label: 'Overview' }, { value: 'calendar', label: 'Lessons' }, { value: 'homework', label: 'Homework' }, { value: 'learning', label: 'Learning' }, { value: 'feedback', label: 'Feedback' }, { value: 'invoices', label: 'Invoices' }]}
+        options={options}
       />
     </div>
   );

@@ -4,7 +4,7 @@
 //          TEACHER_USERNAMES (comma-separated; default "dina") — these accounts are the teacher
 //          ADMIN_USERNAMES (comma-separated; default "admin") — these accounts administer everything
 //          VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT — phone notifications (set by scripts/supabase-setup.mjs; absent = off)
-//          ANTHROPIC_API_KEY — the AI reader for the teacher's own homework (absent = off); AI_MONTHLY_LIMIT — most reads a month (default 200)
+//          ANTHROPIC_API_KEY — the AI reader for the teacher's own homework (absent = off); AI_MONTHLY_LIMIT — most reads a month (default 200); AI_STUDENT_MODEL — the model for the helper on students' pages
 //          CRON_SECRET — lets the database's scheduler call cron/tick for timed notifications (set by scripts/supabase-setup.mjs; absent = off)
 // SUPABASE_DB_URL, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically to Edge Functions.
 import * as hashwasm from 'npm:hash-wasm@4.12.0';
@@ -39,7 +39,15 @@ const anthropic = aiKey ? new Anthropic({ apiKey: aiKey, timeout: 130_000, maxRe
 // AI_MONTHLY_LIMIT=0 is a real setting (no reads at all); only a missing or unreadable value falls back to the default.
 const limitSet = (Deno.env.get('AI_MONTHLY_LIMIT') ?? '').trim();
 const monthlyLimit = limitSet !== '' && Number.isFinite(Number(limitSet)) && Number(limitSet) >= 0 ? Math.floor(Number(limitSet)) : undefined;
-const ai = anthropic ? { client: { create: (body) => anthropic.messages.stream(body as never).finalMessage() as never } as AiClient, monthlyLimit } : undefined;
+// AI_STUDENT_MODEL chooses the model for the helper on students' pages (unset = the same model as the reader).
+// A stream has no end of its own, so each call is also cut off at 125 seconds: past that the function itself would be
+// stopped, the answer lost and the person left waiting with no message.
+const create: AiClient['create'] = async (body) => {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 125_000);
+  try { return (await anthropic!.messages.stream(body as never, { signal: stop.signal }).finalMessage()) as never; } finally { clearTimeout(timer); }
+};
+const ai = anthropic ? { client: { create }, monthlyLimit, studentModel: Deno.env.get('AI_STUDENT_MODEL') || undefined } : undefined;
 
 const handler = createHandler(
   { query: (q, params = []) => sql.unsafe(q, params as never[]) as never },
