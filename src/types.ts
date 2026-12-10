@@ -103,6 +103,8 @@ export interface LearningSupport {
   moreTime?: boolean;
   /** A small spelling slip counts as right, with the right spelling shown and the letters that differ marked. */
   kindSpelling?: boolean;
+  /** Verb answers show their ending in colour; a typed answer wrong only at the end of a word gets one more look. */
+  endings?: boolean;
   /** More choosing and saying, less typing, in practice sessions. */
   lessTyping?: boolean;
   /** Shorter practice sets (8 questions instead of 12). */

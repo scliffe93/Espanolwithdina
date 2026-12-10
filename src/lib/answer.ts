@@ -302,3 +302,25 @@ export function spellingMarks(given: string, expected: string): boolean[] {
   }
   return b.map((ch, k) => (ch === ' ' ? false : marks[k]));
 }
+
+/**
+ * True when what was typed matches the answer except in the last few letters of one word: "habla" for "hablan",
+ * "comemo" for "comemos", "tiene" for "tienen", "perr" for "perro". For learners who tend to miss or change the end
+ * of a word, this is the moment to look again at the ending before the answer is marked. At least three letters at
+ * the start (and half the word) must match, and at most three letters at the end may differ. Accents are ignored
+ * here, so "comí" for "comió" counts.
+ */
+export function endingSlip(given: string, expected: string): boolean {
+  const g = stripAccents(normalize(given)).split(' ').filter(Boolean);
+  if (!g.length || !expected) return false;
+  return expected.split(/\s*(?:\||\s\/\s)\s*/).map((x) => stripAccents(normalize(x))).filter(Boolean).some((alt) => {
+    const r = alt.split(' ');
+    if (r.length !== g.length) return false;
+    const diff = r.map((w, k) => (w === g[k] ? -1 : k)).filter((k) => k >= 0);
+    if (diff.length !== 1) return false;
+    const a = g[diff[0]], b = r[diff[0]];
+    let p = 0;
+    while (p < a.length && p < b.length && a[p] === b[p]) p++;
+    return p >= 3 && p * 2 >= b.length && a.length - p <= 3 && b.length - p <= 3;
+  });
+}

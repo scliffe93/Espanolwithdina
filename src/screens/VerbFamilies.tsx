@@ -1,12 +1,14 @@
 import { motion } from 'motion/react';
 import { useSupport } from '../lib/support';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { BOOT, FAMILIES, FAMILY_BY_ID, PRONOUNS, familyRound, stemForm, type Family, type FamilyId, type FamilyQuestion } from '../data/families';
 import { VERB_BY_INF, conjugate, verbKey } from '../data/verbs';
 import { useSay } from '../hooks/useSpeech';
 import { checkAnswer, classifyVerbError, kindSlip, normalize } from '../lib/answer';
 import { SpellingDiff, TypedDiff } from '../components/SpellingDiff';
+import { EndingForm } from '../components/ColouredForm';
+import { EndingNudge, caretToEnd, useEndingCheck } from '../components/EndingCheck';
 import { confetti, haptic, sfx } from '../lib/fx';
 import { recordAttempt, updateDay } from '../lib/state';
 import { useStore } from '../lib/store';
@@ -85,6 +87,9 @@ export function VerbFamilies({ onExit, vosotros = true }: { onExit: () => void; 
   );
 }
 
+/** How the ending is marked on the feedback background ("Check the endings"): darker and underlined. */
+const ENDING_MARK = 'text-terracotta-dark underline decoration-2 underline-offset-4';
+
 function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; vosotros: boolean; onAgain: () => void; onExit: () => void }) {
   const { support } = useSupport();
   const { update } = useStore();
@@ -92,18 +97,21 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
   const questions = useMemo(() => familyRound(10, Math.random, only, vosotros), [only, vosotros]);
   const [i, setI] = useState(0);
   const [typed, setTyped] = useState('');
+  const typedRef = useRef<HTMLInputElement>(null);
+  // "Check the endings": one more look, once per question, when only the end of the typed form is wrong.
+  const ending = useEndingCheck(i);
   const [answer, setAnswer] = useState<{ ok: boolean; given: string; slip?: boolean } | null>(null);
   const [score, setScore] = useState<{ family: FamilyId; ok: boolean }[]>([]);
   const q = questions[i];
 
   /** `slip`: counted as right by kind spelling (learning support), so half marks and the spelling is logged. */
-  const give = (qq: FamilyQuestion, ok: boolean, given: string, slip = false) => {
+  const give = (qq: FamilyQuestion, ok: boolean, given: string, slip = false, nudged = false) => {
     if (answer) return;
     setAnswer({ ok, given, slip }); setScore((s) => [...s, { family: qq.family, ok }]);
     if (ok) sfx.correct(); else { sfx.wrong(); haptic([30, 30, 30]); }
     const known = VERB_BY_INF[qq.verb.inf];
     if (qq.kind !== 'sort' && known) {
-      update((s) => recordAttempt(s, { key: verbKey(qq.verb.inf, 'present', qq.person), grade: slip ? 1 : ok ? 2 : 0, exerciseType: 'families', verb: qq.verb.inf, tense: 'present', mistake: ok && !slip ? undefined : { expected: qq.answer, given, category: slip ? 'spelling' : 'irregular-verb', context: `Verb families · ${FAMILY_BY_ID[qq.family].name}` } }));
+      update((s) => recordAttempt(s, { key: verbKey(qq.verb.inf, 'present', qq.person), grade: slip || (ok && nudged) ? 1 : ok ? 2 : 0, exerciseType: 'families', verb: qq.verb.inf, tense: 'present', mistake: ok && !slip ? undefined : { expected: qq.answer, given, category: slip ? 'spelling' : 'irregular-verb', context: `Verb families · ${FAMILY_BY_ID[qq.family].name}` } }));
     } else update((s) => updateDay(s, (d) => ({ ...d, exercisesAttempted: d.exercisesAttempted + 1, exercisesCorrect: d.exercisesCorrect + (ok ? 1 : 0) })));
     if (qq.kind !== 'sort' && ok) void say(`${PRONOUNS[qq.person].split(' / ')[0]} ${qq.answer}`);
   };
@@ -154,6 +162,7 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
             <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => {
               e.preventDefault();
               if (answer || !typed.trim()) return;
+              if (ending.hold(typed, [q.answer])) { caretToEnd(typedRef.current); return; }
               const right = checkAnswer(typed, [q.answer]) !== 'wrong';
               const known = VERB_BY_INF[q.verb.inf];
               // Kind spelling (learning support): a typing slip counts as right, with the right spelling shown.
@@ -161,11 +170,12 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
               // form, so where those differ (vos in Argentina) the word-by-word check alone decides.
               const sameForm = !!known && normalize(conjugate(known, 'present', q.person)) === normalize(q.answer);
               const slip = !right && !!support.kindSpelling && !!known && kindSlip(typed, q.answer, sameForm ? classifyVerbError(known, 'present', q.person, typed) : undefined);
-              give(q, right || slip, typed.trim(), slip);
+              give(q, right || slip, typed.trim(), slip, ending.looking);
             }}>
-              <input lang="es" aria-label="Your answer" className="input min-w-0 flex-1 text-lg" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!!answer} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="Type the form" data-testid="family-typed" data-answer={q.answer} />
+              <input ref={typedRef} lang="es" aria-label="Your answer" className="input min-w-0 flex-1 text-lg" value={typed} onChange={(e) => setTyped(e.target.value)} disabled={!!answer} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus placeholder="Type the form" data-testid="family-typed" data-answer={q.answer} />
               <button type="submit" className="btn-primary" disabled={!!answer || !typed.trim()}>Check</button>
             </form>
+            <EndingNudge show={ending.looking && !answer} />
           </>
         )}
         {q.kind === 'boot' && (
@@ -183,8 +193,8 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-3xl p-5 ${answer.ok ? 'bg-olive-50' : 'bg-terracotta-50'}`} role="status" data-testid="family-feedback">
           <p className="font-semibold">{answer.slip ? '' : answer.ok ? '¡Eso es!' : 'Not quite.'} {q.kind === 'sort'
             ? <><span lang="es">{q.verb.inf}</span> is in the <b lang="es">{fam.name}</b> family{fam.where === 'boot' ? <>: <span lang="es">{stemForm(q.verb.inf, fam.id as 'e-ie', 0)}</span></> : <>: <span lang="es">{q.verb.yo}</span></>}.</>
-            : q.kind === 'same' ? (answer.slip ? <>Right — check the spelling: <SpellingDiff given={answer.given} expected={q.answer} /> <span className="font-normal text-ink-mute">· you wrote “<TypedDiff given={answer.given} expected={q.answer} />”</span></> : <>It is <b lang="es">{q.answer}</b>, the same change as <span lang="es">{q.model.form}</span>.</>)
-            : <><b lang="es">{q.answer}</b>. {BOOT.includes(q.person) ? 'Inside the boot, so it changes.' : 'Nosotros and vosotros stay regular: no change.'}</>}</p>
+            : q.kind === 'same' ? (answer.slip ? <>Right — check the spelling: <SpellingDiff given={answer.given} expected={q.answer} /> <span className="font-normal text-ink-mute">· you wrote “<TypedDiff given={answer.given} expected={q.answer} />”</span></> : <>It is <b lang="es">{support.endings ? <EndingForm form={q.answer} mark={ENDING_MARK} /> : q.answer}</b>, the same change as <span lang="es">{q.model.form}</span>.</>)
+            : <><b lang="es">{support.endings ? <EndingForm form={q.answer} mark={ENDING_MARK} /> : q.answer}</b>. {BOOT.includes(q.person) ? 'Inside the boot, so it changes.' : 'Nosotros and vosotros stay regular: no change.'}</>}</p>
           <p className="mt-1 text-sm text-ink-soft">{fam.tip}</p>
           <button type="button" className="btn-dark mt-3" onClick={next} autoFocus data-testid="family-next">{i + 1 < questions.length ? 'Next' : 'See my score'} <Icon name="arrowRight" size={16} /></button>
         </motion.div>

@@ -1,6 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { ReadAloud, useSupport } from '../lib/support';
 import { SpellingDiff } from '../components/SpellingDiff';
+import { EndingForm } from '../components/ColouredForm';
+import { EndingNudge, caretToEnd, useEndingCheck } from '../components/EndingCheck';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember';
 import { Icon } from '../components/Icon';
@@ -75,6 +77,8 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
   const hw = useHomeworkCompletion();
   const answers = useRef<ResultItem[]>([]);
   const it = items[i];
+  // "Check the endings": one more look, once per card, when only the end of the typed answer is wrong.
+  const ending = useEndingCheck(i);
 
   const check = (given: string) => {
     const r = checkAnswer(given, it.answers);
@@ -154,10 +158,11 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
               {phase === 'ask' && <ReadAloud parts={it.verb
                 ? [{ text: 'What is this in Spanish?', lang: 'en' }, { text: it.sub, lang: 'en' }, { text: it.prompt.replace(' · ', ', '), lang: 'es' }]
                 : [{ text: `What is this in Spanish? ${it.prompt}`, lang: 'en' }]} auto className="mt-2" />}
-              <form className="mt-5 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (phase === 'ask' && value.trim()) check(value); }}>
+              <form className="mt-5 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (phase !== 'ask' || !value.trim()) return; if (ending.hold(value, it.answers)) { setHint(true); caretToEnd(inputRef.current); return; } check(value); }}>
                 <input ref={inputRef} autoFocus className="input text-lg" disabled={phase === 'result'} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Type in Spanish" lang="es" autoCapitalize="off" autoComplete="off" aria-label="Your answer" />
                 {phase === 'ask' && <button className="btn-primary shrink-0" disabled={!value.trim()}>Check</button>}
               </form>
+              <EndingNudge show={ending.looking && phase === 'ask'} />
               {phase === 'ask' && (
                 <div className="mt-3">
                   <HelpMeRemember source={it.memory} onHintUsed={() => setHint(true)} onReveal={() => check('')} />
@@ -165,7 +170,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
               )}
               {phase === 'result' && res && (
                 <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-2xl p-4 ${res.ok ? (res.accent ? 'bg-saffron-50' : 'bg-olive-50') : 'bg-terracotta-50'}`}>
-                  <p className="font-semibold">{res.ok ? (res.category === 'spelling' ? 'Right — check the spelling' : res.accent ? 'Correct — check the accent' : hint ? 'Correct with a hint' : '¡Eso es!') : 'Answer'}: <span className="font-display text-xl">{res.category === 'spelling' && res.given ? <SpellingDiff given={res.given} expected={it.display} /> : it.display}</span></p>
+                  <p className="font-semibold">{res.ok ? (res.category === 'spelling' ? 'Right — check the spelling' : res.accent ? 'Correct — check the accent' : hint ? 'Correct with a hint' : '¡Eso es!') : 'Answer'}: <span className="font-display text-xl" lang="es">{res.category === 'spelling' && res.given ? <SpellingDiff given={res.given} expected={it.display} /> : support.endings && it.verb ? <EndingForm form={it.display} mark="text-terracotta-dark underline decoration-2 underline-offset-4" /> : it.display}</span></p>
                   {res.category && !res.ok && it.verb && <p className="mt-1 text-sm text-ink-soft">{CATEGORY_TIP[res.category]}</p>}
                   <div className="mt-3 flex gap-2"><button className="ctrl" onClick={() => say(it.display)}><Icon name="volume" size={16} /> Listen</button><button className="btn-dark" autoFocus onClick={next}>Next <Icon name="arrowRight" size={18} /></button></div>
                 </motion.div>

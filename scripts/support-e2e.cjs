@@ -126,6 +126,45 @@ async function demo(b, who) {
   }
   ok(slipped, 'a typed question came up to test kind spelling');
 
+  // Check the endings: an answer wrong only at the end gets one more look, and verb answers show their ending.
+  await p.goto(BASE + '#/settings'); await p.waitForTimeout(1000); await p.getByTestId('support-open').click(); await p.waitForTimeout(300);
+  await p.getByTestId('support-endings').check(); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.evaluate(() => sessionStorage.removeItem('lwd-verb-session'));
+  await p.goto(BASE + '#/world'); await p.waitForTimeout(250); await p.goto(BASE + '#/verbs?start=1'); await p.waitForTimeout(1500);
+  let nudged = false, colouredOptions = false, sawOptions = false;
+  for (let k = 0; k < 16; k++) {
+    const input = p.locator('input[aria-label="Your answer"][data-answer]');
+    if (!nudged && await input.count()) {
+      const ans = await input.getAttribute('data-answer');
+      if (ans && ans.length >= 6 && !/\s/.test(ans)) {
+        await input.fill(ans.slice(0, -1)); await p.getByRole('button', { name: /^(Check|Comprobar)$/ }).click(); await p.waitForTimeout(400);
+        const held = await p.getByTestId('ending-nudge').isVisible() && !(await p.getByRole('button', { name: /Continu(e|ar)/ }).count());
+        ok(held, `"${ans.slice(0, -1)}" for "${ans}" is held back with a nudge to look at the end, not marked`);
+        const caret = await input.evaluate((el) => document.activeElement === el && el.selectionStart === el.value.length);
+        ok(caret, 'the cursor waits at the end of the word');
+        await input.fill(ans); await p.getByRole('button', { name: /^(Check|Comprobar)$/ }).click(); await p.waitForTimeout(500);
+        const st = await p.locator('[role="status"]').last().innerText();
+        ok(/with a hint/.test(st), `the second look counts as right with a hint (${st.split('\n')[0]})`);
+        ok(await p.getByTestId('ending-answer').locator('[data-testid="form-ending"]').count() === 1, 'the right form is shown with its ending marked');
+        await p.screenshot({ path: OUT + '/support-endings.png' });
+        nudged = true;
+      }
+    }
+    const opts = p.locator('.grid.sm\\:grid-cols-2 button:not([disabled])');
+    const kind = await p.evaluate(() => { const v = JSON.parse(sessionStorage.getItem('lwd-verb-session') || 'null'); return v && v.queue[v.i] ? v.queue[v.i].kind : ''; });
+    if (['choice', 'listen', 'fix'].includes(kind) && await opts.count()) {
+      sawOptions = true;
+      if (await opts.locator('[data-testid="form-ending"]').count()) colouredOptions = true;
+    }
+    if (!(await p.getByRole('button', { name: /Continu(e|ar)/ }).count())) await answer(p);
+    await p.waitForTimeout(400);
+    const c = p.getByRole('button', { name: /Continu(e|ar)/ }); if (await c.count()) { await c.click(); await p.waitForTimeout(350); } else break;
+  }
+  ok(nudged, 'a typed question came up to test the endings check');
+  if (sawOptions) ok(colouredOptions, 'choices between forms show their endings marked');
+  await p.goto(BASE + '#/settings'); await p.waitForTimeout(1000); await p.getByTestId('support-open').click(); await p.waitForTimeout(300);
+  await p.getByTestId('support-endings').uncheck(); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+
   // More time: a game round lasts half as long again.
   const roundLength = async () => { await p.goto(BASE + '#/world'); await p.waitForTimeout(250); await p.goto(BASE + '#/game/type'); await p.waitForTimeout(900); await p.getByRole('button', { name: /Vamos/ }).click(); await p.waitForTimeout(3300); return Number(await p.locator('[role="progressbar"][aria-label="Time left"]').getAttribute('aria-valuemax')); };
   const longer = await roundLength();

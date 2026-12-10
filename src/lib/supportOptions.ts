@@ -3,13 +3,14 @@ import type { LearningSupport } from '../types';
 // The learning-support switches and the teacher's reminders: wording and the rules for storing them.
 // Plain data, so the backends can use it without loading any of the app's screens.
 
-export type SupportSwitch = 'readAloud' | 'autoRead' | 'easyRead' | 'moreTime' | 'kindSpelling' | 'lessTyping' | 'shortSets';
+export type SupportSwitch = 'readAloud' | 'autoRead' | 'easyRead' | 'moreTime' | 'kindSpelling' | 'endings' | 'lessTyping' | 'shortSets';
 
 export const SUPPORT_SWITCHES: { key: SupportSwitch; label: string; help: string }[] = [
   { key: 'readAloud', label: 'Read aloud', help: 'A “Read aloud” button on each question. Press and hold any text, then tap Read aloud to hear it.' },
   { key: 'autoRead', label: 'Read questions out', help: 'Each new question is read out by itself.' },
   { key: 'easyRead', label: 'Easier reading', help: 'Bigger text with more space between letters, words and lines.' },
   { key: 'kindSpelling', label: 'Kind spelling', help: 'A small spelling slip still counts as right. The right spelling is shown, with the letters that differ marked.' },
+  { key: 'endings', label: 'Check the endings', help: 'The ending of each verb answer is shown in colour. If only the end of a typed word is wrong, you get one more look before it is marked.' },
   { key: 'lessTyping', label: 'Less typing', help: 'Practice uses more choosing, tapping and saying, and less typing.' },
   { key: 'shortSets', label: 'Shorter sets', help: 'Practice comes in sets of 8 questions instead of 12.' },
   { key: 'moreTime', label: 'More time', help: 'Timed games and quick questions give half as much time again.' },
