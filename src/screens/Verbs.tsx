@@ -842,7 +842,9 @@ export function Verbs({ params }: { params: URLSearchParams }) {
     linked.current = params.toString();
     if (mode) start({ mode });
     else if (focusParam.length && (params.get('start') || params.toString().includes('focus'))) start({ focus: focusParam });
-    else if (params.get('start')) start({ tense: (params.get('tense') as Tense) || tense });
+    // A link that chose no tense uses the one the gym opens on: with a lowest level, its first tense (the placement
+    // above only takes effect on the next render).
+    else if (params.get('start')) start({ tense: (params.get('tense') as Tense) || (floor && tense === 'present' ? firstTenseFrom(floor) : tense) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.toString(), access.loading]);
 

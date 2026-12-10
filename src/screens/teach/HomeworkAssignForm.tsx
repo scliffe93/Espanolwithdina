@@ -5,7 +5,7 @@ import { CITY_THEMES } from '../../data/cityThemes';
 import { SCENES, scenesForCity, type CityId, type Scene } from '../../data/story';
 import { TENSES, VERBS, type Tense } from '../../data/verbs';
 import { usePlatform, usePlatformQuery, type AppState } from '../../lib/platform/context';
-import { levelIdx } from '../../lib/platform/level';
+import { floorOf, levelIdx, workingLevel } from '../../lib/platform/level';
 import { HOMEWORK_TEMPLATES, describeActivity } from '../../lib/platform/homework';
 import { fmtDateTime, zoneLabel, zonedToUtcIso } from '../../lib/platform/time';
 import { HOMEWORK_KIND_LABEL, type Homework, type HomeworkActivity, type Person } from '../../lib/platform/types';
@@ -217,6 +217,12 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
     }
   };
 
+  /** The level the AI worksheet is told the student works at: the same rule as everywhere else (none when nothing says). */
+  const levelForAi = (id: string) => {
+    const st = settings.data?.[id];
+    const own = progress[id]?.profile?.levels;
+    return st && (st.maxLevel || floorOf(st) || st.verified) ? workingLevel(st, own).level : undefined;
+  };
   const sceneDoneBy = (s: Scene) => studentIds.filter((id) => progress[id]?.story.completedScenes.includes(s.id)).map((id) => nameOf(people, id));
 
   return (
@@ -260,7 +266,7 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
               </div>
               <AiWorksheet
                 files={[...learning.map((f) => ({ ...f, role: 'learning' as const })), ...questions.map((f) => ({ ...f, role: 'questions' as const }))]}
-                texts={texts} task={prompt} level={studentIds.length === 1 ? settings.data?.[studentIds[0]]?.maxLevel ?? undefined : undefined}
+                texts={texts} task={prompt} level={studentIds.length === 1 ? levelForAi(studentIds[0]) : undefined}
                 studentIds={studentIds} people={people}
                 uploading={uploading > 0} draft={draft} onDraft={takeDraft} use={useExercises} onUse={setUseExercises}
               />

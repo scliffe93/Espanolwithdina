@@ -46,8 +46,8 @@ function Board({ api }: { api: GameApi }) {
   const [left, setLeft] = useState<VocabItem[]>(() => { const first: VocabItem[] = []; while (first.length < SLOTS) first.push(draw(first)); return first; });
   const [right, setRight] = useState<VocabItem[]>(() => shuffle(left));
   const [sel, setSel] = useState<{ l: number | null; r: number | null }>({ l: null, r: null });
-  // The learner's topics arrive a moment after the game opens: deal the board again with their words once they are in.
-  const sig = topics.join(','); const firstSig = useRef(sig);
+  // The learner's topics and level range arrive a moment after the game opens: deal the board again once they are in.
+  const sig = `${topics.join(',')}|${minLevel ?? ''}|${maxLevel ?? ''}`; const firstSig = useRef(sig);
   useEffect(() => { if (firstSig.current === sig) return; firstSig.current = sig; cursor.current = 0; const board: VocabItem[] = []; while (board.length < SLOTS) board.push(draw(board)); setLeft(board); setRight(shuffle(board)); setSel({ l: null, r: null }); }, [sig]); // eslint-disable-line react-hooks/exhaustive-deps
   const [flash, setFlash] = useState<{ l: number; r: number; ok: boolean } | null>(null);
 

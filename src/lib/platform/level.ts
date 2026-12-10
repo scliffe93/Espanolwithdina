@@ -19,26 +19,27 @@ export function withinLevel(level: Cefr, maxLevel: Cefr | null | undefined, minL
 
 /** A level range in words: "B1 to C1", "B2", "B2 and above", "up to A2" or "every level". */
 export function levelRangeText(minLevel: Cefr | null | undefined, maxLevel: Cefr | null | undefined): string {
-  const min = minLevel && minLevel !== 'A1' ? minLevel : null;
+  const min = minLevel ?? null;
   if (min && maxLevel) return min === maxLevel ? min : `${min} to ${maxLevel}`;
   if (min) return `${min} and above`;
   return maxLevel ? `up to ${maxLevel}` : 'every level';
 }
 
-/** The teacher's lowest level for a student, or null when there is none (A1 counts as none). */
-export const floorOf = (s: { minLevel?: Cefr | null } | null | undefined): Cefr | null => (s?.minLevel && levelIdx(s.minLevel) > 0 ? s.minLevel : null);
+/** The teacher's lowest level for a student, or null when she set none. A1 is a real lowest level: the student starts there. */
+export const floorOf = (s: { minLevel?: Cefr | null } | null | undefined): Cefr | null => (s?.minLevel && levelIdx(s.minLevel) >= 0 ? s.minLevel : null);
 
 /**
  * The level a student is working at, as both the student and the teacher see it. Without a lowest level: the
- * teacher's ceiling, else the level she last confirmed, else the student's own. With one, the student starts at the
- * lowest level and moves up within the range when the teacher confirms it.
+ * teacher's ceiling, else the level she last confirmed, else the student's own. With one, the level she last
+ * confirmed (else the student's own) kept inside the range: never below "from", never above "up to". So a new
+ * student set to B1–C1 starts at B1, and one placed at B2 with only "from A2" stays at B2.
  */
 export function workingLevel(s: { maxLevel?: Cefr | null; minLevel?: Cefr | null; verified?: { level: Cefr } } | null | undefined, own: Record<string, Cefr> | null | undefined): { level: Cefr; from: 'teacher' | 'confirmed' | 'own' } {
   const min = floorOf(s);
   if (!s || !min) return { level: s?.maxLevel ?? s?.verified?.level ?? overallLevel(own), from: s?.maxLevel ? 'teacher' : s?.verified?.level ? 'confirmed' : 'own' };
-  const base = s.verified?.level && levelIdx(s.verified.level) > levelIdx(min) ? s.verified.level : min;
-  const level = s.maxLevel && levelIdx(base) > levelIdx(s.maxLevel) ? s.maxLevel : base;
-  return { level, from: level === s.verified?.level ? 'confirmed' : 'teacher' };
+  const base = s.verified?.level ?? overallLevel(own);
+  const level = levelIdx(base) < levelIdx(min) ? min : s.maxLevel && levelIdx(base) > levelIdx(s.maxLevel) ? s.maxLevel : base;
+  return { level, from: level !== base ? 'teacher' : s.verified?.level ? 'confirmed' : 'own' };
 }
 
 /** With a lowest level, the verb gym opens on the first tense of that level (C1 and C2 have none of their own: the first B2 one). */

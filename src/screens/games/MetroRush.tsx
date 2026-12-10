@@ -41,7 +41,7 @@ function Track({ api }: { api: GameApi }) {
   const cable = city.transit.style === 'cable';
   const pool = useVerbPool();
   const idRef = useRef(0);
-  const { level } = useLevelAccess();
+  const { level, loading } = useLevelAccess();
   const region = state.profile?.region ?? 'spain';
   const make = (): Round => {
     for (let i = 0; i < 30; i++) {
@@ -57,6 +57,9 @@ function Track({ api }: { api: GameApi }) {
   };
   const [round, setRound] = useState<Round>(make);
   const [result, setResult] = useState<{ picked: string; ok: boolean } | null>(null);
+  // The teacher's level range arrives a moment after the game opens: the first round is dealt again with it.
+  const redealt = useRef(!loading);
+  useEffect(() => { if (loading || redealt.current) return; redealt.current = true; if (!result) setRound(make()); }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const { support } = useSupport();
   const speed = (9 - Math.min(5, api.hud.level - 1) * 0.9) * timeScale(support); // seconds to cross
   const colors = city.transit.colors;

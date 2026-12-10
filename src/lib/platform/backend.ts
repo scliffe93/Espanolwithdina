@@ -181,7 +181,7 @@ export async function keptMinLevel(input: StudentSettingsInput, current: () => P
   const min = input.minLevel !== undefined ? input.minLevel : ((await current())?.minLevel ?? null);
   const problem = levelRangeProblem(min, input.maxLevel);
   if (problem) throw new PlatformError('invalid', problem);
-  return min && min !== 'A1' ? { minLevel: min } : {};
+  return min ? { minLevel: min } : {};
 }
 
 /** A tidy payment notice: short method and note, nothing else. */

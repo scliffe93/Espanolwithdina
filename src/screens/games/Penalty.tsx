@@ -1,7 +1,7 @@
 import { withinLevel } from '../../lib/platform/level';
 import { topicVerbs } from '../../data/topics';
 import { motion, useReducedMotion } from 'motion/react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FOOTBALL, footballWords } from '../../data/football';
 import type { CityId } from '../../data/storyTypes';
 import type { Region } from '../../types';
@@ -47,6 +47,7 @@ function Pitch({ api, city: cityOverride, region: regionOverride }: { api: GameA
   const words = footballWords(region);
   const tense = ((new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tense') as Tense) || 'present') as Tense;
   const pool = useVerbPool();
+  const { loading } = useLevelAccess();
   const persons = personsForTense(tense, region);
   const idRef = useRef(0);
   const make = (): Shot => {
@@ -58,6 +59,9 @@ function Pitch({ api, city: cityOverride, region: regionOverride }: { api: GameA
   };
   const [shot, setShot] = useState<Shot>(make);
   const [result, setResult] = useState<{ zone: number; ok: boolean } | null>(null);
+  // The teacher's level range arrives a moment after the game opens: the first shot is dealt again with it.
+  const redealt = useRef(!loading);
+  useEffect(() => { if (loading || redealt.current) return; redealt.current = true; if (!result) setShot(make()); }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const [goals, setGoals] = useState(0);
   const [saves, setSaves] = useState(0);
   const next = () => { setResult(null); setShot(make()); };

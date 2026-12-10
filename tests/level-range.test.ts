@@ -36,14 +36,15 @@ describe('level range helpers', () => {
     expect(withinLevel('C2', 'C1', 'B1')).toBe(false);
     expect(withinLevel('C2', null, 'B2')).toBe(true);
   });
-  it('says a range in plain words and treats A1 as no lowest level', () => {
+  it('says a range in plain words; A1 is a real lowest level', () => {
     expect(levelRangeText('B1', 'C1')).toBe('B1 to C1');
     expect(levelRangeText('B2', 'B2')).toBe('B2');
     expect(levelRangeText('B2', null)).toBe('B2 and above');
     expect(levelRangeText(null, 'A2')).toBe('up to A2');
-    expect(levelRangeText('A1', 'A2')).toBe('up to A2');
+    expect(levelRangeText('A1', 'A2')).toBe('A1 to A2');
     expect(levelRangeText(null, null)).toBe('every level');
-    expect(floorOf({ minLevel: 'A1' })).toBeNull();
+    expect(floorOf({ minLevel: 'A1' })).toBe('A1');
+    expect(floorOf({})).toBeNull();
     expect(floorOf({ minLevel: 'B1' })).toBe('B1');
     expect(floorOf(null)).toBeNull();
   });
@@ -62,21 +63,28 @@ describe('level range helpers', () => {
 describe('the level a student works at', () => {
   const own = { vocabulary: 'A2', grammar: 'A2', reading: 'B1', listening: 'A2', speaking: 'A1', verbs: 'A2' } as Record<string, Cefr>;
   it('is unchanged without a lowest level: ceiling, else the confirmed level, else their own', () => {
-    const cases: (Partial<StudentSettings> | null)[] = [null, { maxLevel: null }, { maxLevel: 'B1' }, { maxLevel: null, verified: { level: 'B2', at: '' } }, { maxLevel: 'A2', verified: { level: 'B2', at: '' } }, { maxLevel: 'B1', minLevel: 'A1' }];
+    const cases: (Partial<StudentSettings> | null)[] = [null, { maxLevel: null }, { maxLevel: 'B1' }, { maxLevel: null, verified: { level: 'B2', at: '' } }, { maxLevel: 'A2', verified: { level: 'B2', at: '' } }];
     for (const s of cases) {
       const old = s?.maxLevel ?? s?.verified?.level ?? overallLevel(own);
       expect(workingLevel(s as StudentSettings, own).level).toBe(old);
       expect(workingLevel(s as StudentSettings, own).from).toBe(s?.maxLevel ? 'teacher' : s?.verified?.level ? 'confirmed' : 'own');
     }
   });
-  it('starts at the lowest level and moves up within the range when the teacher confirms it', () => {
+  it('keeps the confirmed (else own) level inside the range: a new student starts at the lowest level', () => {
     expect(workingLevel({ maxLevel: 'C1', minLevel: 'B1' }, own)).toEqual({ level: 'B1', from: 'teacher' });
     expect(workingLevel({ maxLevel: null, minLevel: 'B2' }, own)).toEqual({ level: 'B2', from: 'teacher' });
+    expect(workingLevel({ maxLevel: 'C1', minLevel: 'B1' }, null)).toEqual({ level: 'B1', from: 'teacher' });
+    // "From A1 up to B1" for a beginner: they start at A1, not at the ceiling (A1 is a real lowest level).
+    expect(workingLevel({ maxLevel: 'B1', minLevel: 'A1' }, { verbs: 'A1' })).toEqual({ level: 'A1', from: 'own' });
+    expect(workingLevel({ maxLevel: 'B1', minLevel: 'A1' }, own)).toEqual({ level: 'A2', from: 'own' });
+    // A lowest level below a student's own level does not lower them.
+    expect(workingLevel({ maxLevel: null, minLevel: 'A2' }, { verbs: 'B2', reading: 'B2', grammar: 'B2' })).toEqual({ level: 'B2', from: 'own' });
     expect(workingLevel({ maxLevel: 'C1', minLevel: 'B1', verified: { level: 'B2' } }, own)).toEqual({ level: 'B2', from: 'confirmed' });
     expect(workingLevel({ maxLevel: 'C1', minLevel: 'B1', verified: { level: 'A2' } }, own)).toEqual({ level: 'B1', from: 'teacher' });
     expect(workingLevel({ maxLevel: 'B2', minLevel: 'B1', verified: { level: 'C2' } }, own)).toEqual({ level: 'B2', from: 'teacher' });
-    // The student's own (higher) estimate does not move them past where the teacher starts them.
-    expect(workingLevel({ maxLevel: null, minLevel: 'B1' }, { verbs: 'C2', reading: 'C2' }).level).toBe('B1');
+    // Their own level counts within the range, and the ceiling still holds.
+    expect(workingLevel({ maxLevel: null, minLevel: 'B1' }, { verbs: 'C2', reading: 'C2' }).level).toBe('C2');
+    expect(workingLevel({ maxLevel: 'C1', minLevel: 'B1' }, { verbs: 'C2', reading: 'C2' })).toEqual({ level: 'C1', from: 'teacher' });
   });
   it('opens the verb gym on the first tense of the lowest level', () => {
     expect(firstTenseFrom('A2')).toBe('progressive');
@@ -163,8 +171,8 @@ describe('saving a range in the demo backend', () => {
     expect(kept).toMatchObject({ maxLevel: 'C1', minLevel: 'B1', sentence: 3 });
     // The student reads it.
     expect((await new DemoBackend(sam, storage.saved, storage).studentSettings(sam.id))?.minLevel).toBe('B1');
-    // A1 is the same as none, and is not stored.
-    expect('minLevel' in (await teacher.saveStudentSettings({ studentId: sam.id, maxLevel: 'C1', minLevel: 'A1' }))).toBe(false);
+    // A1 is a real lowest level, and is stored.
+    expect((await teacher.saveStudentSettings({ studentId: sam.id, maxLevel: 'C1', minLevel: 'A1' })).minLevel).toBe('A1');
     await teacher.saveStudentSettings({ studentId: sam.id, maxLevel: null, minLevel: 'B2' });
     const cleared = await teacher.saveStudentSettings({ studentId: sam.id, maxLevel: null, minLevel: null });
     expect(cleared.minLevel).toBeUndefined();

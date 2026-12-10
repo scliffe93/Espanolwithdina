@@ -21,16 +21,16 @@ export function LevelAccess({ studentId, name, state }: { studentId: string; nam
   const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<'topics' | 'sentence' | null>(null);
   const [level, setLevel] = useState<Cefr | ''>('');
-  const [from, setFrom] = useState<Cefr>('A1');
+  const [from, setFrom] = useState<Cefr | ''>('');
   const [note, setNote] = useState('');
   const current = q.data?.maxLevel ?? null;
   const floor = floorOf(q.data);
-  useEffect(() => { setLevel(q.data?.maxLevel ?? ''); setFrom(floorOf(q.data) ?? 'A1'); setNote(q.data?.note ?? ''); }, [q.data?.maxLevel, q.data?.minLevel, q.data?.note]);
-  const rangeProblem = levelRangeProblem(from === 'A1' ? null : from, level || null);
+  useEffect(() => { setLevel(q.data?.maxLevel ?? ''); setFrom(floorOf(q.data) ?? ''); setNote(q.data?.note ?? ''); }, [q.data?.maxLevel, q.data?.minLevel, q.data?.note]);
+  const rangeProblem = levelRangeProblem(from || null, level || null);
 
   const save = async () => {
     if (!backend || rangeProblem) return;
-    const saved = await run(() => backend.saveStudentSettings({ sentence: q.data?.sentence, verbs: q.data?.verbs, studentId, maxLevel: level || null, minLevel: from === 'A1' ? null : from, note, stepped: q.data?.stepped, unlocked: q.data?.unlocked, verified: q.data?.verified, notYet: q.data?.notYet }));
+    const saved = await run(() => backend.saveStudentSettings({ sentence: q.data?.sentence, verbs: q.data?.verbs, studentId, maxLevel: level || null, minLevel: from || null, note, stepped: q.data?.stepped, unlocked: q.data?.unlocked, verified: q.data?.verified, notYet: q.data?.notYet }));
     if (saved) {
       q.reload();
       notify('Level access saved', saved.minLevel ? `${name} now works at ${levelRangeText(saved.minLevel, saved.maxLevel)}.` : saved.maxLevel ? `${name} can open work up to ${saved.maxLevel}.` : `${name} can open everything.`);
@@ -162,7 +162,7 @@ export function LevelAccess({ studentId, name, state }: { studentId: string; nam
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p>
           <span className="eyebrow mr-2 !text-[10px]">Level access</span>
-          {q.loading && !q.data ? 'Loading…' : floor ? <>Works from <b data-testid="level-floor">{floor}</b> {current ? <>up to <b data-testid="level-ceiling">{current}</b></> : <>with <b data-testid="level-ceiling">no ceiling</b></>}</> : current ? <>Can open work up to <b data-testid="level-ceiling">{current}</b></> : <>No ceiling: <b data-testid="level-ceiling">everything</b> is open</>}
+          {q.loading && !q.data ? 'Loading…' : floor ? (current === floor ? <>Works at <b data-testid="level-floor">{floor}</b>, and nothing above <b data-testid="level-ceiling">{current}</b> opens</> : <>Works from <b data-testid="level-floor">{floor}</b> {current ? <>up to <b data-testid="level-ceiling">{current}</b></> : <>with <b data-testid="level-ceiling">no ceiling</b></>}</>) : current ? <>Can open work up to <b data-testid="level-ceiling">{current}</b></> : <>No ceiling: <b data-testid="level-ceiling">everything</b> is open</>}
           {q.data?.note ? <span className="text-ink-mute"> · {q.data.note}</span> : null}
         </p>
         {!editing && <button type="button" className="ctrl !py-1.5" onClick={() => { setError(null); setEditing(true); }} data-testid="level-edit"><Icon name="edit" size={14} /> Change</button>}
@@ -170,7 +170,8 @@ export function LevelAccess({ studentId, name, state }: { studentId: string; nam
       {editing && (
         <div className="mt-3 grid gap-3 sm:grid-cols-[auto_auto_1fr_auto] sm:items-end">
           <label className="grid gap-1 text-sm font-medium">From
-            <select className="input !w-32" value={from} onChange={(e) => setFrom(e.target.value as Cefr)} data-testid="level-min-select">
+            <select className="input !w-36" value={from} onChange={(e) => setFrom(e.target.value as Cefr | '')} data-testid="level-min-select">
+              <option value="">No lowest level</option>
               {CEFR_LEVELS.map((l) => <option key={l} value={l}>{l}</option>)}
             </select>
           </label>
@@ -185,10 +186,10 @@ export function LevelAccess({ studentId, name, state }: { studentId: string; nam
           </label>
           <div className="flex gap-2">
             <button type="button" className="btn-dark !py-2" disabled={busy || !!rangeProblem} onClick={save} data-testid="level-save">{busy ? 'Saving…' : 'Save'}</button>
-            <button type="button" className="ctrl" onClick={() => { setEditing(false); setLevel(current ?? ''); setFrom(floor ?? 'A1'); setNote(q.data?.note ?? ''); }}>Cancel</button>
+            <button type="button" className="ctrl" onClick={() => { setEditing(false); setLevel(current ?? ''); setFrom(floor ?? ''); setNote(q.data?.note ?? ''); }}>Cancel</button>
           </div>
           {rangeProblem && <p className="text-sm text-terracotta-dark sm:col-span-4" role="alert" data-testid="level-range-problem">{rangeProblem}</p>}
-          <p className="text-xs text-ink-mute sm:col-span-4">{name}’s own practice, word packs and games start at “From”. Nothing above “Up to” opens: tenses, verbs and levels above it are hidden. Homework you assign always opens.</p>
+          <p className="text-xs text-ink-mute sm:col-span-4">With a lowest level, {name} works at their own level kept between “From” and “Up to”: a new student starts at “From”, and their practice, word packs and games start there. With no lowest level, they work at “Up to”. Nothing above “Up to” opens: tenses, verbs and levels above it are hidden. Homework you assign always opens.</p>
           <div className="sm:col-span-4"><ErrorText error={error} /></div>
         </div>
       )}

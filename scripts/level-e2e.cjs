@@ -71,7 +71,7 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   ok((await p.getByTestId('level-floor').innerText()) === 'B1' && (await p.getByTestId('level-ceiling').innerText()) === 'C1', 'range saved: from B1 up to C1');
   await p.getByTestId('level-access').screenshot({ path: OUT + '/level-range-teacher.png' });
   await p.goto(BASE + '#/teach/students'); await p.waitForTimeout(1500);
-  ok(/access B1 to C1/.test(await p.locator('body').innerText()), 'student list shows "access B1 to C1"');
+  ok(/B1 · access B1 to C1/.test(await p.locator('body').innerText()), 'student list shows the level Sam works at with "access B1 to C1"');
   // As Sam: the gym opens on a B1 tense, lower tenses can still be chosen, packs start at B1, his level shows as B1.
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-sam').click(); await p.waitForTimeout(1800);
   await p.goto(BASE + '#/verbs'); await p.waitForTimeout(1500);
@@ -88,7 +88,7 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   // Dina clears it again: everything open, as before.
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-dina').click(); await p.waitForTimeout(1500);
   await p.goto(BASE + '#/teach/student/demo-sam'); await p.waitForTimeout(1500);
-  await p.getByTestId('level-edit').click(); await p.getByTestId('level-min-select').selectOption('A1'); await p.getByTestId('level-select').selectOption(''); await p.getByTestId('level-save').click(); await p.waitForTimeout(1200);
+  await p.getByTestId('level-edit').click(); await p.getByTestId('level-min-select').selectOption(''); await p.getByTestId('level-select').selectOption(''); await p.getByTestId('level-save').click(); await p.waitForTimeout(1200);
   ok(/everything/.test(await p.getByTestId('level-ceiling').innerText()) && (await p.getByTestId('level-floor').count()) === 0, 'range cleared');
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
   await b.close();
