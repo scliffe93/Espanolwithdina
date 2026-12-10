@@ -360,54 +360,77 @@ class CloudBackend implements PlatformBackend {
     const rows = await this.records<LessonPlan>('lesson', this.isTeacher() ? studentId : undefined);
     return [...rows].sort((a, b) => (b.date ?? b.createdAt).localeCompare(a.date ?? a.createdAt));
   }
-  /**
-   * This account's own settings rows. The server also returns the rows of every other account that can teach (the
-   * administrator's, say), but lets each account write only its own: saving or deleting another account's plan or
-   * group is refused with "That record id is already used for something else". So the lesson room only ever offers
-   * an account its own rows, as the demo does.
-   */
-  private async ownConfig<T>(): Promise<T[]> {
-    const rows = await this.records<T & { studentId?: string }>('config');
-    return rows.filter((r) => r.studentId === this.actor.id);
+  // ── The lesson room's settings rows: plans, named groups and lesson groups ──
+  // Each is kept in the settings rows (kind `config`) of the account that saved it. The server lists every teaching
+  // account's rows (Dina's and the administrator's) but lets an account write only its own: writing another account's
+  // id is refused ("That record id is already used for something else"). So all of them are listed, another account's
+  // rows are read-only here, saving one keeps this account's own copy (the original stays as it is), and a delete is
+  // never sent for a row this account did not save. The server sets `teacherId` to whoever writes a row, and only the
+  // owner can write a settings row, so `teacherId` is the owner.
+  private owns(r: { teacherId?: string }) {
+    return r.teacherId === this.actor.id;
   }
-  // The library lives in the teacher's own settings rows (one row a plan), which the server stores as given.
+  /** Every settings row, read afresh (another device may have just added one). */
+  private configRows() {
+    this.cache.delete('config|');
+    return this.records<{ id: string; teacherId?: string; createdAt?: string }>('config');
+  }
+  /** Once this account has saved its own copy of another account's plan or group, the copy is listed instead. */
+  private preferOwnCopies<T extends { id: string; teacherId: string; copyOf?: string }>(rows: T[]): T[] {
+    const copied = new Set(rows.filter((r) => this.owns(r) && r.copyOf).map((r) => r.copyOf));
+    return rows.filter((r) => this.owns(r) || !copied.has(r.id));
+  }
+  /** Where a save goes: the row itself when this account saved it (or it is new), otherwise a copy under a new id. */
+  private async saveTarget(id: string | undefined, prefix: string): Promise<{ id: string; createdAt?: string; copyOf?: string }> {
+    if (!id) return { id: `${prefix}-${uid()}` };
+    const prev = (await this.configRows()).find((r) => r.id === id);
+    if (prev && !this.owns(prev)) return { id: `${prefix}-${uid()}`, copyOf: id };
+    return { id, createdAt: prev?.createdAt };
+  }
+  /** Stops, without sending anything, when the row was saved on another account. */
+  private async assertOwnRow(id: string, what: string) {
+    const row = (await this.configRows()).find((r) => r.id === id);
+    if (row && !this.owns(row)) throw new PlatformError('forbidden', `This ${what} was saved on another account, so it can only be deleted there.`);
+  }
   async libraryPlans() {
     if (!this.isTeacher()) return [];
     this.cache.delete('config|');
-    const rows = await this.ownConfig<LibraryPlan & { library?: boolean; deleted?: boolean }>();
-    return rows.filter((r) => r.library === true && !r.deleted && Array.isArray(r.blocks)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const rows = await this.records<LibraryPlan & { library?: boolean; deleted?: boolean }>('config');
+    return this.preferOwnCopies(rows.filter((r) => r.library === true && !r.deleted && Array.isArray(r.blocks))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   async saveLibraryPlan(input: LibraryInput) {
     this.assertTeacher();
-    const id = input.id ?? `lib-${uid()}`;
+    const { id, createdAt, copyOf } = await this.saveTarget(input.id, 'lib');
     const now = new Date().toISOString();
-    const prev = input.id ? (await this.libraryPlans()).find((p) => p.id === input.id) : undefined;
-    const plan = { ...input, id, library: true, blocks: cleanPlan(input as unknown as Record<string, unknown>).blocks, createdAt: prev?.createdAt ?? now, updatedAt: now };
+    const plan = { ...input, id, ...(copyOf ? { copyOf } : {}), library: true, blocks: cleanPlan(input as unknown as Record<string, unknown>).blocks, createdAt: createdAt ?? now, updatedAt: now };
     return this.put('config', id, this.actor.id, plan as unknown as LibraryPlan);
   }
   async deleteLibraryPlan(id: string) {
     this.assertTeacher();
+    await this.assertOwnRow(id, 'plan');
     // Settings rows cannot be removed, so the plan is emptied and hidden.
     const now = new Date().toISOString();
     await this.put('config', id, this.actor.id, { id, library: true, deleted: true, title: '', blocks: [], notes: '', updatedAt: now, createdAt: now });
   }
   async studentGroups() {
     if (!this.isTeacher()) return [];
-    const rows = await this.ownConfig<StudentGroup & { klass?: boolean; deleted?: boolean }>();
-    return rows.filter((r) => r.klass === true && !r.deleted && Array.isArray(r.studentIds)).sort((a, b) => a.name.localeCompare(b.name));
+    const rows = await this.records<StudentGroup & { klass?: boolean; deleted?: boolean }>('config');
+    return this.preferOwnCopies(rows.filter((r) => r.klass === true && !r.deleted && Array.isArray(r.studentIds))).sort((a, b) => a.name.localeCompare(b.name));
   }
   async saveStudentGroup(input: { id?: string; name: string; studentIds: string[] }) {
     this.assertTeacher();
-    const id = input.id ?? `cls-${uid()}`;
-    return this.put('config', id, this.actor.id, { id, klass: true, teacherId: this.actor.id, name: input.name.trim().slice(0, 40) || 'Group', studentIds: [...new Set(input.studentIds)], createdAt: new Date().toISOString() } as unknown as StudentGroup);
+    const { id, copyOf } = await this.saveTarget(input.id, 'cls');
+    return this.put('config', id, this.actor.id, { id, ...(copyOf ? { copyOf } : {}), klass: true, teacherId: this.actor.id, name: input.name.trim().slice(0, 40) || 'Group', studentIds: [...new Set(input.studentIds)], createdAt: new Date().toISOString() } as unknown as StudentGroup);
   }
   async deleteStudentGroup(id: string) {
     this.assertTeacher();
+    await this.assertOwnRow(id, 'group');
     await this.put('config', id, this.actor.id, { id, klass: true, deleted: true, name: '', studentIds: [] });
   }
+  // Every account's group lessons are listed, so a group lesson stays one lesson whoever opens it.
   async lessonGroups() {
     if (!this.isTeacher()) return [];
-    const rows = await this.ownConfig<LessonGroup & { group?: boolean; deleted?: boolean }>();
+    const rows = await this.records<LessonGroup & { group?: boolean; deleted?: boolean }>('config');
     return rows.filter((r) => r.group === true && !r.deleted && Array.isArray(r.members));
   }
   async saveLessonGroup(members: LessonGroup['members']) {
@@ -417,6 +440,11 @@ class CloudBackend implements PlatformBackend {
   }
   async deleteLessonGroup(id: string) {
     this.assertTeacher();
+    // Deleting a group lesson deletes each student's copy (those rows are the students'). The record that kept the
+    // copies together belongs to the account that set the lesson up: from another account it is left as it is, and it
+    // no longer points at any lesson.
+    const row = (await this.configRows()).find((r) => r.id === id);
+    if (row && !this.owns(row)) return;
     await this.put('config', id, this.actor.id, { id, group: true, deleted: true, members: [] });
   }
   async saveLesson(input: LessonInput) {

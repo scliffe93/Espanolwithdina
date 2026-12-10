@@ -397,6 +397,8 @@ export interface LibraryPlan {
   wording: 'en' | 'both' | 'es';
   /** The file it came from. */
   source?: string;
+  /** Saved from a plan kept by another teaching account (that plan's id): this account's own copy of it. */
+  copyOf?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -414,7 +416,7 @@ export interface LessonGroup {
 }
 
 /** A named group of students the teacher teaches together ("Tuesday beginners"), to pick in one tap. */
-export interface StudentGroup { id: string; teacherId: string; name: string; studentIds: string[]; createdAt: string }
+export interface StudentGroup { id: string; teacherId: string; name: string; studentIds: string[]; createdAt: string; /** Saved from another teaching account's group (its id). */ copyOf?: string }
 
 export const DEMO_TEACHER_ID = 'demo-dina';
 export const DEMO_STUDENT_IDS = { sam: 'demo-sam', anneka: 'demo-anneka' } as const;
