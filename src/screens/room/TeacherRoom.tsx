@@ -199,7 +199,9 @@ function TeachSheet({ open, plan, people, classes, preselect, busy, error, canDe
               {classes.map((g) => { const on = picked?.id === g.id; return (
                 <span key={g.id} className={`inline-flex items-center overflow-hidden rounded-full text-sm font-semibold ring-1 ${on ? 'bg-olive text-white ring-olive' : 'bg-olive-50 text-ink ring-olive/30'}`}>
                   <button type="button" className="px-3 py-1.5" aria-pressed={on} onClick={() => setIds(on ? [] : members(g))} data-testid="class-chip">{g.name} <span className="opacity-60">{members(g).length}</span></button>
-                  {canDelete(g) && <button type="button" className="border-l border-ink/10 px-2 py-1.5 opacity-60 hover:opacity-100" aria-label={`Delete the group ${g.name}`} onClick={() => { if (window.confirm(`Delete the group “${g.name}”? The students and their lessons are kept.`)) void onDeleteGroup(g.id); }}><Icon name="x" size={12} /></button>}
+                  {canDelete(g)
+                    ? <button type="button" className="border-l border-ink/10 px-2 py-1.5 opacity-60 hover:opacity-100" aria-label={`Delete the group ${g.name}`} onClick={() => { if (window.confirm(`Delete the group “${g.name}”? The students and their lessons are kept.`)) void onDeleteGroup(g.id); }}><Icon name="x" size={12} /></button>
+                    : <span className="border-l border-ink/10 px-2 py-1.5 opacity-60" title="Saved on another account, so it can only be deleted there" aria-label="Saved on another account" data-testid="class-theirs"><Icon name="lock" size={12} /></span>}
                 </span>
               ); })}
             </div>
@@ -329,7 +331,14 @@ export function RoomList() {
     const d = teaching.plan;
     setBusy(true); setError(null);
     try {
-      if (teaching.save) { await backend.saveLibraryPlan(d); library.reload(); }
+      if (teaching.save) {
+        const saved = await backend.saveLibraryPlan(d); library.reload();
+        // Saved once: a retry (after a failed start) must not save again, and an open review now holds the saved plan,
+        // so another account's plan is copied only once. The sheet keeps its plan, so the students picked stay picked.
+        setTeaching((t) => (t ? { ...t, save: false } : t));
+        setReview((r) => (r && r.plan.id === d.id ? { ...r, plan: saved } : r));
+        if (saved.id !== d.id) notify('Saved as your own copy', 'The plan was saved on another account, so it stays as it was there.');
+      }
       const plan = await makeLesson(ids, { title: d.title.trim() || 'Lesson', notes: d.notes, blocks: reword(d.blocks, wording).map((b) => ({ ...b, open: false, reveal: false })) });
       navigate(`teach/room/${plan.id}`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create the lesson.'); setBusy(false); }
@@ -682,6 +691,8 @@ export function TeacherRoom({ id }: { id: string }) {
   const [tab, setTab] = useState<'plan' | 'present'>('plan');
   const [saved, setSaved] = useState<'saved' | 'saving' | 'unsaved'>('saved');
   const [error, setError] = useState<string | null>(null);
+  /** A failed delete or save from the buttons under the plan, shown beside them. */
+  const [actionError, setActionError] = useState<string | null>(null);
   const timer = useRef<number>();
   const latest = useRef<LessonPlan | null>(null);
   // The teacher's copy is the one that counts: it is loaded once and then only she changes it.
@@ -849,10 +860,23 @@ export function TeacherRoom({ id }: { id: string }) {
           <LessonBank key={ending ? 'x' : 'y'} blocks={plan.blocks} notes={writtenNotes} name={isGroup ? 'the group' : name} onSave={(bank) => { change((p) => ({ ...p, blocks: withBank(p.blocks, bank) }), true); releaseBank(bank); notify('Saved to their banks', `${bank.words.length} word${bank.words.length === 1 ? '' : 's'} and ${bank.verbs.length} verb${bank.verbs.length === 1 ? '' : 's'} from this lesson.`); }} />
           <SendHomework plan={plan} name={isGroup ? 'the group' : name} studentIds={everyone.map((e) => e.studentId)} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-ghost" onClick={async () => { if (!backend) return; await backend.saveLibraryPlan({ title: plan.title, topic: topicFrom(plan.title), level: studentLevel, status: 'ready', blocks: parts.map((b) => ({ ...b, open: false, reveal: false })), notes: plan.notes ?? '', minutes: plannedMinutes || undefined, wording }); notify('Saved to your plans', `Filed under ${studentLevel}. You can teach it to anyone from there.`); }} data-testid="save-as-plan"><Icon name="book" size={16} /> Save as a plan to reuse</button>
+            <button type="button" className="btn-ghost" onClick={async () => {
+              if (!backend) return;
+              setActionError(null);
+              try { await backend.saveLibraryPlan({ title: plan.title, topic: topicFrom(plan.title), level: studentLevel, status: 'ready', blocks: parts.map((b) => ({ ...b, open: false, reveal: false })), notes: plan.notes ?? '', minutes: plannedMinutes || undefined, wording }); }
+              catch (e) { setActionError(e instanceof Error ? `Could not save the plan: ${e.message}` : 'Could not save the plan.'); return; }
+              notify('Saved to your plans', `Filed under ${studentLevel}. You can teach it to anyone from there.`);
+            }} data-testid="save-as-plan"><Icon name="book" size={16} /> Save as a plan to reuse</button>
             <button type="button" className="btn-primary" onClick={() => setTab('present')} data-testid="to-present"><Icon name="video" size={18} /> Go to the Present screen</button>
-            <button type="button" className="btn-ghost" onClick={async () => { if (!backend || !window.confirm('Delete this lesson and the answers given in it?')) return; await backend.deleteLesson(plan.id); await Promise.all(others.map((m) => backend.deleteLesson(m.lessonId))); if (group) await backend.deleteLessonGroup(group.id); notify('Lesson deleted'); navigate('teach/room'); }}><Icon name="trash" size={16} /> Delete this lesson</button>
+            <button type="button" className="btn-ghost" onClick={async () => {
+              if (!backend || !window.confirm('Delete this lesson and the answers given in it?')) return;
+              setActionError(null);
+              try { await backend.deleteLesson(plan.id); await Promise.all(others.map((m) => backend.deleteLesson(m.lessonId))); if (group) await backend.deleteLessonGroup(group.id); }
+              catch (e) { setActionError(e instanceof Error ? `Could not delete the lesson: ${e.message}` : 'Could not delete the lesson.'); return; }
+              notify('Lesson deleted'); navigate('teach/room');
+            }}><Icon name="trash" size={16} /> Delete this lesson</button>
           </div>
+          <ErrorText error={actionError} />
         </div>
       )}
 

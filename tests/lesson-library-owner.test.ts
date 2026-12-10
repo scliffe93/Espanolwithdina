@@ -110,6 +110,11 @@ describe('lesson room rows kept by another teaching account', () => {
     expect(copy).toMatchObject({ teacherId: dina.user.id, copyOf: theirs.id, title: 'Admin’s plan, as Dina teaches it', status: 'ready' });
     // Saving the copy again updates it in place.
     expect((await dina.backend.saveLibraryPlan({ ...copy, notes: 'More' })).id).toBe(copy.id);
+    // Saving the original's id again (a retry after a failed start, a review still open on it, another tab) updates
+    // that same copy: no second copy is made.
+    const again = await dina.backend.saveLibraryPlan({ ...theirs, title: 'Admin’s plan, second try' });
+    expect(again.id).toBe(copy.id);
+    expect(again).toMatchObject({ copyOf: theirs.id, title: 'Admin’s plan, second try', createdAt: copy.createdAt });
     // Dina sees her copy in place of the original, and still everything else; the administrator still has hers.
     expect((await dina.backend.libraryPlans()).map((p) => p.id).sort()).toEqual([copy.id, other.id].sort());
     const original = (await admin.backend.libraryPlans()).find((p) => p.id === theirs.id);
@@ -117,6 +122,11 @@ describe('lesson room rows kept by another teaching account', () => {
     // Deleting her copy brings the original back into her list.
     await dina.backend.deleteLibraryPlan(copy.id);
     expect((await dina.backend.libraryPlans()).map((p) => p.id).sort()).toEqual([theirs.id, other.id].sort());
+    // Once her copy is deleted, saving the original makes a fresh copy.
+    const fresh = await dina.backend.saveLibraryPlan(theirs);
+    expect(fresh.id).not.toBe(copy.id);
+    expect(fresh).toMatchObject({ copyOf: theirs.id });
+    await dina.backend.deleteLibraryPlan(fresh.id);
     // A named group works the same way.
     const theirClass = await admin.backend.saveStudentGroup({ name: 'Admin’s group', studentIds: [sam.id, leo.id] });
     const myCopy = await dina.backend.saveStudentGroup({ id: theirClass.id, name: 'Admin’s group, renamed', studentIds: [sam.id] });

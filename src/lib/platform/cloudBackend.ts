@@ -383,8 +383,13 @@ class CloudBackend implements PlatformBackend {
   /** Where a save goes: the row itself when this account saved it (or it is new), otherwise a copy under a new id. */
   private async saveTarget(id: string | undefined, prefix: string): Promise<{ id: string; createdAt?: string; copyOf?: string }> {
     if (!id) return { id: `${prefix}-${uid()}` };
-    const prev = (await this.configRows()).find((r) => r.id === id);
-    if (prev && !this.owns(prev)) return { id: `${prefix}-${uid()}`, copyOf: id };
+    const rows = await this.configRows();
+    const prev = rows.find((r) => r.id === id);
+    if (prev && !this.owns(prev)) {
+      // Saving the original again (a retry, another tab, a review still open on it) updates the copy already made.
+      const mine = (rows as { id: string; teacherId?: string; createdAt?: string; copyOf?: string; deleted?: boolean }[]).find((r) => this.owns(r) && r.copyOf === id && !r.deleted);
+      return mine ? { id: mine.id, createdAt: mine.createdAt, copyOf: id } : { id: `${prefix}-${uid()}`, copyOf: id };
+    }
     return { id, createdAt: prev?.createdAt };
   }
   /** Stops, without sending anything, when the row was saved on another account. */
