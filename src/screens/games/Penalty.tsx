@@ -1,7 +1,7 @@
 import { withinLevel } from '../../lib/platform/level';
 import { topicVerbs } from '../../data/topics';
 import { motion, useReducedMotion } from 'motion/react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FOOTBALL, footballWords } from '../../data/football';
 import type { CityId } from '../../data/storyTypes';
 import type { Region } from '../../types';
@@ -22,19 +22,19 @@ const ZONES = ['Palo izquierdo', 'Centro', 'Palo derecho'];
 
 function useVerbPool(): Verb[] {
   const { state } = useStore();
-  const { verbs: released, topics, maxLevel } = useLevelAccess();
+  const { verbs: released, topics, maxLevel, minLevel } = useLevelAccess();
   const focus = (new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('focus') ?? '').split(',').filter(Boolean);
   return useMemo(() => {
     if (focus.length) { const f = VERBS.filter((v) => focus.includes(v.inf)); if (f.length) return f; }
-    // Gradual release: outside homework, only verbs the teacher has released.
-    const open = released ? VERBS.filter((v) => released.has(v.inf)) : VERBS;
+    // Gradual release: outside homework, only verbs the teacher has released. With a lowest level, the verbs from it up.
+    const open = released ? VERBS.filter((v) => released.has(v.inf)) : minLevel ? VERBS.filter((v) => withinLevel(v.level, maxLevel, minLevel)) : VERBS;
     const started = open.filter((v) => Object.keys(state.srs).some((k) => k.startsWith(`verb:${v.inf}|`)));
     const base = [...open].sort((a, b) => a.frequencyRank - b.frequencyRank).slice(0, 16);
     // The verbs of what the learner loves (jugar, ganar, conducir) are always in the game.
-    const loved = topicVerbs(topics); const mine = open.filter((v) => loved.includes(v.inf) && withinLevel(v.level, maxLevel));
+    const loved = topicVerbs(topics); const mine = open.filter((v) => loved.includes(v.inf) && withinLevel(v.level, maxLevel, minLevel));
     return [...new Set([...started, ...mine, ...base])];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [released, topics, maxLevel]);
+  }, [released, topics, maxLevel, minLevel]);
 }
 
 function Pitch({ api, city: cityOverride, region: regionOverride }: { api: GameApi; city?: CityId; region?: Region }) {
@@ -47,6 +47,7 @@ function Pitch({ api, city: cityOverride, region: regionOverride }: { api: GameA
   const words = footballWords(region);
   const tense = ((new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tense') as Tense) || 'present') as Tense;
   const pool = useVerbPool();
+  const { loading } = useLevelAccess();
   const persons = personsForTense(tense, region);
   const idRef = useRef(0);
   const make = (): Shot => {
@@ -58,6 +59,9 @@ function Pitch({ api, city: cityOverride, region: regionOverride }: { api: GameA
   };
   const [shot, setShot] = useState<Shot>(make);
   const [result, setResult] = useState<{ zone: number; ok: boolean } | null>(null);
+  // The teacher's level range arrives a moment after the game opens: the first shot is dealt again with it.
+  const redealt = useRef(!loading);
+  useEffect(() => { if (loading || redealt.current) return; redealt.current = true; if (!result) setShot(make()); }, [loading]); // eslint-disable-line react-hooks/exhaustive-deps
   const [goals, setGoals] = useState(0);
   const [saves, setSaves] = useState(0);
   const next = () => { setResult(null); setShot(make()); };

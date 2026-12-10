@@ -5,7 +5,7 @@ import { InvoiceNudge } from './InvoiceNudge';
 import { SupportReminders } from './StudentSupport';
 import { LessonBrief, lastLessonBefore } from './LessonBrief';
 import { levelReadiness, shouldSuggest } from '../../lib/levelUp';
-import { overallLevel } from '../../lib/platform/level';
+import { workingLevel } from '../../lib/platform/level';
 import { useMemo, useState } from 'react';
 import { DinaArt } from '../../components/Dina';
 import { Sheet } from '../../components/ui';
@@ -72,7 +72,7 @@ export function Today() {
   const movers = people.map((p, i) => {
     const st = progress[p.id]; const set = settings.data?.[i] ?? null;
     if (!st || !settings.data) return null;
-    const r = levelReadiness(st, set?.maxLevel ?? set?.verified?.level ?? overallLevel(st.profile?.levels));
+    const r = levelReadiness(st, workingLevel(set, st.profile?.levels).level);
     return shouldSuggest(r, set?.notYet) ? { p, r } : null;
   }).filter((x): x is NonNullable<typeof x> => !!x);
 

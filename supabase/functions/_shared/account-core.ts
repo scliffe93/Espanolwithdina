@@ -19,7 +19,7 @@
 
 import { TUTOR_MONTHLY_LIMIT, tutorRequest, tutorResult } from './tutor.ts';
 import { AI_MAX_FILES, AI_MAX_IMAGE_BYTES, AI_MAX_PAGES, AI_MAX_PDF_BYTES, AI_MAX_TEXT, AI_MAX_TOTAL_BYTES, AI_MODEL, AI_MONTHLY_LIMIT, WORKSHEET_SCHEMA, WORKSHEET_SYSTEM, parseDraft, roughPdfPages } from './worksheet.ts';
-import { followUpFor, type AdaptHomework } from './adapt.ts';
+import { followUpFor, levelRangeProblem, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
@@ -883,6 +883,12 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         if (studentId !== user.id) throw new HttpError(400, 'invalid', 'Settings belong to the teacher.'); // the teacher's own row
       } else if (!(await studentExists(studentId))) throw new HttpError(404, 'not_found', 'Unknown student.');
       if (kind === 'student' && id !== `student-${studentId}`) throw new HttpError(400, 'invalid', 'A student has one settings row.'); // one row per student, so a stale ceiling can never shadow a newer one
+      if (kind === 'student') {
+        // The level range: "up to" (maxLevel) and "from" (minLevel), the same check as in the app.
+        const d = b.data as Record<string, unknown>;
+        const problem = levelRangeProblem(d.minLevel, d.maxLevel);
+        if (problem) throw new HttpError(400, 'invalid', problem);
+      }
       const before = await db.query<{ data: unknown }>('select data from public.lwd_platform where id = $1 and kind = $2', [id, kind]);
       const prev = before[0] ? parseRow(before[0]) : null;
       let rec: Record<string, unknown> = { ...(b.data as Record<string, unknown>), id, studentId };

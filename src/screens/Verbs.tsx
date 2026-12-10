@@ -28,6 +28,7 @@ import { confetti, haptic, sfx } from '../lib/fx';
 import { logIssue } from '../lib/diagnostics';
 import { useHomeworkCompletion } from '../lib/platform/homework';
 import { useLevelAccess } from '../lib/platform/useLevelAccess';
+import { firstTenseFrom } from '../lib/platform/level';
 import { GRAMMAR_MODES, type GrammarMode } from '../data/grammar';
 import type { FocusTag } from '../lib/platform/types';
 import type { ErrorCategory } from '../types';
@@ -809,6 +810,8 @@ export function Verbs({ params }: { params: URLSearchParams }) {
   const access = useLevelAccess();
   const { support } = useSupport();
   const ceiling = params.get('hw') ? null : access.maxLevel;
+  // The teacher's lowest level: the app's own picks start there (homework and verbs the learner chooses are never restricted).
+  const floor = params.get('hw') ? null : access.minLevel;
   // Gradual release: only the verb blocks the teacher has released (homework is never restricted).
   const released = params.get('hw') ? null : access.verbs;
   const myVerbs = useMemo(() => (released ? VERBS.filter((v) => released.has(v.inf)) : VERBS), [released]);
@@ -817,13 +820,21 @@ export function Verbs({ params }: { params: URLSearchParams }) {
     if (tenseLocked(TENSES.find((t) => t.id === tense)!)) setTense('present');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ceiling]);
+  // A lowest level is a starting point: open on its first tense, unless a link chose the tense.
+  const placed = useRef(false);
+  useEffect(() => {
+    if (access.loading || placed.current) return;
+    placed.current = true;
+    if (floor && !params.get('tense') && tense === 'present') setTense(firstTenseFrom(floor));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access.loading]);
 
   const start = (opts: { focus?: string[]; mode?: GrammarMode; tense?: Tense } = {}) => {
     const t = opts.tense ?? tense;
     if (!opts.mode && tenseLocked(TENSES.find((x) => x.id === t)!)) return;
     const f = opts.focus ?? (focus.length ? focus : undefined);
     setSaved(null); setRound((r) => r + 1);
-    setSession({ ex: buildSession({ state, focus: f, tense: t, mode: opts.mode, maxLevel: ceiling, allowed: released, sentence: access.sentence, topics: access.topics, length: support.shortSets ? 8 : undefined, lessTyping: support.lessTyping }), tense: t, again: { focus: f, mode: opts.mode } });
+    setSession({ ex: buildSession({ state, focus: f, tense: t, mode: opts.mode, maxLevel: ceiling, minLevel: floor, allowed: released, sentence: access.sentence, topics: access.topics, length: support.shortSets ? 8 : undefined, lessTyping: support.lessTyping }), tense: t, again: { focus: f, mode: opts.mode } });
   };
 
   // Deep links (coach, scene completion) start a session immediately.
@@ -834,15 +845,19 @@ export function Verbs({ params }: { params: URLSearchParams }) {
     linked.current = params.toString();
     if (mode) start({ mode });
     else if (focusParam.length && (params.get('start') || params.toString().includes('focus'))) start({ focus: focusParam });
-    else if (params.get('start')) start({ tense: (params.get('tense') as Tense) || tense });
+    // A link that chose no tense uses the one the gym opens on: with a lowest level, its first tense (the placement
+    // above only takes effect on the next render).
+    else if (params.get('start')) start({ tense: (params.get('tense') as Tense) || (floor && tense === 'present' ? firstTenseFrom(floor) : tense) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.toString(), access.loading]);
 
-  if (grid && !session) return <VerbGrid tense={tenseLocked(TENSES.find((t) => t.id === tense)!) ? 'present' : tense} focus={focus.length ? focus : undefined} maxLevel={ceiling} allowed={released} onExit={() => { setGrid(false); navigate('verbs'); }} />;
+  if (grid && !session) return <VerbGrid tense={tenseLocked(TENSES.find((t) => t.id === tense)!) ? 'present' : tense} focus={focus.length ? focus : undefined} maxLevel={ceiling} minLevel={floor} allowed={released} onExit={() => { setGrid(false); navigate('verbs'); }} />;
   if (families && !session) return <VerbFamilies vosotros={region === 'spain'} onExit={() => { setFamilies(false); navigate('verbs'); }} />;
   if (session) return <Session key={round} exercises={session.ex} tense={session.tense} resume={session.resume} onAgain={() => start({ ...session.again, tense: session.tense })} onExit={() => { setSession(null); navigate('verbs'); }} />;
 
-  const tenseAllowed = (t: (typeof TENSES)[number]) => levelIndex(level) >= levelIndex(t.minLevel);
+  // The learner's verbs level; with a lowest level from the teacher, at least the level they work at.
+  const verbsLevel = floor && levelIndex(access.level) > levelIndex(level) ? access.level : level;
+  const tenseAllowed = (t: (typeof TENSES)[number]) => levelIndex(verbsLevel) >= levelIndex(t.minLevel);
   const tenseNow = TENSES.find((x) => x.id === tense)!;
   // Tenses set out by level. Levels above the learner's own are folded away under "More tenses".
   const tenseLevels = [...new Set(TENSES.map((x) => x.minLevel))].map((lv) => ({ level: lv, tenses: TENSES.filter((x) => x.minLevel === lv), later: levelIndex(lv) > levelIndex(access.level) && levelIndex(lv) > levelIndex(level) }));
@@ -921,8 +936,9 @@ export function Verbs({ params }: { params: URLSearchParams }) {
           </details>
         )}
         {released && <p className="mt-3 text-sm text-ink-mute" data-testid="release-note">Your teacher releases verbs in blocks: you have {myVerbs.length} so far, and more arrive as you progress.</p>}
-        {ceiling && <p className="mt-3 text-sm text-ink-mute" data-testid="level-note">Your teacher has set your level to {ceiling}: tenses above it are locked until they raise it.</p>}
-        {!tenseAllowed(tenseNow) && <p className="mt-3 text-sm text-ink-mute">Recommended from {tenseNow.minLevel}. You can still try it — your verbs level is {level}.</p>}
+        {floor ? <p className="mt-3 text-sm text-ink-mute" data-testid="level-note">Your teacher has set your practice to start at {floor}{ceiling ? `, and nothing above ${ceiling} opens` : ''}.</p>
+          : ceiling && <p className="mt-3 text-sm text-ink-mute" data-testid="level-note">Your teacher has set your level to {ceiling}: tenses above it are locked until they raise it.</p>}
+        {!tenseAllowed(tenseNow) && <p className="mt-3 text-sm text-ink-mute">Recommended from {tenseNow.minLevel}. You can still try it — your verbs level is {verbsLevel}.</p>}
         <div className="mt-4 border-t border-ink/5 pt-3">
           <p className="eyebrow mb-2">{t('Focus')}</p>
           {focus.length ? (

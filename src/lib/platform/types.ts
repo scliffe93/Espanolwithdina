@@ -333,6 +333,8 @@ export interface StudentSettings {
   teacherId?: string;
   /** Highest CEFR level of work the student can open by themselves (null = no ceiling). Homework the teacher assigns is always available. */
   maxLevel: Cefr | null;
+  /** Lowest level ("from"): the student's own practice, word packs and games start here. Unset (or A1) = no lowest level. */
+  minLevel?: Cefr;
   note?: string;
   /** Gradual release: when true the student's own practice only uses the verb and word blocks in `unlocked` (see data/blocks.ts). */
   stepped?: boolean;

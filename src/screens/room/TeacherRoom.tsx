@@ -7,7 +7,7 @@ import { usePlatform, usePlatformQuery } from '../../lib/platform/context';
 import { BLOCK_LABEL, draftLesson, exampleLesson, newBlock } from '../../lib/platform/lessonDraft';
 import { homeworkFromLesson, homeworkItems } from '../../lib/platform/lessonHomework';
 import { WORDING_LABEL, adaptPlan, detectWording, reword, stageOf, type Wording } from '../../lib/platform/lessonAdapt';
-import { overallLevel } from '../../lib/platform/level';
+import { workingLevel } from '../../lib/platform/level';
 import { describeImport, type ImportedPlan } from '../../lib/platform/lessonImport';
 import { extractText, sourceKindOf } from '../../lib/extractText';
 import type { LessonAnswer, LessonBlock, LessonPlan, LibraryPlan, StudentGroup, StudentSettings } from '../../lib/platform/types';
@@ -49,8 +49,8 @@ function PartChips({ blocks: every }: { blocks: LessonBlock[] }) {
 const LEVELS: Cefr[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 /** The topic of a plan, read from its title: "Spanish A1 — Lesson 1: Greetings & Introductions" → "Greetings & Introductions". */
 export const topicFrom = (title: string): string => { const t = title.split(/[:—–]\s+/).pop()?.trim() ?? ''; return t && t !== title.trim() && t.length <= 40 ? t : ''; };
-/** The level a student is working at, as the teacher sees it: her ceiling, else the level she confirmed, else theirs. */
-const levelOf = (settings: StudentSettings | null | undefined, state: AppState | null | undefined): Cefr => settings?.maxLevel ?? settings?.verified?.level ?? overallLevel(state?.profile?.levels);
+/** The level a student is working at, as the teacher sees it: the same as the student sees (see workingLevel). */
+const levelOf = (settings: StudentSettings | null | undefined, state: AppState | null | undefined): Cefr => workingLevel(settings, state?.profile?.levels).level;
 
 /** The stages of a lesson with their planned minutes, read back from the parts' headings. */
 function stagesOf(blocks: LessonBlock[]): { no: number; name: string; minutes: number; parts: number }[] {

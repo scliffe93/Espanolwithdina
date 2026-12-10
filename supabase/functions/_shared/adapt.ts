@@ -9,6 +9,9 @@
 //  • score ≥ 0.9 and the item is a verb drill → a "stretch" item: the next
 //    tense (present → progressive → perfect) with the same verbs;
 //  • anything else → nothing.
+//
+// Also the check on a student's level range (levelRangeProblem), so the
+// server and the app accept the same "from" and "up to" levels.
 // ───────────────────────────────────────────────────────────────
 
 export interface AdaptHomework {
@@ -59,5 +62,16 @@ export function followUpFor(h: AdaptHomework, nowIso: string, id: string, opts: 
       plan: { week: h.plan.week, goal: h.plan.goal, adaptive: 'stretch', sourceId: h.id },
     };
   }
+  return null;
+}
+
+/**
+ * A student's level range as the teacher sets it: the ceiling (`maxLevel`, "up to") and the lowest level (`minLevel`,
+ * "from") are each a level from A1 to C2 or none, and "from" is not above "up to". Returns what is wrong, or null.
+ */
+export function levelRangeProblem(minLevel: unknown, maxLevel: unknown): string | null {
+  const ok = (l: unknown) => l === undefined || l === null || LEVELS.includes(l as string);
+  if (!ok(minLevel) || !ok(maxLevel)) return 'Levels go from A1 to C2.';
+  if (minLevel && maxLevel && LEVELS.indexOf(minLevel as string) > LEVELS.indexOf(maxLevel as string)) return '“From” cannot be above “Up to”.';
   return null;
 }
