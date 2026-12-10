@@ -10,7 +10,7 @@ Keeping the live app working, and finding out quickly when it is not.
 - Requests retried; open tabs notice a new version and update themselves.
 - Fixed: students unable to join a lesson on the live database; blank question after switching apps; other apps in the background no longer interrupt.
 
-- Function-only deploys (no migrations, no secrets) bundle `supabase/functions/account/index.ts` the same way `scripts/supabase-setup.mjs` does and post it to the Management API. From this environment Node's fetch needs `NODE_USE_ENV_PROXY=1` to go through the proxy. Last deploy: v35 on 9 Dec 2026.
+- Function-only deploys (no migrations, no secrets) bundle `supabase/functions/account/index.ts` the same way `scripts/supabase-setup.mjs` does and post it to the Management API. From this environment Node's fetch needs `NODE_USE_ENV_PROXY=1` to go through the proxy. Last deploy: v42 on 10 Dec 2026 (the level-range check, on top of v41).
 
 ## Where
 `supabase/functions/`, `server/dev-server.ts`, `scripts/supabase-setup.mjs`, `src/lib/cloud.ts`, `src/lib/diagnostics.ts`, `src/components/ReportIssue.tsx`, `UpdateWatcher.tsx`, `ErrorBoundary.tsx`, `public/sw.js`, `.github/workflows/static.yml`.
