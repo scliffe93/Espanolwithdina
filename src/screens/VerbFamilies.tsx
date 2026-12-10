@@ -100,14 +100,14 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
   const typedRef = useRef<HTMLInputElement>(null);
   // "Check the endings": one more look, once per question, when only the end of the typed form is wrong.
   const ending = useEndingCheck(i);
-  const [answer, setAnswer] = useState<{ ok: boolean; given: string; slip?: boolean } | null>(null);
+  const [answer, setAnswer] = useState<{ ok: boolean; given: string; slip?: boolean; hint?: boolean } | null>(null);
   const [score, setScore] = useState<{ family: FamilyId; ok: boolean }[]>([]);
   const q = questions[i];
 
   /** `slip`: counted as right by kind spelling (learning support), so half marks and the spelling is logged. */
   const give = (qq: FamilyQuestion, ok: boolean, given: string, slip = false, nudged = false) => {
     if (answer) return;
-    setAnswer({ ok, given, slip }); setScore((s) => [...s, { family: qq.family, ok }]);
+    setAnswer({ ok, given, slip, hint: ok && nudged }); setScore((s) => [...s, { family: qq.family, ok }]);
     if (ok) sfx.correct(); else { sfx.wrong(); haptic([30, 30, 30]); }
     const known = VERB_BY_INF[qq.verb.inf];
     if (qq.kind !== 'sort' && known) {
@@ -162,7 +162,7 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
             <form className="mt-4 flex flex-wrap gap-2" onSubmit={(e) => {
               e.preventDefault();
               if (answer || !typed.trim()) return;
-              if (ending.hold(typed, [q.answer])) { caretToEnd(typedRef.current); return; }
+              if (ending.hold(typed, [q.answer])) { caretToEnd(typedRef.current, [q.answer]); return; }
               const right = checkAnswer(typed, [q.answer]) !== 'wrong';
               const known = VERB_BY_INF[q.verb.inf];
               // Kind spelling (learning support): a typing slip counts as right, with the right spelling shown.
@@ -191,10 +191,10 @@ function FamilyGame({ only, vosotros, onAgain, onExit }: { only?: FamilyId; voso
       </motion.div>
       {answer && (
         <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className={`mt-4 rounded-3xl p-5 ${answer.ok ? 'bg-olive-50' : 'bg-terracotta-50'}`} role="status" data-testid="family-feedback">
-          <p className="font-semibold">{answer.slip ? '' : answer.ok ? '¡Eso es!' : 'Not quite.'} {q.kind === 'sort'
+          <p className="font-semibold">{answer.slip ? '' : answer.ok ? (answer.hint ? 'Correct (with a hint).' : '¡Eso es!') : 'Not quite.'} {q.kind === 'sort'
             ? <><span lang="es">{q.verb.inf}</span> is in the <b lang="es">{fam.name}</b> family{fam.where === 'boot' ? <>: <span lang="es">{stemForm(q.verb.inf, fam.id as 'e-ie', 0)}</span></> : <>: <span lang="es">{q.verb.yo}</span></>}.</>
-            : q.kind === 'same' ? (answer.slip ? <>Right — check the spelling: <SpellingDiff given={answer.given} expected={q.answer} /> <span className="font-normal text-ink-mute">· you wrote “<TypedDiff given={answer.given} expected={q.answer} />”</span></> : <>It is <b lang="es">{support.endings ? <EndingForm form={q.answer} mark={ENDING_MARK} /> : q.answer}</b>, the same change as <span lang="es">{q.model.form}</span>.</>)
-            : <><b lang="es">{support.endings ? <EndingForm form={q.answer} mark={ENDING_MARK} /> : q.answer}</b>. {BOOT.includes(q.person) ? 'Inside the boot, so it changes.' : 'Nosotros and vosotros stay regular: no change.'}</>}</p>
+            : q.kind === 'same' ? (answer.slip ? <>Right — check the spelling: <SpellingDiff given={answer.given} expected={q.answer} /> <span className="font-normal text-ink-mute">· you wrote “<TypedDiff given={answer.given} expected={q.answer} />”</span></> : <>It is <b lang="es">{support.endings ? <EndingForm form={q.answer} tense="present" mark={ENDING_MARK} /> : q.answer}</b>, the same change as <span lang="es">{q.model.form}</span>.</>)
+            : <><b lang="es">{support.endings ? <EndingForm form={q.answer} tense="present" mark={ENDING_MARK} /> : q.answer}</b>. {BOOT.includes(q.person) ? 'Inside the boot, so it changes.' : 'Nosotros and vosotros stay regular: no change.'}</>}</p>
           <p className="mt-1 text-sm text-ink-soft">{fam.tip}</p>
           <button type="button" className="btn-dark mt-3" onClick={next} autoFocus data-testid="family-next">{i + 1 < questions.length ? 'Next' : 'See my score'} <Icon name="arrowRight" size={16} /></button>
         </motion.div>

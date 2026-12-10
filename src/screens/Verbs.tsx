@@ -237,6 +237,8 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
   const verb = ex.kind === 'serEstar' ? VERB_BY_INF[ex.item.verb] : ex.kind === 'grammar' ? null : VERB_BY_INF[ex.verb];
   // "Check the endings": where the answer is a form of the verb, its ending is shown in colour.
   const showEnding = !!support.endings && ['type', 'choice', 'listen', 'context', 'fix'].includes(ex.kind);
+  // Gap-fill and fix-the-mistake sentences are in the present.
+  const endingTense = 'tense' in ex && typeof ex.tense === 'string' ? ex.tense : 'present';
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -260,8 +262,8 @@ function Session({ exercises: initial, tense, onExit, onAgain, resume }: { exerc
               <Icon name={result.correct ? 'check' : 'info'} />
               {result.correct ? (result.accentOnly ? (result.category === 'spelling' ? 'Right — check the spelling' : 'Correct — watch the accent') : hintUsed ? 'Correct (with a hint)' : '¡Correcto!') : t('Not quite')}
             </p>
-            {(!result.correct || result.accentOnly) && <p className="mt-1">{t('Answer:')} {result.correct && result.given ? <SpellingDiff given={result.given} expected={result.expected} /> : <b lang="es">{showEnding ? <EndingForm form={result.expected} mark={ENDING_MARK} /> : result.expected}</b>}{result.given && <span className="text-ink-mute"> · you wrote “{result.category === 'spelling' ? <TypedDiff given={result.given} expected={result.expected} /> : result.given}”</span>}</p>}
-            {result.correct && !result.accentOnly && showEnding && <p className="mt-1 font-display text-2xl" lang="es" data-testid="ending-answer"><EndingForm form={result.expected} mark={ENDING_MARK} /></p>}
+            {(!result.correct || result.accentOnly) && <p className="mt-1">{t('Answer:')} {result.correct && result.given ? <SpellingDiff given={result.given} expected={result.expected} /> : <b lang="es">{showEnding ? <EndingForm form={result.expected} tense={endingTense} mark={ENDING_MARK} /> : result.expected}</b>}{result.given && <span className="text-ink-mute"> · you wrote “{result.category === 'spelling' ? <TypedDiff given={result.given} expected={result.expected} /> : result.given}”</span>}</p>}
+            {result.correct && !result.accentOnly && showEnding && <p className="mt-1 font-display text-2xl" lang="es" data-testid="ending-answer"><EndingForm form={result.expected} tense={endingTense} mark={ENDING_MARK} /></p>}
             {result.category && !result.correct && !(result.category === 'other' && result.explain) && <p className="mt-2 text-sm"><b>{CATEGORY_LABEL[result.category]}.</b> {CATEGORY_TIP[result.category]}</p>}
             {result.explain && <p className="mt-2 text-sm text-ink-soft">{result.explain}</p>}
             {!result.correct && verb && cardKeyFor(ex) && (
@@ -351,7 +353,7 @@ function TypeInput({ onSubmit, locked, placeholder, verb, answer, cardKey, onHin
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(s + 1, s + 1); });
   };
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!v.trim() || locked) return; if (ending.hold(v, [answer])) { onHint(); caretToEnd(ref.current); return; } onSubmit(v); }} className="mt-5">
+    <form onSubmit={(e) => { e.preventDefault(); if (!v.trim() || locked) return; if (ending.hold(v, [answer])) { onHint(); caretToEnd(ref.current, [answer]); return; } onSubmit(v); }} className="mt-5">
       <div className="flex gap-2">
         <input ref={ref} autoFocus disabled={locked} className="input text-xl" value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false} lang="es" aria-label="Your answer" data-answer={answer} />
         {recognitionSupported && micOk && <button type="button" className={`btn-ghost shrink-0 !px-3.5 ${listening ? '!bg-terracotta !text-white' : ''}`} disabled={locked} onClick={listen} aria-label={listening ? 'Stop listening' : 'Say your answer'} aria-pressed={listening} data-testid="say-answer"><Icon name="mic" size={20} /></button>}
@@ -370,14 +372,14 @@ function TypeInput({ onSubmit, locked, placeholder, verb, answer, cardKey, onHin
   );
 }
 
-/** `endings`: the options are verb forms, so their endings are marked ("Check the endings" learning support). */
-function Options({ options, onPick, locked, answer, picked, endings }: { options: string[]; onPick: (o: string) => void; locked: boolean; answer: string; picked: string | null; endings?: boolean }) {
+/** `endingTense`: the options are verb forms in this tense, so their endings are marked ("Check the endings" learning support). */
+function Options({ options, onPick, locked, answer, picked, endingTense }: { options: string[]; onPick: (o: string) => void; locked: boolean; answer: string; picked: string | null; endingTense?: string }) {
   return (
     <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
       {options.map((o) => {
         const st = !locked ? 'idle' : o === answer ? 'right' : o === picked ? 'wrong' : 'dim';
         return (
-          <button key={o} disabled={locked} onClick={() => onPick(o)} className={`rounded-2xl px-5 py-4 text-left text-lg font-medium ring-1 transition ${st === 'right' ? 'bg-olive text-white ring-olive' : st === 'wrong' ? 'bg-terracotta-50 text-terracotta-dark ring-terracotta' : st === 'dim' ? 'bg-white/50 text-ink-mute ring-ink/5' : 'bg-white ring-ink/10 hover:ring-ink/30'}`}>{endings ? <EndingForm form={o} mark="underline decoration-terracotta decoration-[3px] underline-offset-4" /> : o}</button>
+          <button key={o} disabled={locked} onClick={() => onPick(o)} className={`rounded-2xl px-5 py-4 text-left text-lg font-medium ring-1 transition ${st === 'right' ? 'bg-olive text-white ring-olive' : st === 'wrong' ? 'bg-terracotta-50 text-terracotta-dark ring-terracotta' : st === 'dim' ? 'bg-white/50 text-ink-mute ring-ink/5' : 'bg-white ring-ink/10 hover:ring-ink/30'}`}>{endingTense ? <EndingForm form={o} tense={endingTense} mark={`underline decoration-[3px] underline-offset-4 ${st === 'right' || st === 'wrong' ? 'decoration-current' : 'decoration-terracotta'}`} /> : o}</button>
         );
       })}
     </div>
@@ -457,7 +459,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
           ) : (
             <h2 className="mt-3 font-display text-3xl font-medium"><span className="text-ink-mute">{ex.pronoun}</span> ___ <span className="text-lg text-terracotta">({verb.inf})</span></h2>
           )}
-          <Options options={ex.options!} locked={locked} answer={answer} picked={picked} endings={support.endings} onPick={(o) => {
+          <Options options={ex.options!} locked={locked} answer={answer} picked={picked} endingTense={support.endings ? ex.tense : undefined} onPick={(o) => {
             setPicked(o);
             onSubmit(o === answer ? { correct: true, expected: answer, given: o, sayText: spoken } : { correct: false, expected: answer, given: o, category: classifyVerbError(verb, ex.tense, ex.person, o), sayText: spoken });
           }} />
@@ -481,7 +483,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
             <p className="mt-2 text-ink-mute">{ex.example.en}</p>
           </div>
           <p className="mt-4 font-medium">{t('Which form should replace the mistake?')}</p>
-          <Options options={ex.options} locked={locked} answer={right} picked={picked} endings={support.endings} onPick={(o) => {
+          <Options options={ex.options} locked={locked} answer={right} picked={picked} endingTense={support.endings ? 'present' : undefined} onPick={(o) => {
             setPicked(o);
             onSubmit(o === right ? { correct: true, expected: right, given: o, sayText: pe.plain } : { correct: false, expected: right, given: o, category: classifyVerbError(verb, 'present', ex.example.person, o), sayText: pe.plain });
           }} />
@@ -577,7 +579,7 @@ function ExtendInput({ onSubmit, locked, placeholder, answer, onHint }: { onSubm
   const ref = useRef<HTMLInputElement>(null);
   const ending = useEndingCheck();
   return (
-    <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (locked || !v.trim()) return; if (ending.hold(v, [answer])) { onHint(); caretToEnd(ref.current); return; } onSubmit(v.trim()); }}>
+    <form className="mt-4" onSubmit={(e) => { e.preventDefault(); if (locked || !v.trim()) return; if (ending.hold(v, [answer])) { onHint(); caretToEnd(ref.current, [answer]); return; } onSubmit(v.trim()); }}>
       <div className="flex flex-wrap gap-2">
         <input ref={ref} lang="es" aria-label="Your answer" className="input min-w-0 flex-1 text-lg" value={v} onChange={(e) => setV(e.target.value)} disabled={locked} placeholder={placeholder} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus data-testid="extend-input" />
         <button type="submit" className="btn-primary" disabled={locked || !v.trim()}>{t('Check')}</button>

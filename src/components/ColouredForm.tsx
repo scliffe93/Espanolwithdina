@@ -18,13 +18,14 @@ export function ColouredForm({ inf, form, mark = 'text-terracotta' }: { inf: str
 
 /**
  * A verb form with its ending marked ("Check the endings" learning support): only the last letters, the part that
- * says who and when, so the eye goes to the end of the word. "pierdes" → pierd|es. A form with no regular ending
- * ("soy") is shown plain. Only the last word of a compound form is marked ("he habl|ado").
+ * says who and when, so the eye goes to the end of the word. "pierdes" → pierd|es. `tense` picks which endings count
+ * (without it the mark can reach into the stem). A form with no regular ending ("soy") is shown plain. Only the last
+ * word of a compound form is marked ("he habl|ado").
  */
-export function EndingForm({ form, mark = 'text-terracotta' }: { form: string; mark?: string }) {
+export function EndingForm({ form, tense, mark = 'text-terracotta' }: { form: string; tense?: string; mark?: string }) {
   const words = form.split(' ');
   const last = words.pop() ?? '';
-  const k = endingStart(last);
+  const k = endingStart(last, tense);
   if (k < 1) return <>{form}</>;
   return <>{words.length ? words.join(' ') + ' ' : ''}{last.slice(0, k)}<span className={mark} data-testid="form-ending">{last.slice(k)}</span></>;
 }

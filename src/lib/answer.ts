@@ -3,6 +3,7 @@ import { conjugate, getActiveVariety, isCompound, TENSES, VERBS, type Tense, typ
 import { conjugateSimple } from '../data/conjugation';
 import { VOCAB } from '../data/vocab';
 import { LADDER_BY_ID, LADDERS } from '../data/ladders';
+import { endingStart } from './endings';
 
 /** Lower-case, trim, remove punctuation (keeps accents and ñ). */
 export function normalize(s: string): string {
@@ -307,20 +308,30 @@ export function spellingMarks(given: string, expected: string): boolean[] {
  * True when what was typed matches the answer except in the last few letters of one word: "habla" for "hablan",
  * "comemo" for "comemos", "tiene" for "tienen", "perr" for "perro". For learners who tend to miss or change the end
  * of a word, this is the moment to look again at the ending before the answer is marked. At least three letters at
- * the start (and half the word) must match, and at most three letters at the end may differ. Accents are ignored
- * here, so "comí" for "comió" counts.
+ * the start (and half the word) must match, at most three letters at the end may differ, and the difference must
+ * lie in the ending ("repete" for "repite" is a stem change, not an ending). Accents are ignored here, so "comí" for
+ * "comió" counts.
  */
 export function endingSlip(given: string, expected: string): boolean {
+  return endingSlipWord(given, expected) >= 0;
+}
+
+/** Which word of the typed answer has the ending slip (see endingSlip), or -1 when there is none. */
+export function endingSlipWord(given: string, expected: string): number {
   const g = stripAccents(normalize(given)).split(' ').filter(Boolean);
-  if (!g.length || !expected) return false;
-  return expected.split(/\s*(?:\||\s\/\s)\s*/).map((x) => stripAccents(normalize(x))).filter(Boolean).some((alt) => {
-    const r = alt.split(' ');
-    if (r.length !== g.length) return false;
+  if (!g.length || !expected) return -1;
+  for (const raw of expected.split(/\s*(?:\||\s\/\s)\s*/).map(normalize).filter(Boolean)) {
+    const accented = raw.split(' ');
+    const r = accented.map(stripAccents);
+    if (r.length !== g.length) continue;
     const diff = r.map((w, k) => (w === g[k] ? -1 : k)).filter((k) => k >= 0);
-    if (diff.length !== 1) return false;
-    const a = g[diff[0]], b = r[diff[0]];
+    if (diff.length !== 1) continue;
+    const k = diff[0], a = g[k], b = r[k];
     let p = 0;
     while (p < a.length && p < b.length && a[p] === b[p]) p++;
-    return p >= 3 && p * 2 >= b.length && a.length - p <= 3 && b.length - p <= 3;
-  });
+    // Where the right word's ending starts (found on the accented word: "ías" and "íamos" need their accent).
+    const e = endingStart(accented[k]);
+    if (p >= 3 && p * 2 >= b.length && a.length - p <= 3 && b.length - p <= 3 && (e < 0 || p >= e)) return k;
+  }
+  return -1;
 }

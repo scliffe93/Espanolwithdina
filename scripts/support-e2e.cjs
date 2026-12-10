@@ -133,6 +133,8 @@ async function demo(b, who) {
   await p.goto(BASE + '#/world'); await p.waitForTimeout(250); await p.goto(BASE + '#/verbs?start=1'); await p.waitForTimeout(1500);
   let nudged = false, colouredOptions = false, sawOptions = false;
   for (let k = 0; k < 16; k++) {
+    // Stop at the end of the set: the done screen has no question to answer.
+    if (!(await p.evaluate(() => sessionStorage.getItem('lwd-verb-session')))) break;
     const input = p.locator('input[aria-label="Your answer"][data-answer]');
     if (!nudged && await input.count()) {
       const ans = await input.getAttribute('data-answer');
