@@ -162,7 +162,7 @@ export function consistency(state: AppState, days = 28, now = Date.now()): Consi
 const EXERCISE_LABEL: Record<string, string> = {
   'game-metro': 'Metro Rush (verb speed)', 'game-penalty': 'Penalty Shoot-out (verbs)', 'game-swipe': '¿Sí o no? (error spotting)', 'game-serestar': 'Ser o Estar (game)',
   'game-order': 'Order Up! (listening)', 'game-lineup': 'Line-up (listening, word order)', 'game-derbi': 'Derby Quiz (football words)',
-  'review-vocab': 'Memory review', match: 'Match-up', build: 'Build the sentence', context: 'Pick the form in context', fix: 'Fix the mistake', translate: 'Translate', type: 'Typed conjugation', choose: 'Multiple choice', serEstar: 'Ser vs estar', listen: 'Listening', speak: 'Speaking', dictation: 'Dictation', fill: 'Fill the gap',
+  'review-vocab': 'Memory review', wordbank: 'Picture word bank', match: 'Match-up', build: 'Build the sentence', context: 'Pick the form in context', fix: 'Fix the mistake', translate: 'Translate', type: 'Typed conjugation', choose: 'Multiple choice', serEstar: 'Ser vs estar', listen: 'Listening', speak: 'Speaking', dictation: 'Dictation', fill: 'Fill the gap',
 };
 export interface SkillStat { type: string; label: string; attempts: number; correct: number; accuracy: number }
 

@@ -36,6 +36,8 @@ interface Item {
   isNew: boolean;
   verb?: { inf: string; tense: Tense; person: number };
   regionNote?: string;
+  /** A picture for a word card (picture word bank), shown large above the prompt. */
+  pic?: string;
 }
 
 function toItem(card: SrsCard, region: import('../types').Region): Item | null {
@@ -44,7 +46,7 @@ function toItem(card: SrsCard, region: import('../types').Region): Item | null {
     if (!v) return null;
     const form = vocabForm(v, region);
     return {
-      key: card.key, prompt: v.en, sub: 'Say it in Spanish', answers: acceptedAnswers(form), display: form, isNew: card.attempts === 0, regionNote: v.regionNote,
+      key: card.key, prompt: v.en, sub: 'Say it in Spanish', answers: acceptedAnswers(form), display: form, isNew: card.attempts === 0, regionNote: v.regionNote, pic: v.pic,
       memory: { key: card.key, answer: form.replace(/^(el|la|los|las|un|una)\s+/, ''), en: v.en, origin: v.origin, trick: v.trick, visual: v.visual, story: v.story },
     };
   }
@@ -138,6 +140,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
         <motion.div key={`${i}-${phase === 'learn'}`} initial={{ opacity: 0, rotateY: -8 }} animate={{ opacity: 1, rotateY: 0 }} className="card p-6">
           {phase === 'learn' ? (
             <>
+              {it.pic && <p className="mb-3 text-7xl leading-none" role="img" aria-label={it.memory.en} data-testid="review-pic">{it.pic}</p>}
               <p className="eyebrow">New word</p>
               <h2 className="mt-2 font-display text-4xl font-semibold" lang="es">{it.display}</h2>
               <p className="mt-1 text-lg text-ink-soft">{it.prompt}</p>
@@ -152,6 +155,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
             </>
           ) : (
             <>
+              {it.pic && <p className="mb-3 text-7xl leading-none" role="img" aria-label={it.memory.en} data-testid="review-pic">{it.pic}</p>}
               <p className="eyebrow">{it.sub}</p>
               <h2 className="mt-2 font-display text-3xl font-semibold" lang={it.verb ? 'es' : 'en'}>{it.prompt}</h2>
               {/* A verb card's prompt ("yo · hablar") is Spanish, so it is read in the Spanish voice; a word card's is English. */}
@@ -299,6 +303,15 @@ export function Review() {
           </div>
         )}
       </details>
+
+      <button type="button" className="card mt-4 flex w-full items-center gap-4 p-5 text-left transition hover:shadow-lift" onClick={() => navigate('words')} data-testid="wordbank-link">
+        <span className="shrink-0 text-4xl leading-none" aria-hidden>🍎🐕</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xl font-semibold">Picture word bank</span>
+          <span className="block text-sm text-ink-soft">Words by topic, each with a picture. Look, listen and practise.</span>
+        </span>
+        <Icon name="arrowRight" size={18} className="shrink-0 text-ink-mute" />
+      </button>
 
       <section className="card mt-4 p-5" data-testid="word-packs">
         <div className="flex flex-wrap items-center justify-between gap-2">

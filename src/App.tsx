@@ -30,6 +30,7 @@ import { World } from './screens/World';
 import { ScenePlayer } from './screens/ScenePlayer';
 import { Verbs } from './screens/Verbs';
 import { Review } from './screens/Review';
+import { WordBank } from './screens/WordBank';
 import { Progress } from './screens/Progress';
 import { Teacher } from './screens/Teacher';
 import { Recap } from './screens/Recap';
@@ -65,6 +66,7 @@ const NAV: NavItem[] = [
   { name: 'games', label: 'Arcade', es: 'Juegos', icon: 'sparkle', mobile: true },
   { name: 'verbs', label: 'Verbs', es: 'Verbos', icon: 'dumbbell', mobile: true },
   { name: 'review', label: 'Memory', es: 'Memoria', icon: 'brain', mobile: true },
+  { name: 'words', label: 'Picture words', es: 'Palabras', icon: 'image' },
   { name: 'journey', label: 'My journey', es: 'Mi camino', icon: 'star', mobile: true },
   { name: 'dele', label: 'Exam practice', es: 'Examen', icon: 'edit' },
   { name: 'recap', label: 'My week', es: 'Mi semana', icon: 'calendar' },
@@ -73,8 +75,8 @@ const NAV: NavItem[] = [
   { name: 'settings', label: 'Me', es: 'Tú', icon: 'user', mobile: true },
 ];
 
-const LEARNING: RouteName[] = ['scene', 'verbs', 'review', 'assessment', 'game', 'homework'];
-const RESUMABLE: RouteName[] = ['scene', 'verbs', 'review', 'game'];
+const LEARNING: RouteName[] = ['scene', 'verbs', 'review', 'words', 'assessment', 'game', 'homework'];
+const RESUMABLE: RouteName[] = ['scene', 'verbs', 'review', 'words', 'game'];
 
 function TimerPill({ compact }: { compact?: boolean }) {
   const { timer, state } = useStore();
@@ -256,6 +258,7 @@ export default function App() {
     case 'scene': screen = <ScenePlayer key={route.id} id={route.id ?? 'llegada'} />; break;
     case 'verbs': screen = <Verbs params={route.params} />; break;
     case 'review': screen = <Review />; break;
+    case 'words': screen = <WordBank key={route.id ?? 'topics'} id={route.id} />; break;
     case 'progress': screen = <Progress />; break;
     case 'teacher': screen = <Teacher />; break;
     case 'recap': screen = <Recap />; break;

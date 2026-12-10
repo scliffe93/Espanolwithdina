@@ -8,6 +8,7 @@ What the student practises on their own: verbs, sentences, words, games and the 
 - Growing sentences and "from words to sentences": a 1 to 5 scale the teacher sets per student, so practice moves from single words to longer sentences with linking words.
 - Gradual release: the teacher releases verbs and word packs a block at a time, or verb by verb.
 - Word packs A1 to C2, memory review, placement to C2, exam practice in the style of the DELE.
+- Picture word bank: twelve everyday topics with a picture for every word, and practice that uses the pictures (match, listen, el or la, letter tiles). Needs Dina's proofread of the words.
 - Arcade games picked by level; six city storylines.
 - Students see one consistent level on every screen.
 - "Reflexive or not" drill, built on verb-bank verbs and on what each student has open; teachers can search the verb bank to release single verbs.
@@ -15,7 +16,7 @@ What the student practises on their own: verbs, sentences, words, games and the 
 - Learning support (for reading and spelling difficulties such as dyslexia): read aloud and a reading pen, questions read out, easier reading and a page colour, kind spelling, less typing, shorter sets and more time. Set by the learner in Settings or by the teacher on the student's page, with reminders for the teacher on her lesson notes. See PLATFORM.md, "Learning support".
 
 ## Where
-`src/screens/Verbs.tsx`, `VerbFamilies.tsx`, `src/data/` (verbs, families, ladders, vocab, blocks, topics), `src/lib/exercises.ts`, `src/lib/platform/level.ts`, `useLevelAccess.ts`, `src/screens/teach/ReleaseBlocks.tsx`, `LevelAccess.tsx`, learning support in `src/lib/support.tsx`, `src/lib/supportOptions.ts`, `src/components/SupportSettings.tsx`, `src/screens/teach/StudentSupport.tsx`.
+`src/screens/Verbs.tsx`, `VerbFamilies.tsx`, `WordBank.tsx` (with `src/data/wordBank.ts`, `src/lib/wordQuiz.ts`), `src/data/` (verbs, families, ladders, vocab, blocks, topics), `src/lib/exercises.ts`, `src/lib/platform/level.ts`, `useLevelAccess.ts`, `src/screens/teach/ReleaseBlocks.tsx`, `LevelAccess.tsx`, learning support in `src/lib/support.tsx`, `src/lib/supportOptions.ts`, `src/components/SupportSettings.tsx`, `src/screens/teach/StudentSupport.tsx`.
 
 ## Check
 `npx vitest run tests/ladders.test.ts tests/families.test.ts`, then `scripts/verbs-e2e.cjs`, `families-e2e.cjs`, `sentence-e2e.cjs`, `release-e2e.cjs`, `level-shown-e2e.cjs`, `support-e2e.cjs`.

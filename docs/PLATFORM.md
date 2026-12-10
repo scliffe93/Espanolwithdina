@@ -59,6 +59,17 @@ For learners who find reading, spelling or timed work hard, for example with dys
 
 Where it lives: switches in `Settings.support` (the learner) and `StudentSettings.support` / `supportTips` (the teacher; kept when another setting is saved, like topics). The teacher's Save reads the student's settings again first, so the level, release and notes set elsewhere stay as they are; if the settings cannot be read, nothing is saved. No backend change was needed: the server stores the student settings row as it is. Code: `src/lib/support.tsx`, `src/lib/supportOptions.ts`, `src/components/SupportSettings.tsx`, `src/screens/teach/StudentSupport.tsx`. Test: `scripts/support-e2e.cjs`.
 
+## Picture word bank (words by topic, with pictures)
+
+Memoria → **Picture word bank** (also in the Más menu), route `#/words`, one topic at `#/words/<topic>`. Twelve topics of 10 to 14 everyday A1/A2 words, each with a picture: food and drink, fruit and vegetables, animals, colours, clothes, the body, at home, in town, transport, weather and seasons, family and people, sport. About 120 words are new (ids `w-…`, in `src/data/wordBank.ts`); the rest reuse words the bank already had, which now have pictures too (`PICS`). The pictures are emoji, so they cost nothing and work offline; a few need a 2020 or later phone.
+
+- **A topic page** shows every word as a picture card: the Spanish word with its article in colour (el/los blue, la/las red, and the article always written, so the colour is a help and not the only cue), the English, and a "Picture this" line where there is one. Tapping a card says the word. **Add to my memory deck** puts the topic's words into Memoria, where word cards now show their picture too.
+- **Practise these words**: a set of 10 (8 with "Shorter sets"), recognition first, then production: picture → word, word → picture, listen → picture (with Replay and Slow), el or la?, build the word from letter tiles, match four pictures to four words, and type it (never with "Less typing"; kind spelling and "Check the endings" apply). Pictures that look alike (plane and airport, train, metro and station, rain, storm and cloud, hotel and hospital) are never offered together. Where the device cannot speak, listening questions become word → picture. Each answer is recorded like a memory card (exercise type `wordbank`), so missed words come back sooner; the end screen lists the words to look at again.
+- Regional words follow the learner's Spanish (plátano/banana, melocotón/durazno, chaqueta/chamarra/campera, metro/subte…). The topic words are new Spanish for learners: **Dina should proofread `src/data/wordBank.ts`** (words, articles, regional forms, the topic titles and the regional notes).
+- Lesson extras and teacher material now give one card per Spanish word, as the bank can hold a word twice (el perro is a topic word and a picture word).
+
+Checks: `tests/wordbank.test.ts`, `tests/wordquiz.test.ts`, `scripts/wordbank-e2e.cjs`.
+
 ## Phone notifications
 
 Students and the teacher can turn on notifications per device (the prompt on their home screen, or the account page). It uses standard Web Push, so it needs no app store: on Android and desktop it works in the browser; on iPhone and iPad the person first adds the app to the Home Screen (Share, then Add to Home Screen) and turns notifications on from there. The app shows those steps when it detects an iPhone that has not done so.

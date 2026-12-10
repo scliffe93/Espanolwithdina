@@ -2,6 +2,7 @@ import type { AppState } from '../types';
 import { SCENE_BY_ID, scenesForCity } from '../data/story';
 import { rulesCoach } from './coach';
 import { routeHref } from '../screens/World';
+import { PICTURE_TOPIC_BY_ID } from '../data/wordBank';
 
 /** "Café La Plaza — Café La Plaza" reads as a mistake: name a chapter once when both titles are the same. */
 const once = (label: string) => label.replace(/^(.+) — \1$/, '$1');
@@ -26,6 +27,7 @@ export function resumeLabel(route: string, id?: string, params?: URLSearchParams
   if (route === 'scene' && id && SCENE_BY_ID[id]) return once(`${SCENE_BY_ID[id].titleEs} — ${SCENE_BY_ID[id].title}`);
   if (route === 'verbs') return params?.get('focus') ? `Verb practice: ${params.get('focus')!.split(',').join(', ')}` : 'Verb gym';
   if (route === 'review') return 'Memory review';
+  if (route === 'words') return id && PICTURE_TOPIC_BY_ID[id] ? `Picture words: ${PICTURE_TOPIC_BY_ID[id].title}` : 'Picture word bank';
   if (route === 'game' && id) return { metro: 'Metro Rush', order: 'Order Up!', swipe: '¿Sí o no?', serestar: 'Ser o Estar' }[id] ?? 'Arcade';
   return null;
 }

@@ -173,6 +173,13 @@ export function deckKeysFor(words: BankItem[]): string[] {
   const bare = (x: string) => x.toLowerCase().replace(/^(el|la|los|las|un|una)\s+/, '').replace(/[¿?¡!.,;:…]/g, '').trim();
   const want = new Set(words.map((w) => bare(w.es)).filter(Boolean));
   const out: string[] = [];
-  for (const v of VOCAB) if (acceptedAnswers(v.es).some((a) => want.has(bare(a)))) out.push(vocabKey(v.id));
+  // One card per banked word: the bank can hold the same word twice (el perro is a word-bank word and a topic word).
+  const taken = new Set<string>();
+  for (const v of VOCAB) {
+    const hit = acceptedAnswers(v.es).map(bare).find((a) => want.has(a));
+    if (!hit || taken.has(hit)) continue;
+    taken.add(hit);
+    out.push(vocabKey(v.id));
+  }
   return out;
 }

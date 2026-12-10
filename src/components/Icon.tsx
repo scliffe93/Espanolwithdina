@@ -53,6 +53,7 @@ const PATHS: Record<string, string> = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4m8-4v4M8 14h2m2 0h2m2 0h2',
   video: 'M3 7h12v10H3zM15 10l6-3v10l-6-3',
   send: 'M4 12l16-8-6 16-3-6-7-2Z',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.5L20 17M15.5 9.5h.01',
 };
 
 export type IconName = keyof typeof PATHS;

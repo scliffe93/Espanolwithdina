@@ -1,5 +1,6 @@
 import type { Cefr, Interest, Region } from '../types';
 import { PACK_ITEMS } from './vocabPacks';
+import { PICS, WORD_ITEMS } from './wordBank';
 
 // Vocabulary bank. `mx` gives the Mexican Spanish form where it differs.
 // Memory aids: `origin` is real etymology; `trick`, `visual` and `story`
@@ -24,6 +25,8 @@ export interface VocabItem {
   visual?: string;
   story?: string;
   regionNote?: string;
+  /** A picture for the word: one emoji (or emoji sequence) that clearly shows it. See data/wordBank.ts. */
+  pic?: string;
 }
 
 export const VOCAB: VocabItem[] = [
@@ -101,7 +104,7 @@ export const VOCAB: VocabItem[] = [
   { id: 'empate', es: 'el empate', en: 'the draw (tie)', theme: 'football', level: 'A2', gender: 'm', trick: 'Empatar a uno = to draw one all.' },
   { id: 'entrenador', es: 'el entrenador', en: 'the coach', theme: 'football', level: 'A2', gender: 'm', origin: 'From entrenar, "to train" (French entraîner).' },
   { id: 'tarjeta', es: 'la tarjeta amarilla', en: 'the yellow card', theme: 'football', level: 'A2', gender: 'f', trick: 'Also la tarjeta roja (red) — and la tarjeta de crédito at the shops.' },
-  { id: 'camiseta', es: 'la camiseta', mx: 'la playera', en: 'the shirt (jersey)', theme: 'football', level: 'A1', gender: 'f', regionNote: 'Mexico: playera.' },
+  { id: 'camiseta', es: 'la camiseta', mx: 'la playera', en: 'the T-shirt (jersey)', theme: 'football', level: 'A1', gender: 'f', regionNote: 'Mexico: playera. Argentina: remera (there, la camiseta is the football shirt).' },
   { id: 'derbi', es: 'el derbi', mx: 'el clásico', ar: 'el clásico', co: 'el clásico', en: 'the derby', theme: 'football', level: 'A2', gender: 'm', regionNote: 'Spain borrowed derbi from English; Latin America says clásico.' },
   { id: 'cabezazo', es: 'el cabezazo', en: 'the header', theme: 'football', level: 'B1', gender: 'm', origin: 'Cabeza (head) + -azo (a blow with): a blow with the head.' },
   { id: 'prorroga', es: 'la prórroga', mx: 'el tiempo extra', ar: 'el alargue', co: 'el tiempo extra', en: 'extra time', theme: 'football', level: 'B1', gender: 'f', regionNote: 'Argentina: el alargue (from alargar, to lengthen).' },
@@ -136,6 +139,17 @@ for (const v of PACK_ITEMS) {
   if (VOCAB_BY_ID[v.id]) continue;
   VOCAB.push(v);
   VOCAB_BY_ID[v.id] = v;
+}
+
+// Then the picture word bank's new words, and pictures for the words it reuses.
+for (const v of WORD_ITEMS) {
+  if (VOCAB_BY_ID[v.id]) continue;
+  VOCAB.push(v);
+  VOCAB_BY_ID[v.id] = v;
+}
+for (const [id, pic] of Object.entries(PICS)) {
+  const v = VOCAB_BY_ID[id];
+  if (v && !v.pic) v.pic = pic;
 }
 
 /** Adds city-specific vocabulary to the bank (called once per city story at load). */

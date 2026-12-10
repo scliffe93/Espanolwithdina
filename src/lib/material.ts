@@ -126,8 +126,9 @@ function vocabIn(sentence: SentenceAnalysis, seen: Set<string>): VocabItem[] {
   for (const v of VOCAB) {
     if (seen.has(v.id)) continue;
     const head = v.es.replace(/^(el|la|los|las|un|una|unos|unas|a la|a el|al|todo)\s+/i, '').toLowerCase();
-    if (head.length < 3) continue;
-    if (joined.includes(' ' + head + ' ')) { out.push(v); seen.add(v.id); }
+    // One item per Spanish word: the bank can hold a word twice (el perro, la naranja and the colour naranja).
+    if (head.length < 3 || seen.has('es:' + head)) continue;
+    if (joined.includes(' ' + head + ' ')) { out.push(v); seen.add(v.id); seen.add('es:' + head); }
   }
   return out;
 }
