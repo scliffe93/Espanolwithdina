@@ -7,6 +7,7 @@ import {
   type MistakeRecord,
   type TechniqueStats,
 } from '../types';
+import { notSaidRecord } from '../data/verbUsage';
 import { dayKey } from './dates';
 import { isDelayedReview, newCard, review, type Grade } from './srs';
 
@@ -37,6 +38,20 @@ export function defaultState(): AppState {
   };
 }
 
+/**
+ * Memory cards and mistakes for a form Spanish does not use (estar in the present progressive, "yo" of llover), saved
+ * before the app stopped teaching it. Taken out on every load, so a copy from another device or the server cannot bring them back.
+ */
+function withoutNotSaid(raw: Partial<AppState>): Partial<Pick<AppState, 'srs' | 'days'>> {
+  const out: Partial<Pick<AppState, 'srs' | 'days'>> = {};
+  if (raw.srs && Object.keys(raw.srs).some((k) => notSaidRecord(k))) out.srs = Object.fromEntries(Object.entries(raw.srs).filter(([k]) => !notSaidRecord(k)));
+  const bad = (m: MistakeRecord | undefined) => !!m && notSaidRecord(m.key, m.expected);
+  if (raw.days && Object.values(raw.days).some((d) => Array.isArray(d?.mistakes) && d.mistakes.some(bad))) {
+    out.days = Object.fromEntries(Object.entries(raw.days).map(([k, d]) => [k, Array.isArray(d?.mistakes) && d.mistakes.some(bad) ? { ...d, mistakes: d.mistakes.filter((m) => !bad(m)) } : d]));
+  }
+  return out;
+}
+
 /** Fills in fields added in later versions so old saves keep working. */
 export function migrate(raw: Partial<AppState> | undefined | null): AppState {
   const base = defaultState();
@@ -44,6 +59,7 @@ export function migrate(raw: Partial<AppState> | undefined | null): AppState {
   return {
     ...base,
     ...raw,
+    ...withoutNotSaid(raw),
     settings: { ...base.settings, ...(raw.settings ?? {}) },
     teacher: { ...base.teacher, ...(raw.teacher ?? {}) },
     story: { ...base.story, ...(raw.story ?? {}) },

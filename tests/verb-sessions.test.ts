@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isImpersonal } from '../src/data/verbUsage';
 import { TENSES, VERBS, VERB_BY_INF, conjugate, parseExample, setActiveVariety } from '../src/data/verbs';
 import { buildSession, cardKeyFor } from '../src/lib/exercises';
 import { defaultState } from '../src/lib/state';
@@ -25,7 +26,8 @@ describe('verb sessions', () => {
               if (!a) add(`empty answer ${ex.verb} ${ex.tense}`);
               if (ex.options && (new Set(ex.options).size !== ex.options.length || ex.options.length < 2 || ex.options.includes(''))) add(`bad options ${ex.tense}`);
               if (ex.options && !ex.options.includes(a)) add(`answer missing ${ex.tense}`);
-              if (!ex.pronoun) add('no pronoun');
+              // A weather verb has no subject ("llueve"); every other verb has one.
+              if (isImpersonal(ex.verb) ? !!ex.pronoun : !ex.pronoun) add(isImpersonal(ex.verb) ? 'a subject on a weather verb' : 'no pronoun');
             } else if (ex.kind === 'match') {
               const f = ex.persons.map((p) => conjugate(VERB_BY_INF[ex.verb], ex.tense, p));
               if (f.some((x) => !x)) add(`match empty ${ex.tense} ${ex.verb}`);

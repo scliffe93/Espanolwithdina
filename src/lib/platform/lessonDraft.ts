@@ -1,3 +1,4 @@
+import { isImpersonal } from '../../data/verbUsage';
 import { TENSE_BY_ID, VERB_BY_INF, personShort, type Tense } from '../../data/verbs';
 import type { AppState } from '../../types';
 import { focusAreas } from '../focus';
@@ -38,7 +39,7 @@ export function draftLesson(state: AppState | null, name: string, now = Date.now
     if (!k || seen.has(m.key) || !VERB_BY_INF[k[1]] || !m.expected) continue;
     seen.add(m.key); verbs.add(k[1]);
     const tense = TENSE_BY_ID[k[2] as Tense]?.es.toLowerCase() ?? k[2];
-    blocks.push({ id: bid(), type: 'gap', title: `${k[1]} · ${tense}`, body: `${personShort(Number(k[3]))} ___ (${k[1]})`, answer: m.expected });
+    blocks.push({ id: bid(), type: 'gap', title: `${k[1]} · ${tense}`, body: `${isImpersonal(k[1]) ? '' : `${personShort(Number(k[3]))} `}___ (${k[1]})`, answer: m.expected });
     if (seen.size >= 5) break;
   }
   if (verbs.size) blocks.push({ id: bid(), type: 'vocab', title: 'Verbos de hoy', body: '', pairs: [...verbs].map((v) => ({ es: v, en: VERB_BY_INF[v].en.split(' (')[0] })) });

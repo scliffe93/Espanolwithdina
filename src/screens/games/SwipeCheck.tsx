@@ -2,7 +2,7 @@ import { useLevelAccess } from '../../lib/platform/useLevelAccess';
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
-import { VERBS, getActiveVariety, parseExample, verbKey, type Verb, type VerbExample } from '../../data/verbs';
+import { VERBS, conjugate, getActiveVariety, parseExample, verbKey, type Verb, type VerbExample } from '../../data/verbs';
 import { topicExamples } from '../../data/topics';
 import { regularPresent } from '../../lib/answer';
 import { SER_ESTAR, shuffle } from '../../lib/exercises';
@@ -54,7 +54,7 @@ export function buildDeck(allowed: Set<string> | null = null, extra: Record<stri
       // Wrong version 2: person mismatch, only with an explicit subject right before the verb.
       const prev = pe.before.trim().toLowerCase().split(/\s+/).pop() ?? '';
       if (!v.pronominal && SUBJECTS.includes(prev)) {
-        const other = [0, 2, 3, 5].filter((p) => p !== ex.person && v.present[p] !== pe.answer)[0];
+        const other = [0, 2, 3, 5].filter((p) => p !== ex.person && !!conjugate(v, 'present', p) && v.present[p] !== pe.answer)[0]; // only forms Spanish uses
         if (other !== undefined) {
           deck.push({ ...base, shown: pe.before + v.present[other] + pe.after, isCorrect: false, wrongForm: v.present[other], why: `With “${prev}”, the verb must agree: ${pe.answer}.` });
         }

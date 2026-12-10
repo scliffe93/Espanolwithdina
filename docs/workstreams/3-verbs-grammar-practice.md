@@ -5,6 +5,7 @@ What the student practises on their own: verbs, sentences, words, games and the 
 ## Built
 - Verb gym with a structured front page, full sessions, grid drill, and 335 verbs from A1 to C2 across the tenses.
 - Verb families: stem-change groups that change the same way, with a game.
+- Only forms Spanish uses (`src/data/verbUsage.ts`): estar and saber have no present progressive; llover and nevar have "it" alone (llueve, with no subject) and no commands. Every drill, game, table, homework and review card follows it, and old progress for those forms is dropped on load.
 - Growing sentences and "from words to sentences": a 1 to 5 scale the teacher sets per student, so practice moves from single words to longer sentences with linking words.
 - Gradual release: the teacher releases verbs and word packs a block at a time, or verb by verb.
 - Word packs A1 to C2, memory review, placement to C2, exam practice in the style of the DELE.
@@ -19,7 +20,7 @@ What the student practises on their own: verbs, sentences, words, games and the 
 `src/screens/Verbs.tsx`, `VerbFamilies.tsx`, `WordBank.tsx` (with `src/data/wordBank.ts`, `src/lib/wordQuiz.ts`), `src/data/` (verbs, families, ladders, vocab, blocks, topics), `src/lib/exercises.ts`, `src/lib/platform/level.ts`, `useLevelAccess.ts`, `src/screens/teach/ReleaseBlocks.tsx`, `LevelAccess.tsx`, learning support in `src/lib/support.tsx`, `src/lib/supportOptions.ts`, `src/components/SupportSettings.tsx`, `src/screens/teach/StudentSupport.tsx`.
 
 ## Check
-`npx vitest run tests/ladders.test.ts tests/families.test.ts`, then `scripts/verbs-e2e.cjs`, `families-e2e.cjs`, `sentence-e2e.cjs`, `release-e2e.cjs`, `level-shown-e2e.cjs`, `support-e2e.cjs`.
+`npx vitest run tests/ladders.test.ts tests/families.test.ts tests/not-said.test.ts`, then `scripts/verbs-e2e.cjs`, `estar-e2e.cjs`, `families-e2e.cjs`, `sentence-e2e.cjs`, `release-e2e.cjs`, `level-shown-e2e.cjs`, `support-e2e.cjs`.
 
 ## Open
 - Learning support does not yet reach the city stories, the lesson room or the grammar games' timers beyond the shared game clock; word packs could be shown as a mind map.

@@ -3,7 +3,7 @@ import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/ui';
 import { CITY_THEMES } from '../../data/cityThemes';
 import { SCENES, scenesForCity, type CityId, type Scene } from '../../data/story';
-import { TENSES, VERBS, type Tense } from '../../data/verbs';
+import { TENSES, TENSE_BY_ID, VERBS, VERB_BY_INF, hasTense, type Tense } from '../../data/verbs';
 import { usePlatform, usePlatformQuery, type AppState } from '../../lib/platform/context';
 import { levelIdx } from '../../lib/platform/level';
 import { HOMEWORK_TEMPLATES, describeActivity } from '../../lib/platform/homework';
@@ -159,9 +159,11 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
       if (exercises) return { kind: 'material', title: name, material: { title: name, excerpt: prompt.trim(), source: 'paste', words: 0, items: toMaterialItems(exercises) }, files: giveOriginal ? allFiles : allFiles.filter((f) => f.role === 'learning') };
       return { kind: 'written', title: titleTouched && title.trim() ? title.trim() : first ? fileTitle(first.name) : 'Homework', ...(prompt.trim() ? { prompt: prompt.trim() } : {}), files: [...learning.map((f) => ({ ...f, role: 'learning' as const })), ...questions.map((f) => ({ ...f, role: 'questions' as const }))] };
     }
+    // A verb drill leaves out a verb that has no form in its tense (estar has no present progressive).
+    const drill = kind === 'verbs' ? verbs.filter((v) => !VERB_BY_INF[v] || hasTense(VERB_BY_INF[v], tense)) : verbs;
     let a = template.build({
       pack: packId,
-      verbs: verbs.length ? verbs : undefined,
+      verbs: drill.length ? drill : undefined,
       sceneId: kind === 'story' ? effectiveScene || undefined : undefined,
       prompt: prompt.trim() || undefined,
       title: titleTouched && title.trim() ? title.trim() : undefined,
@@ -187,6 +189,7 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
   const aboveCeiling = !own && kind === 'verbs' ? studentIds.filter((id) => { const m = settings.data?.[id]?.maxLevel; return !!m && levelIdx(TENSES.find((t) => t.id === tense)!.minLevel) > levelIdx(m); }) : [];
 
   const q = verbQuery.trim().toLowerCase();
+  const leftOut = kind === 'verbs' ? verbs.filter((v) => VERB_BY_INF[v] && !hasTense(VERB_BY_INF[v], tense)) : [];
   const verbMatches = useMemo(() => VERBS.filter((v) => !verbs.includes(v.inf) && (!q || v.inf.includes(q) || v.en.toLowerCase().includes(q))).slice(0, q ? 16 : 10), [q, verbs]);
 
   const submit = async (e: FormEvent) => {
@@ -312,6 +315,9 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
                     {TENSES.map((t) => <option key={t.id} value={t.id}>{t.label} · {t.es} (from {t.minLevel})</option>)}
                   </select>
                 </Field>
+              )}
+              {kind === 'verbs' && leftOut.length > 0 && (
+                <p className="text-xs text-ink-mute" data-testid="hw-verbs-left-out">{leftOut.join(', ')} {leftOut.length === 1 ? 'has' : 'have'} no {TENSE_BY_ID[tense].label.toLowerCase()}, so {leftOut.length === 1 ? 'it is' : 'they are'} left out{leftOut.length === verbs.length ? ' and the app chooses the verbs' : ''}.</p>
               )}
             </div>
           )}

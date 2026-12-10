@@ -2,10 +2,11 @@ import { useT } from '../lib/i18n';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon, type IconName } from '../components/Icon';
+import { isImpersonal } from '../data/verbUsage';
 import { HelpMeRemember, type MemorySource } from '../components/HelpMeRemember';
 import { ExplainMistake } from '../components/ExplainMistake';
 import { Bar, ProgressRing, Sheet } from '../components/ui';
-import { bootRule, personLabel, PERSONS_EN, ROADMAP_TENSES, TENSES, TENSE_BY_ID, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, tensePattern, type Tense, type Verb } from '../data/verbs';
+import { bootRule, hasTense, personEnglish, personLabel, ROADMAP_TENSES, TENSES, TENSE_BY_ID, VERBS, VERB_BY_INF, conjugate, groupLabel, parseExample, personsForRegion, tensePattern, type Tense, type Verb } from '../data/verbs';
 import { useSay, stopSpeaking } from '../hooks/useSpeech';
 import { VerbGrid } from './VerbGrid';
 import { VerbFamilies } from './VerbFamilies';
@@ -84,7 +85,7 @@ function readPartsFor(ex: Exercise): SpeechPart[] {
   const tenseLabel = (x: Tense) => TENSES.find((y) => y.id === x)?.label.toLowerCase() ?? x;
   const gap = ' … ';
   switch (ex.kind) {
-    case 'type': return [en('Type the form.'), es(`${ex.pronoun}${gap}${ex.verb}`), en(`${PERSONS_EN[ex.person]}, ${tenseLabel(ex.tense)}.`)];
+    case 'type': return [en('Type the form.'), es(`${ex.pronoun}${gap}${ex.verb}`), en(`${personEnglish(VERB_BY_INF[ex.verb], ex.person)}, ${tenseLabel(ex.tense)}.`)];
     case 'choice': return [en('Choose the form.'), es(`${ex.pronoun}${gap}${ex.verb}`), en(`${tenseLabel(ex.tense)}. The choices are:`), es((ex.options ?? []).join(', '))];
     case 'listen': return [en('Listen, then choose the form you heard.')];
     case 'match': return [en(`Match each pronoun with its form of`), es(ex.verb), en(tenseLabel(ex.tense) + '.')];
@@ -428,7 +429,7 @@ function ExerciseView({ ex, locked, onSubmit, onHint }: { ex: Exercise; locked: 
             <span className="text-ink-mute">{ex.pronoun}</span> <span className="inline-block min-w-[5ch] border-b-2 border-dashed border-ink/30">&nbsp;</span>
             {verb.pronominal && <span className="text-ink-mute"> el café</span>} <span className="text-lg text-terracotta">({verb.inf} · {TENSES.find((t) => t.id === ex.tense)?.label.toLowerCase()})</span>
           </h2>
-          <p className="mt-1 text-ink-mute">{PERSONS_EN[ex.person]}</p>
+          <p className="mt-1 text-ink-mute">{personEnglish(verb, ex.person)}</p>
           <TypeInput locked={locked} verb={verb} answer={answer} card={cardKeyFor(ex)!} onHint={onHint} placeholder={t('Type the form')} onSubmit={(v) => onSubmit(conjResult(verb, ex.tense, ex.person, v, `${ex.pronoun} ${answer}`))} />
         </div>
       );
@@ -697,20 +698,25 @@ function VerbSheet({ verb, onClose, onPractise }: { verb: Verb | null; onClose: 
   const say = useSay();
   const region = state.profile?.region ?? 'spain';
   const persons = personsForRegion(region);
-  const [tense, setTense] = useState<Tense>('present');
+  const [picked, setTense] = useState<Tense>('present');
   if (!verb) return null;
+  // Only the tenses this verb has (estar has no present progressive).
+  const tenses = TENSES.filter((t) => hasTense(verb, t.id));
+  const tense = tenses.some((t) => t.id === picked) ? picked : 'present';
   return (
     <Sheet open={!!verb} onClose={onClose} title={`${verb.inf} — ${verb.en}`}>
       <p className="eyebrow -mt-2 mb-3">{groupLabel(verb.group)}</p>
       <div className="mb-3 flex flex-wrap gap-1.5">
-        {TENSES.map((t) => <button key={t.id} className="chip !py-1.5 text-xs" aria-pressed={tense === t.id} onClick={() => setTense(t.id)}>{t.label}</button>)}
+        {tenses.map((t) => <button key={t.id} className="chip !py-1.5 text-xs" aria-pressed={tense === t.id} onClick={() => setTense(t.id)}>{t.label}</button>)}
       </div>
       <div className="grid gap-1.5">
-        {persons.map((p) => {
+        {persons.filter((p) => conjugate(verb, tense, p)).map((p) => {
           const f = conjugate(verb, tense, p);
-          const pron = verb.pronominal ? '' : personLabel(p);
+          // A weather verb has no subject: "llueve", shown as "it".
+          const none = verb.pronominal || isImpersonal(verb.inf);
+          const pron = verb.pronominal ? '' : none ? 'it' : personLabel(p);
           return (
-            <button key={p} onClick={() => say(`${verb.pronominal ? '' : personLabel(p).split(' ')[0]} ${f}`)} className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-left ring-1 ring-ink/5 hover:ring-ink/20">
+            <button key={p} onClick={() => say(`${none ? '' : personLabel(p).split(' ')[0]} ${f}`.trim())} className="flex items-center justify-between rounded-xl bg-white px-4 py-2.5 text-left ring-1 ring-ink/5 hover:ring-ink/20">
               <span className="text-ink-mute">{pron}</span>
               <span className="flex items-center gap-2 font-semibold" lang="es"><ColouredForm inf={verb.inf} form={f} /> <Icon name="volume" size={16} className="text-ink-mute" /></span>
             </button>
@@ -1032,7 +1038,11 @@ export function Verbs({ params }: { params: URLSearchParams }) {
       </div>
       )}
 
-      <VerbSheet verb={detail} onClose={() => setDetail(null)} onPractise={(inf) => { setDetail(null); start({ focus: [inf] }); }} />
+      <VerbSheet verb={detail} onClose={() => setDetail(null)} onPractise={(inf) => {
+        setDetail(null);
+        // A verb without the gym's tense (estar has no present progressive) is practised in the present.
+        if (VERB_BY_INF[inf] && !hasTense(VERB_BY_INF[inf], tense)) { setTense('present'); start({ focus: [inf], tense: 'present' }); } else start({ focus: [inf] });
+      }} />
     </div>
   );
 }

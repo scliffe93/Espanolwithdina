@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formUsed } from '../src/data/verbUsage';
 import { conjugateSimple, imperative, patternYo, regularGerund, regularParticiple, regularPresentForms, type ConjugableVerb } from '../src/data/conjugation';
 import { TENSES, VERB_BY_INF, reviewTenseName } from '../src/data/verbs';
 
@@ -215,7 +216,12 @@ describe('compound tenses and negative commands', () => {
   });
   it('every verb has a form in every new tense, and sessions build with sensible wrong answers', () => {
     for (const t of ['pluperfect', 'future-perfect', 'conditional-perfect', 'perfect-subjunctive', 'pluperfect-subjunctive', 'negative-imperative'] as T[]) {
-      for (const v of ALL_VERBS) for (const p of personsFor(t, 'spain')) { if (v.pronominal && t === 'negative-imperative') continue; expect(conj(v, t, p, 'spain'), `${v.inf} ${t} ${p}`).toMatch(/\S \S/); }
+      for (const v of ALL_VERBS) for (const p of personsFor(t, 'spain')) {
+        if (v.pronominal && t === 'negative-imperative') continue;
+        // A form Spanish does not use (llover has no commands) has none (src/data/verbUsage.ts).
+        if (!formUsed(v.inf, t, p)) { expect(conj(v, t, p, 'spain'), `${v.inf} ${t} ${p}`).toBe(''); continue; }
+        expect(conj(v, t, p, 'spain'), `${v.inf} ${t} ${p}`).toMatch(/\S \S/);
+      }
       const ex = session({ state: blank(), tense: t, rng: () => 0.37 });
       expect(ex.length).toBeGreaterThan(5);
     }

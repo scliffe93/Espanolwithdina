@@ -7,7 +7,7 @@ import type { CityId } from '../../data/storyTypes';
 import type { Region } from '../../types';
 import { VERBS, conjugate, personsForTense, verbKey, type Tense, type Verb } from '../../data/verbs';
 import { classifyVerbError } from '../../lib/answer';
-import { formOptions, pronounFor, shuffle } from '../../lib/exercises';
+import { formOptions, personsWithForm, pronounFor, shuffle } from '../../lib/exercises';
 import { useSay } from '../../hooks/useSpeech';
 import { useStore } from '../../lib/store';
 import { useLevelAccess } from '../../lib/platform/useLevelAccess';
@@ -51,8 +51,13 @@ function Pitch({ api, city: cityOverride, region: regionOverride }: { api: GameA
   const persons = personsForTense(tense, region);
   const idRef = useRef(0);
   const make = (): Shot => {
-    const verb = pool[Math.floor(Math.random() * pool.length)];
-    const person = persons[Math.floor(Math.random() * persons.length)];
+    // Only a verb and a person with a real form in this tense (estar has no present progressive, nobody has a "yo" command).
+    const ready = pool.filter((v) => personsWithForm(v, tense, region).length > 0);
+    const from = ready.length ? ready : VERBS.filter((v) => personsWithForm(v, tense, region).length > 0).slice(0, 16);
+    const verb = from[Math.floor(Math.random() * from.length)];
+    const own = personsWithForm(verb, tense, region);
+    const ps = own.length ? own : persons;
+    const person = ps[Math.floor(Math.random() * ps.length)];
     const answer = conjugate(verb, tense, person, region);
     const opts = shuffle([answer, ...formOptions(verb, tense, person, region).filter((o) => o !== answer)].slice(0, 3));
     return { id: ++idRef.current, verb, person, pronoun: pronounFor(verb, person), options: opts, answer };

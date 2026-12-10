@@ -2,7 +2,8 @@ import { SENTENCE_SHARE, laddersFor } from '../data/ladders';
 import { topicsOf } from '../data/topics';
 import type { Activity, AppState, Cefr, Region } from '../types';
 import { withinLevel } from './platform/level';
-import { HABER_FORMS, VERBS, VERB_BY_INF, conjugate, getActiveVariety, isCompound, parseExample, personsForTense, verbKey, type Tense, type Verb, type VerbExample } from '../data/verbs';
+import { isImpersonal } from '../data/verbUsage';
+import { HABER_FORMS, VERBS, VERB_BY_INF, conjugate, getActiveVariety, hasTense, isCompound, parseExample, personsForTense, verbKey, type Tense, type Verb, type VerbExample } from '../data/verbs';
 import { conjugateSimple } from '../data/conjugation';
 import { GRAMMAR_DRILLS, type GrammarItem, type GrammarMode } from '../data/grammar';
 import { regularPresent } from './answer';
@@ -99,6 +100,7 @@ const PRONOUN_CHOICES: string[][] = [['yo'], ['tú'], ['él', 'ella', 'usted'], 
 const IO_PRONOUN_CHOICES: string[][] = [['a mí'], ['a ti'], ['a él', 'a ella', 'a usted'], ['a nosotros'], ['a vosotros'], ['a ellos', 'a ellas', 'a ustedes']];
 
 export function pronounFor(verb: Verb, person: number, rng: Rng = Math.random): string {
+  if (isImpersonal(verb.inf)) return ''; // "llueve", never "él llueve"
   const vos = getActiveVariety() === 'argentina' && person === 1;
   if (vos) return verb.pronominal ? 'a vos' : 'vos';
   const list = (verb.pronominal ? IO_PRONOUN_CHOICES : PRONOUN_CHOICES)[person];
@@ -190,7 +192,8 @@ export function pickVerbs(state: AppState, tense: Tense, count: number, now = Da
   const persons = personsForTense(tense, region);
   // Frequency order; A2 verbs come later for A1 learners naturally (they rank lower). A teacher's ceiling removes verbs above it,
   // and her lowest level the ones below it.
-  const eligible = VERBS.filter((v) => (allowed ? allowed.has(v.inf) : withinLevel(v.level, maxLevel, minLevel))).sort((a, b) => a.frequencyRank - b.frequencyRank);
+  // Only verbs that have this tense at all (estar has no present progressive), so a session still gets its five.
+  const eligible = VERBS.filter((v) => hasTense(v, tense) && (allowed ? allowed.has(v.inf) : withinLevel(v.level, maxLevel, minLevel))).sort((a, b) => a.frequencyRank - b.frequencyRank);
   const info = eligible.map((v) => {
     const cards = persons.map((p) => state.srs[verbKey(v.inf, tense, p)]).filter(Boolean);
     const attempts = cards.reduce((a, c) => a + c!.attempts, 0);

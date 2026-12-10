@@ -30,6 +30,11 @@ export interface AdaptHomework {
 // The order follows the Instituto Cervantes curriculum plan: A2 past tenses, then the B1 set, then the B2 set.
 const NEXT_TENSE: Record<string, string | undefined> = { present: 'progressive', progressive: 'perfect', perfect: 'preterite', preterite: 'imperfect', imperfect: 'future', imperative: 'negative-imperative', future: 'conditional', conditional: 'subjunctive', subjunctive: 'pluperfect', pluperfect: 'imperfect-subjunctive', 'negative-imperative': undefined, 'imperfect-subjunctive': 'perfect-subjunctive', 'perfect-subjunctive': 'pluperfect-subjunctive', 'pluperfect-subjunctive': 'conditional-perfect', 'conditional-perfect': 'future-perfect', 'future-perfect': undefined };
 const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+/** Tenses a verb does not have (mirrors `noTenses` in src/data/verbUsage.ts; a test keeps them the same). */
+export const NOT_SAID: Record<string, string[] | undefined> = {
+  estar: ['progressive'], saber: ['progressive'],
+  llover: ['imperative', 'negative-imperative'], nevar: ['imperative', 'negative-imperative'],
+};
 /** Lowest level each tense is recommended from (mirrors TENSES in src/data/verbs.ts). */
 const TENSE_MIN_LEVEL: Record<string, string> = { present: 'A1', progressive: 'A2', perfect: 'A2', preterite: 'A2', imperfect: 'A2', imperative: 'A2', future: 'B1', conditional: 'B1', subjunctive: 'B1', pluperfect: 'B1', 'negative-imperative': 'B1', 'imperfect-subjunctive': 'B2', 'perfect-subjunctive': 'B2', 'pluperfect-subjunctive': 'B2', 'conditional-perfect': 'B2', 'future-perfect': 'B2' };
 
@@ -52,12 +57,17 @@ export function followUpFor(h: AdaptHomework, nowIso: string, id: string, opts: 
     };
   }
   if (score >= 0.9 && h.plan.adaptive !== 'stretch' && h.activity.kind === 'verbs') {
-    const next = NEXT_TENSE[String(h.activity.tense ?? 'present')];
+    let next = NEXT_TENSE[String(h.activity.tense ?? 'present')];
+    // Same verbs, next tense: a verb without that tense is left out, and a drill of only such verbs moves on one more.
+    const given = Array.isArray(h.activity.verbs) ? h.activity.verbs : undefined;
+    const lacks = (v: string, t: string) => !!NOT_SAID[v]?.includes(t);
+    while (next && given?.length && given.every((v) => lacks(v, next!))) next = NEXT_TENSE[next];
     if (!next) return null;
-    if (opts.maxLevel && LEVELS.indexOf(TENSE_MIN_LEVEL[next] ?? 'A1') > LEVELS.indexOf(opts.maxLevel)) return null;
+    const tense = next;
+    if (opts.maxLevel && LEVELS.indexOf(TENSE_MIN_LEVEL[tense] ?? 'A1') > LEVELS.indexOf(opts.maxLevel)) return null;
     return {
       id, teacherId: h.teacherId, studentId: h.studentId, status: 'assigned', assignedAt: nowIso, dueAt: due(3),
-      activity: { ...h.activity, tense: next, title: `Stretch: ${h.activity.title.replace(/\(([a-z -]+)\)\s*$/i, '').trim()} (${next})` },
+      activity: { ...h.activity, tense, ...(given ? { verbs: given.filter((v) => !lacks(v, tense)) } : {}), title: `Stretch: ${h.activity.title.replace(/\(([a-z -]+)\)\s*$/i, '').trim()} (${tense})` },
       instructions: `${Math.round(score * 100)}% — excellent. Same verbs, next tense.`,
       plan: { week: h.plan.week, goal: h.plan.goal, adaptive: 'stretch', sourceId: h.id },
     };

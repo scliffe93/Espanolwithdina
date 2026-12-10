@@ -10,6 +10,7 @@
 // ───────────────────────────────────────────────────────────────
 
 import { patternYo, regularGerund, regularParticiple, regularPresentForms, type StemGroup } from './conjugation';
+import { onlyPersonsNote } from './verbUsage';
 
 export type VerbLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
 interface Opts { group?: StemGroup; yo?: string; present?: string[]; gerund?: string; participle?: string }
@@ -377,6 +378,9 @@ export interface LexiconVerb {
 
 function trickFor(inf: string, group: StemGroup, present: string[]): string {
   const type = inf.slice(-2);
+  // A verb used in some persons only (llover: "it" alone) is never shown with forms it does not have.
+  const only = onlyPersonsNote(inf, present);
+  if (only) return group === 'regular' ? `${only} Regular -${type} endings.` : group.startsWith('stem') ? `${only} The stem changes ${group.slice(5).replace('-', ' → ')}: ${inf} → ${present[2]}.` : only;
   switch (group) {
     case 'regular': return `Regular -${type} verb: keep the stem "${inf.slice(0, -2)}-" and add the endings.`;
     case 'stem-e-ie': case 'stem-o-ue': case 'stem-e-i': case 'stem-u-ue': return `Boot verb: yo, tú, él and ellos change the stem (${present[0]}, ${present[1]}…); nosotros and vosotros keep it (${present[3]}).`;

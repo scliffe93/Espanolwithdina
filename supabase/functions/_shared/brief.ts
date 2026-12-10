@@ -8,8 +8,14 @@ export interface BriefDay {
   exercisesAttempted?: number;
   exercisesCorrect?: number;
   verbsPracticed?: string[];
-  mistakes?: { at?: number; category?: string; expected?: string; context?: string }[];
+  mistakes?: { at?: number; key?: string; category?: string; expected?: string; context?: string }[];
 }
+// A mistake on a form Spanish does not use (estar or saber in the present progressive, "yo" of llover), saved before
+// the app stopped teaching it. Mirrors notSaidRecord in src/data/verbUsage.ts (a test keeps them the same); the app
+// also drops these from saved progress when it next loads.
+export const NOT_SAID_KEY = /^verb:(?:(?:estar|saber)\|progressive\|\d|(?:llover|nevar)\|[\w-]+\|[013-5]|(?:llover|nevar)\|(?:negative-)?imperative\|\d)$/;
+export const NOT_SAID_FORM = /(^|[^a-záéíóúñü])est(?:oy|ás|as|á|a|amos|áis|ais|án|an)\s+(?:estando|sabiendo)(?![a-záéíóúñü])/i;
+
 export interface BriefHomework { status?: string; dueAt?: string; assignedAt?: string; activity?: { title?: string }; result?: { score?: number; completedAt?: string } }
 
 export interface Brief {
@@ -59,6 +65,7 @@ export function lessonBrief(days: Record<string, BriefDay> | null | undefined, h
   const byVerb = new Map<string, number>();
   for (const d of inWindow) for (const m of d.mistakes ?? []) {
     if (typeof m.at === 'number' && m.at < from) continue;
+    if ((m.key && NOT_SAID_KEY.test(m.key)) || (m.expected && NOT_SAID_FORM.test(m.expected))) continue;
     const c = m.category || 'other';
     const row = byCat.get(c) ?? { count: 0, examples: [] };
     row.count++;

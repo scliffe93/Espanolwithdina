@@ -35,7 +35,9 @@ function Mic({ api }: { api: GameApi }) {
       if (person === null || verb.pronominal) continue;
       return { id: ++idRef.current, verb, person, pronoun: pronounFor(verb, person), answer: conjugate(verb, tense, person), tense };
     }
-    const verb = pool[0]; return { id: ++idRef.current, verb, person: 0, pronoun: pronounFor(verb, 0), answer: conjugate(verb, 'present', 0), tense: 'present' };
+    // Fallback: a verb with a real present form (a weather verb has only "it").
+    const verb = pool.find((v) => personFor(v, 'present', region) !== null) ?? pool[0]; const person = personFor(verb, 'present', region) ?? 0;
+    return { id: ++idRef.current, verb, person, pronoun: pronounFor(verb, person), answer: conjugate(verb, 'present', person), tense: 'present' };
   };
   const [round, setRound] = useState<Round>(make);
   const [listening, setListening] = useState(false);

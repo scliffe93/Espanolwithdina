@@ -10,6 +10,7 @@
 
 import { conjugateSimple, type SimpleTense } from './conjugation';
 import { LEXICON, type VerbLevel } from './lexicon';
+import { formUsed, isImpersonal, onlyPersonsNote } from './verbUsage';
 
 /** Tenses formed with haber + past participle (besides the present perfect). */
 export type CompoundTense = 'pluperfect' | 'future-perfect' | 'conditional-perfect' | 'perfect-subjunctive' | 'pluperfect-subjunctive';
@@ -597,9 +598,13 @@ export function voseo(verb: Verb): string {
   return stem + (end === 'ar' ? 'ás' : end === 'er' ? 'és' : 'ís');
 }
 
-/** Returns the conjugated form for any supported tense and person (0–5). Commands have no yo form (''). */
+/**
+ * Returns the conjugated form for any supported tense and person (0–5), or '' when there is none: commands have no
+ * yo form, and some verbs are not used in some tenses or persons (src/data/verbUsage.ts).
+ */
 export function conjugate(verb: Verb, tense: Tense, person: number, variety: Variety = activeVariety): string {
   const vos = variety === 'argentina' && person === 1;
+  if (!formUsed(verb.inf, tense, person)) return ''; // not used in Spanish: estar has no progressive, llover only "it" (src/data/verbUsage.ts)
   if (tense === 'present') return vos ? voseo(verb) : verb.present[person];
   if (tense === 'negative-imperative') {
     // No hables, no hable, no hablemos, no habléis, no hablen: "no" + present subjunctive. No yo form; gustar-type verbs have none.
@@ -614,6 +619,11 @@ export function conjugate(verb: Verb, tense: Tense, person: number, variety: Var
   }
   if (tense === 'progressive') return `${ESTAR[person]} ${verb.gerund}`; // vos estás = tú estás
   return `${HABER_FORMS[tense][person]} ${verb.participle}`; // vos has = tú has
+}
+
+/** The person in English for a prompt: "it" for a weather verb (llueve), else the usual label. */
+export function personEnglish(verb: Verb, person: number): string {
+  return isImpersonal(verb.inf) ? 'it' : PERSONS_EN[person];
 }
 
 /** Subject label for a person in the active variety. */
@@ -690,6 +700,9 @@ export function personsForTense(tense: Tense, region: Variety = activeVariety): 
 
 /** The "boot" of a stem-changing verb, as "Help me remember" gives it. */
 export function bootRule(verb: Verb): string {
+  // A verb used in some persons only has no boot to show (llover: only "llueve").
+  const only = onlyPersonsNote(verb.inf, verb.present);
+  if (only) return `${groupLabel(verb.group)}. ${only}`;
   return `${groupLabel(verb.group)} — the "boot": yo, tú, él and ellos change; nosotros and vosotros don't.`;
 }
 
@@ -698,7 +711,7 @@ export function bootRule(verb: Verb): string {
  * subjunctive of -ar and -er verbs (piensen, pensemos) but not of -ir verbs (durmamos, pidamos). Not in the past.
  */
 export function bootApplies(verb: Verb, tense: Tense): boolean {
-  return verb.group.startsWith('stem') && (tense === 'present' || (tense === 'subjunctive' && !verb.inf.endsWith('ir')));
+  return verb.group.startsWith('stem') && !onlyPersonsNote(verb.inf, verb.present) && (tense === 'present' || (tense === 'subjunctive' && !verb.inf.endsWith('ir')));
 }
 
 /**
@@ -711,6 +724,11 @@ export function tensePattern(verb: Verb, tense: Tense, answer: string, variety: 
   const forms = personsForTense(tense, variety).map((p) => conjugate(verb, tense, p, variety)).filter(Boolean).map((f) => (f.toLowerCase() === want ? '___' : f));
   const own = `${TENSE_BY_ID[tense]?.label ?? tense} of ${verb.inf}: ${forms.join(', ')}.`;
   return bootApplies(verb, tense) ? `${bootRule(verb)} ${own}` : own;
+}
+
+/** Whether a verb has any form in a tense (estar has none in the present progressive, llover none in the commands). */
+export function hasTense(verb: Verb, tense: Tense): boolean {
+  return [0, 1, 2, 3, 4, 5].some((p) => !!conjugate(verb, tense, p));
 }
 
 export function verbKey(inf: string, tense: Tense, person: number): string {
