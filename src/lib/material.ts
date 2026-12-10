@@ -78,6 +78,10 @@ export function formIndex(): Map<string, FormHit[]> {
 /** Forms that are usually something else in a text (nouns, prepositions, adverbs), so they are never gap-fill targets. */
 export const AMBIGUOUS_FORMS = new Set(['como', 'para', 'nada', 'vino', 'trabajo', 'estudio', 'cambio', 'paso', 'juego', 'pago', 'cuenta', 'cena', 'era', 'sobre', 'entre', 'baja', 'bajo', 'muestra', 'prueba', 'pregunta', 'compra', 'carga', 'firma', 'visita', 'viaje', 'gasto', 'uso', 'ayuda', 'duda', 'lucha', 'forma', 'apoyo', 'medida', 'canto', 'baile', 'cocina', 'camino', 'grito', 'saludo', 'habla', 'puesto', 'hecho', 'dicho', 'visto', 'escrito', 'vuelta', 'vista', 'salida', 'llamada', 'mira', 'lista', 'cola', 'seca', 'parte', 'cruce', 'meta', 'manda', 'ande', 'sea', 'fuera', 'cuesta', 'costa', 'volar', 'deje', 'espera', 'falta', 'fin', 'vale', 've', 'di', 'sal', 'sé', 'ten', 'pon', 'haz', 'ven', 'mando', 'parado', 'quedo', 'resto', 'toca', 'tocar', 'marca', 'plantea', 'entrada', 'subida', 'bajada']);
 
+/** The form is the present and the preterite of the verb alike (hablamos, vivimos): only the rest of the text says which. */
+const presentOrPast = (hit: { analyses: FormHit[] }, inf: string) =>
+  hit.analyses.some((h) => h.inf === inf && h.tense === 'present') && hit.analyses.some((h) => h.inf === inf && h.tense === 'preterite');
+
 const SENTENCE_SPLIT = /(?<=[.!?…])\s+(?=[¿¡«"“(]?[A-ZÁÉÍÓÚÑ0-9])/;
 const WORD = /^[a-záéíóúñü]+$/i;
 
@@ -143,8 +147,9 @@ export function analyseText(text: string): MaterialAnalysis {
       const a = h.analyses[0];
       const v = verbs.get(a.inf) ?? { count: 0, tenses: new Set<Tense>() };
       v.count++;
-      v.tenses.add(a.tense);
       verbs.set(a.inf, v);
+      if (presentOrPast(h, a.inf)) continue; // counts for the verb, but for neither tense
+      v.tenses.add(a.tense);
       tenses.set(a.tense, (tenses.get(a.tense) ?? 0) + 1);
     }
   }
@@ -191,6 +196,9 @@ export function buildMaterialItems(a: MaterialAnalysis, opts: BuildOptions): Mat
         if (AMBIGUOUS_FORMS.has(hit.form)) continue;
         const an = hit.analyses.find((x) => wantTenses.size === 0 || wantTenses.has(x.tense)) ?? null;
         if (!an) continue;
+        // "Anoche cenamos": read as the present (its first reading), a past sentence was labelled, and recorded for
+        // memory review, as present. The form cannot say which tense it is, so it is not a gap.
+        if (presentOrPast(hit, an.inf)) continue;
         const verb = VERB_BY_INF[an.inf];
         if (!verb || !withinLevel(verb.level, opts.maxLevel ?? null)) continue;
         if (an.tense === 'imperative' && an.person === 0) continue;
