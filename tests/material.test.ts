@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AMBIGUOUS_FORMS, analyseText, buildMaterialItems, dictationScore, formIndex, promptFor, splitSentences } from '../src/lib/material';
+import type { Tense } from '../src/data/verbs';
 
 const TEXT = `Mi semana en Madrid
 
@@ -71,10 +72,25 @@ describe('exercise building', () => {
     if (build && build.kind === 'build') expect([...build.tiles].sort()).toEqual(build.sentence.split(/\s+/).sort());
   });
   it('keeps gap-fill verbs within the student\'s level ceiling', () => {
-    const a = analyseText('Ayer mantuvimos la calma y hablamos con el director. Luego comimos juntos.');
+    // "Luego comimos juntos." alone was too short to be a sentence; the test passed on "hablamos", read as present.
+    const a = analyseText('Ayer mantuvimos la calma y hablamos con el director. Luego comimos juntos en un bar.');
     const items = buildMaterialItems(a, { count: 5, kinds: ['cloze'], maxLevel: 'A1', rng: () => 0.1 });
     expect(items.every((i) => i.kind === 'cloze' && i.inf !== 'mantener')).toBe(true);
     expect(items.some((i) => i.kind === 'cloze' && (i.inf === 'hablar' || i.inf === 'comer'))).toBe(true);
+  });
+  it('never labels a past sentence as present: "Anoche cenamos" and "El año pasado vivimos" are the preterite', () => {
+    const a = analyseText('Anoche cenamos en un restaurante italiano del barrio. El año pasado vivimos tres meses en Madrid con mis tíos. Mi abuela tuvo una vida muy difícil en el pueblo. Ayer mi madre habló mucho por teléfono con su hermana.');
+    expect(a.tenses).toEqual([{ id: 'preterite', label: 'Preterite', count: 4 }]); // cenamos and vivimos read from "anoche", "el año pasado"
+    for (const tenses of [[], ['present', 'preterite'], ['present']] as Tense[][]) {
+      const cloze = buildMaterialItems(a, { count: 8, kinds: ['cloze'], tenses, rng: () => 0.42 }).filter((i) => i.kind === 'cloze');
+      if (tenses.length === 1) expect(cloze).toEqual([]); // nothing in this text is present
+      for (const it of cloze) expect(it.kind === 'cloze' && it.tense, `${tenses.join(',')}: ${promptFor(it)}`).toBe('preterite');
+    }
+    const both = buildMaterialItems(a, { count: 8, kinds: ['cloze'], rng: () => 0.42 });
+    expect(both.find((i) => i.kind === 'cloze' && i.answer === 'cenamos')).toMatchObject({ before: 'Anoche', inf: 'cenar', tense: 'preterite', person: 3 });
+    expect(both.find((i) => i.kind === 'cloze' && i.answer === 'vivimos')).toMatchObject({ inf: 'vivir', tense: 'preterite', person: 3 });
+    const tener = buildMaterialItems(a, { count: 8, kinds: ['cloze'], rng: () => 0.42 }).find((i) => i.kind === 'cloze' && i.inf === 'tener');
+    expect(tener).toMatchObject({ answer: 'tuvo', tense: 'preterite', person: 2 });
   });
   it('scores dictation leniently on accents and punctuation', () => {
     expect(dictationScore('el lunes fui al mercado con mi vecina carmen', 'El lunes fui al mercado con mi vecina Carmen.').ok).toBe(true);

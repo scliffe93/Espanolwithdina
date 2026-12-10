@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { TENSES, type Tense } from '../../data/verbs';
 import { extractText, sourceKindOf, type SourceKind } from '../../lib/extractText';
-import { MATERIAL_KIND_LABEL, analyseText, buildMaterialItems, promptFor, type MaterialAnalysis, type MaterialKind, type MaterialSet } from '../../lib/material';
+import { MATERIAL_KIND_LABEL, analyseText, buildMaterialItems, noTenseNote, promptFor, type MaterialAnalysis, type MaterialKind, type MaterialSet } from '../../lib/material';
 import type { Cefr } from '../../types';
 import { Field } from './shared';
 
@@ -108,7 +108,7 @@ export function MaterialBuilder({ onChange, maxLevel = null, compact = false }: 
               <div className="flex flex-wrap gap-2">{KINDS.map((k) => <button key={k} type="button" aria-pressed={kinds.includes(k)} onClick={() => setKinds((l) => (l.length === 1 && l.includes(k) ? l : toggle(l, k)))} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${kinds.includes(k) ? 'bg-ink text-white' : 'bg-cream-100 text-ink hover:bg-cream-200'}`} data-testid={`material-kind-${k}`}>{MATERIAL_KIND_LABEL[k]}</button>)}</div>
             </fieldset>
             <fieldset><legend className="mb-1 text-sm font-medium">Gap-fill tenses</legend>
-              <div className="flex flex-wrap gap-2">{analysis.tenses.map((t) => <button key={t.id} type="button" aria-pressed={tenses.includes(t.id)} onClick={() => setTenses((l) => toggle(l, t.id))} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${tenses.includes(t.id) ? 'bg-ink text-white' : 'bg-cream-100 text-ink hover:bg-cream-200'}`}>{TENSES.find((x) => x.id === t.id)?.label} <span className="opacity-60">{t.count}</span></button>)}{analysis.tenses.length === 0 && <span className="text-xs text-ink-mute">No verb forms the app knows were found.</span>}</div>
+              <div className="flex flex-wrap gap-2">{analysis.tenses.map((t) => <button key={t.id} type="button" aria-pressed={tenses.includes(t.id)} onClick={() => setTenses((l) => toggle(l, t.id))} className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${tenses.includes(t.id) ? 'bg-ink text-white' : 'bg-cream-100 text-ink hover:bg-cream-200'}`}>{TENSES.find((x) => x.id === t.id)?.label} <span className="opacity-60">{t.count}</span></button>)}{analysis.tenses.length === 0 && <span className="text-xs text-ink-mute" data-testid="material-no-tense">{noTenseNote(analysis)}</span>}</div>
               <p className="mt-1 text-xs text-ink-mute">None selected = any tense.{maxLevel ? ` Verbs above the student’s ceiling (${maxLevel}) are skipped.` : ''}</p>
             </fieldset>
             <Field id="material-count" label="How many exercises"><input id="material-count" type="number" min={4} max={24} className="input !w-28" value={count} onChange={(e) => setCount(Math.max(4, Math.min(24, Number(e.target.value) || 10)))} data-testid="material-count" /></Field>

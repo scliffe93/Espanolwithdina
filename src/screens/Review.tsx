@@ -41,7 +41,8 @@ interface Item {
   pic?: string;
 }
 
-function toItem(card: SrsCard, region: import('../types').Region): Item | null {
+/** The card as the learner sees it in memory review (exported for tests). */
+export function toItem(card: SrsCard, region: import('../types').Region): Item | null {
   if (card.key.startsWith('vocab:')) {
     const v = VOCAB_BY_ID[card.key.slice(6)];
     if (!v) return null;

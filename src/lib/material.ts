@@ -25,6 +25,8 @@ export interface MaterialAnalysis {
   verbs: { inf: string; en: string; count: number; tenses: Tense[] }[];
   /** How many hits per tense. */
   tenses: { id: Tense; label: string; count: number }[];
+  /** Forms whose sentence does not say whether they are present or past (hablamos with no time word): no tense, no gap. */
+  untimed: string[];
   vocab: VocabHit[];
 }
 
@@ -78,6 +80,248 @@ export function formIndex(): Map<string, FormHit[]> {
 /** Forms that are usually something else in a text (nouns, prepositions, adverbs), so they are never gap-fill targets. */
 export const AMBIGUOUS_FORMS = new Set(['como', 'para', 'nada', 'vino', 'trabajo', 'estudio', 'cambio', 'paso', 'juego', 'pago', 'cuenta', 'cena', 'era', 'sobre', 'entre', 'baja', 'bajo', 'muestra', 'prueba', 'pregunta', 'compra', 'carga', 'firma', 'visita', 'viaje', 'gasto', 'uso', 'ayuda', 'duda', 'lucha', 'forma', 'apoyo', 'medida', 'canto', 'baile', 'cocina', 'camino', 'grito', 'saludo', 'habla', 'puesto', 'hecho', 'dicho', 'visto', 'escrito', 'vuelta', 'vista', 'salida', 'llamada', 'mira', 'lista', 'cola', 'seca', 'parte', 'cruce', 'meta', 'manda', 'ande', 'sea', 'fuera', 'cuesta', 'costa', 'volar', 'deje', 'espera', 'falta', 'fin', 'vale', 've', 'di', 'sal', 'sé', 'ten', 'pon', 'haz', 'ven', 'mando', 'parado', 'quedo', 'resto', 'toca', 'tocar', 'marca', 'plantea', 'entrada', 'subida', 'bajada']);
 
+// ── A form in its sentence ──
+// Some forms are two things at once: hablamos is the present and the preterite, viste is ver in the past and vestir in
+// the present, tenía is yo and él / ella, tenga is the subjunctive and an usted command. The sentence decides. When it
+// cannot say whether a form is present or past, the form is not a gap and counts for no tense: a wrong label
+// ("Anoche ___ en un restaurante", present) is worse than a missing gap.
+
+type Side = 'present' | 'preterite';
+const PAST_TENSES = new Set<Tense>(['preterite', 'imperfect', 'pluperfect']);
+const NOW_TENSES = new Set<Tense>(['present', 'progressive']);
+const TIME_NOUN = /^(días?|semanas?|mes(es)?|años?|veranos?|inviernos?|otoños?|primaveras?|mañanas?|tardes?|noches?|fin|fines|horas?|minutos?|ratos?|momentos?|siglos?|décadas?|cursos?|tiempo|vez|veces|lunes|martes|miércoles|jueves|viernes|sábados?|domingos?)$/;
+const AMOUNT = /^(\d+|un|una|unos|unas|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|treinta|cuarenta|cincuenta|cien|mil|medio|media|mucho|muchos|mucha|muchas|poco|pocos|pocas|varios|varias|algunos|algunas|bastante|bastantes)$/;
+const PAST_WORDS = ['ayer', 'anoche', 'anteayer', 'antier', 'antenoche', 'anteanoche', 'de repente', 'de pronto', 'el otro día'];
+const NOW_WORDS = ['siempre', 'normalmente', 'generalmente', 'habitualmente', 'frecuentemente', 'actualmente', 'ahora', 'nunca', 'a menudo', 'a veces', 'con frecuencia', 'de vez en cuando', 'hoy en día', 'hoy día', 'rara vez', 'en este momento', 'desde hace'];
+const CLAUSE_WORDS = new Set(['que', 'y', 'e', 'pero', 'porque', 'cuando', 'donde', 'mientras', 'aunque', 'si', 'o', 'u', 'ni', 'pues', 'sino', 'qué', 'dónde', 'cuándo', 'cómo', 'quién', 'quiénes', 'cuál', 'cuáles', 'cuánto', 'cuánta', 'cuántos', 'cuántas']);
+const PREPS = new Set(['a', 'al', 'ante', 'bajo', 'con', 'contra', 'de', 'del', 'desde', 'durante', 'en', 'entre', 'hacia', 'hasta', 'para', 'por', 'según', 'sin', 'sobre', 'tras']);
+const SING_DET = new Set(['el', 'la', 'un', 'una', 'mi', 'tu', 'su', 'este', 'esta', 'ese', 'esa', 'aquel', 'aquella', 'nuestro', 'nuestra', 'vuestro', 'vuestra']);
+const DET = new Set([...SING_DET, 'los', 'las', 'unos', 'unas', 'mis', 'tus', 'sus', 'nuestros', 'nuestras', 'estos', 'estas', 'esos', 'esas']);
+const PRONOUN: Record<string, number> = { yo: 0, tú: 1, vos: 1, él: 2, ella: 2, usted: 2, nosotros: 3, nosotras: 3, vosotros: 4, vosotras: 4, ellos: 5, ellas: 5, ustedes: 5 };
+/** The pronoun right before a form and the persons it goes with: "se viste" is vestir (él / ella). "Te viste" can be
+ * either ("¿Te viste en el espejo?", "Tu madre te viste"), so only "se" settles it. */
+const CLITIC: Record<string, number[]> = { se: [2, 5] };
+/** Object pronouns: never a subject, even when one opens a sentence ("Te llamé porque tenía…"). */
+const OBJECT_PRONOUNS = new Set(['me', 'te', 'se', 'lo', 'la', 'le', 'los', 'las', 'les', 'nos', 'os']);
+/** Words after which a verb's tense can differ from the rest of the sentence's ("Creo que ganamos", "No sé dónde vivimos"). */
+const TENSE_BREAKS = new Set(['que', 'qué', 'dónde', 'donde', 'cuándo', 'cómo', 'quién', 'quiénes', 'cuál', 'cuáles', 'cuánto', 'cuánta', 'cuántos', 'cuántas', 'porque', 'aunque', 'pero', 'si', 'sino', 'pues']);
+/** Words that make a command impossible right after them: the subjunctive follows ("que tenga", "ojalá venga"). */
+const SUBJ_TRIGGERS = new Set(['que', 'ojalá', 'quizás', 'quizá', 'vez', 'cuando', 'aunque', 'mientras', 'hasta', 'si']);
+/** Words that open a sentence without being a name ("Ayer tenía…" is not someone called Ayer). */
+const OPENERS = new Set(['ayer', 'hoy', 'anoche', 'mañana', 'antes', 'después', 'luego', 'entonces', 'ahora', 'siempre', 'nunca', 'jamás', 'también', 'tampoco', 'ya', 'aquí', 'allí', 'allá', 'ahí', 'todavía', 'aún', 'casi', 'solo', 'sólo', 'pronto', 'tarde', 'temprano', 'así', 'además', 'quizás', 'quizá', 'ojalá', 'primero', 'bueno', 'pues', 'claro', 'sí', 'no', 'incluso', 'apenas']);
+
+interface Context { raw: string[]; clean: string[]; cues: { at: number; side: Side }[]; phrase: Set<number>; /** "hoy", "este año", "esta noche": a time that says neither present nor past. */ open: Set<number> }
+const CONTEXTS = new WeakMap<SentenceAnalysis, Context>();
+
+/** The time words of a sentence ("ayer", "el año pasado", "cada día", "los domingos", "hace dos años") and which side each points to. */
+function contextOf(s: SentenceAnalysis): Context {
+  const known = CONTEXTS.get(s);
+  if (known) return known;
+  const raw = s.tokens;
+  const clean = raw.map(cleanToken);
+  const cues: Context['cues'] = [];
+  const phrase = new Set<number>(); // the words of "hace dos años": "hace" is not a present verb there
+  const open = new Set<number>();
+  const has = (i: number, words: string) => words.split(' ').every((w, k) => clean[i + k] === w);
+  for (let i = 0; i < clean.length; i++) {
+    const w = clean[i], prev = clean[i - 1] ?? '', next = clean[i + 1] ?? '', third = clean[i + 2] ?? '';
+    const cue = (side: Side) => cues.push({ at: i, side });
+    if (PAST_WORDS.some((p) => has(i, p))) cue('preterite');
+    else if (NOW_WORDS.some((p) => has(i, p))) cue('present');
+    else if (w === 'cada' && (TIME_NOUN.test(next) || (AMOUNT.test(next) && TIME_NOUN.test(third)))) cue('present'); // cada día, cada dos semanas
+    else if ((has(i, 'todos los') || has(i, 'todas las')) && TIME_NOUN.test(third)) cue('present');
+    else if ((w === 'los' && /^(lunes|martes|miércoles|jueves|viernes|sábados|domingos|fines)$/.test(next)) || (has(i, 'por las') && /^(mañanas|tardes|noches)$/.test(third))) cue('present');
+    else if (/^(pasad[oa]s?|anterior(es)?)$/.test(w) && (TIME_NOUN.test(prev) || (w.startsWith('pasad') && next !== 'mañana' && TIME_NOUN.test(next)))) cue('preterite'); // el año pasado, la semana pasada
+    else if (/^aquel(la|los|las)?$/.test(w) && TIME_NOUN.test(next)) cue('preterite');
+    else if (has(i, 'una vez')) { if (['a', 'al', 'por', 'cada'].includes(third)) cue('present'); else if (!['que', 'más'].includes(third)) cue('preterite'); } // una vez al mes / una vez
+    else if (w === 'en' && [next, has(i + 1, 'el año') ? clean[i + 3] ?? '' : ''].some((y) => /^(1[5-9]|20)\d\d$/.test(y) && Number(y) < new Date().getFullYear())) cue('preterite'); // en 2019 (a year gone by)
+    else if (w === 'desde' && /^(1[5-9]|20)\d\d$/.test(next) && !clean.includes('hasta')) cue('present'); // desde 2015 (not "desde 2015 hasta 2018")
+    else if ((w === 'mañana' && !['la', 'esta', 'esa', 'aquella', 'una', 'cada', 'toda', 'media', 'buena', 'misma', 'de'].includes(prev)) || /^próxim[oa]s?$/.test(w)) cue('present');
+    else if (w === 'hoy' || (/^(este|esta|estos|estas)$/.test(w) && TIME_NOUN.test(next))) open.add(i); // "Hoy trabajamos", "Este año vivimos": either
+    else if (w === 'hace') {
+      // "Hace dos años vivimos en Lima" is the past; "desde hace dos años" is up to now; "hace dos años que…" can be either.
+      let j = i + 1;
+      if (clean[j] === 'ya') j++;
+      const unit = /^(años?|mes(es)?|semanas?|días?|horas?|minutos?|segundos?|siglos?|décadas?|ratos?|momentos?|tiempo)$/;
+      let end = -1;
+      if (AMOUNT.test(clean[j] ?? '') && unit.test(clean[j + 1] ?? '')) end = j + 2;
+      else if (/^(años|meses|semanas|días|horas|minutos|siglos|décadas|tiempo|rato)$/.test(clean[j] ?? '')) end = j + 1;
+      else if (/^(poco|mucho)$/.test(clean[j] ?? '') && (j + 1 >= clean.length || /[,;:.]$/.test(raw[j]) || clean[j + 1] === 'que' || (formIndex().has(clean[j + 1]) && !AMBIGUOUS_FORMS.has(clean[j + 1])))) end = j + 1;
+      if (end > 0) {
+        for (let k = i; k < end; k++) phrase.add(k);
+        if (prev === 'desde') cue('present');
+        else if (clean[end] !== 'que') cue('preterite');
+      }
+    }
+  }
+  const ctx = { raw, clean, cues, phrase, open };
+  CONTEXTS.set(s, ctx);
+  return ctx;
+}
+
+/** The clause around token `at`: from the last comma or linking word (que, y, cuando…) before it to the next one after it. */
+function clauseOf(raw: string[], clean: string[], at: number, span = 1): [number, number] {
+  let from = 0;
+  for (let k = at - 1; k >= 0; k--) {
+    if (/[,;:]$/.test(raw[k]) || CLAUSE_WORDS.has(clean[k])) { from = k + 1; break; }
+    if (/^[¡¿«(]/.test(raw[k])) { from = k; break; }
+  }
+  let to = clean.length;
+  for (let k = at + span - 1; k < clean.length; k++) {
+    if (k > at + span - 1 && (CLAUSE_WORDS.has(clean[k]) || /^[¡¿«(]/.test(raw[k]))) { to = k; break; }
+    if (/[,;:]$/.test(raw[k])) { to = k + 1; break; }
+  }
+  return [from, to];
+}
+
+/** A hit that is really a verb here: not a form that is usually something else, not a noun after "el" (el desayuno), not the "hace" of "hace dos años". */
+const isVerbHere = (c: Context, x: SentenceAnalysis['hits'][number]) =>
+  !AMBIGUOUS_FORMS.has(x.form) && !(x.index > 0 && DET.has(c.clean[x.index - 1])) && !c.phrase.has(x.index);
+
+/**
+ * Whether the form at `s.hits[h]` is the present or the preterite (hablamos, cenamos, viste), from its sentence. The
+ * form's own clause is read first (its time words, then its other verbs), then the time words of the whole sentence ("ayer", "el año pasado",
+ * "hace dos años", "en 2019", "una vez", "de repente" → preterite; "cada día", "todos los años", "los domingos",
+ * "siempre", "normalmente", "a menudo", "nunca", "ahora", "hoy en día", "desde hace", "desde 2015", "mañana" → present), then the
+ * other verbs whose tense is clear (fuimos, pasó, éramos → preterite; es, vive, está → present). Null when nothing
+ * says, or when what decides points both ways. So "Siempre hablamos de lo que pasó ayer" is present: "siempre" is in
+ * the clause of "hablamos", "ayer" and "pasó" belong to "lo que pasó ayer".
+ */
+export function presentOrPreterite(s: SentenceAnalysis, h: number): Side | null {
+  const c = contextOf(s);
+  const hit = s.hits[h];
+  const verbs: Context['cues'] = [];
+  s.hits.forEach((x, j) => {
+    if (j === h || !isVerbHere(c, x)) return;
+    if (x.analyses.every((a) => PAST_TENSES.has(a.tense))) verbs.push({ at: x.index, side: 'preterite' });
+    else if (x.analyses.some((a) => NOW_TENSES.has(a.tense)) && !x.analyses.some((a) => PAST_TENSES.has(a.tense))) verbs.push({ at: x.index, side: 'present' });
+  });
+  const [from, to] = clauseOf(c.raw, c.clean, hit.index, hit.span);
+  const inClause = (at: number) => at >= from && at < to;
+  // Each step either decides, finds the clues pointing both ways (null), or says nothing and passes to the next.
+  const steps = [c.cues.filter((x) => inClause(x.at)), verbs.filter((x) => inClause(x.at))];
+  for (const list of steps) {
+    const sides = new Set(list.map((x) => x.side));
+    if (sides.size > 1) return null;
+    if (sides.size === 1) return [...sides][0];
+  }
+  // Then the rest of the sentence, but not when the form's own clause has a time of its own ("Esta noche cenamos en casa
+  // porque anoche cenamos fuera"). Its time words first ("Ayer fuimos al cine y cenamos fuera"); then its other verbs,
+  // only when no word that can change the tense stands between them ("Llegamos a Madrid y fuimos al hotel", but not
+  // "Creo que ganamos": "creo" says nothing about "ganamos").
+  if ([...c.open].some(inClause)) return null;
+  const sides = new Set(c.cues.map((x) => x.side));
+  if (sides.size) return sides.size === 1 ? [...sides][0] : null;
+  if (c.clean.some((w) => TENSE_BREAKS.has(w))) return null;
+  const others = new Set(verbs.map((x) => x.side));
+  return others.size === 1 ? [...others][0] : null;
+}
+
+/**
+ * Whether the form at token `i` (tenga, venga, lea; habla) can be a command here. 'command' when it opens the sentence
+ * or follows a comma ("Tenga cuidado", "Si ve algo raro, llame a la policía"); 'subjunctive' (that is: not a command)
+ * after que, ojalá, cuando, aunque… or after its subject ("Espero que mi hermana tenga suerte", "Mi madre habla"); null
+ * when it cannot say, as after "y" ("Abra el libro y lea el texto", "Espero que venga y traiga pan"): both readings
+ * stay and the first is taken, as before.
+ */
+function moodAt(c: Context, i: number): 'command' | 'subjunctive' | null {
+  const { raw, clean } = c;
+  if (raw[i].startsWith('¡')) return 'command';
+  let k = i - 1;
+  while (k >= 0 && !/[,;:]$/.test(raw[k]) && (clean[k] === 'no' || OBJECT_PRONOUNS.has(clean[k]))) k--; // "No lo haga"
+  if (k < 0 || /[,;:]$/.test(raw[k]) || (!clean[k] && raw[k].includes('¡'))) return 'command';
+  if (SUBJ_TRIGGERS.has(clean[k])) return 'subjunctive';
+  if (clean[k] === 'favor' && clean[k - 1] === 'por') return 'command'; // "Por favor venga"
+  if (['y', 'e', 'o', 'u', 'pero', 'ni'].includes(clean[k])) return null;
+  const [from] = clauseOf(raw, clean, i);
+  if (SUBJ_TRIGGERS.has(clean[from - 1] ?? '') || (from > k ? false : nounSubject(c, from, i)) || clean.slice(from, i).some((w) => w in PRONOUN)) return 'subjunctive';
+  return null;
+}
+
+/** "no" opens its clause ("No tenga miedo", "Abra la puerta y no hable"), so "no tenga" may be a command. */
+function noOpensClause(raw: string[], clean: string[], i: number): boolean {
+  const k = i - 1;
+  return k < 0 || /[,;:]$/.test(raw[k]) || (!clean[k] && raw[k].includes('¡')) || ['y', 'e', 'o', 'u', 'pero', 'ni'].includes(clean[k]) || (clean[k] === 'favor' && clean[k - 1] === 'por');
+}
+
+/** A noun subject between `from` and `to`: a determiner or possessive and a noun (mi abuela, la casa), or a name (Carmen). */
+function nounSubject(c: Context, from: number, to: number): boolean {
+  const idx = formIndex();
+  for (let k = from; k < to; k++) {
+    if (k > 0 && PREPS.has(c.clean[k - 1])) continue; // "en mi casa", "con Carmen"
+    const w = c.clean[k], next = c.clean[k + 1] ?? '';
+    if (SING_DET.has(w) && k + 1 < to && WORD.test(next) && !idx.has(next) && !TIME_NOUN.test(next)) return true;
+    const capital = /^[¿¡«"“(]*[A-ZÁÉÍÓÚÑ]/.test(c.raw[k]) && WORD.test(w) && !idx.has(w) && !DET.has(w) && !(w in PRONOUN) && !OBJECT_PRONOUNS.has(w);
+    if (capital && (k > 0 || (to === k + 1 && !OPENERS.has(w) && !w.endsWith('mente')))) return true;
+  }
+  return false;
+}
+
+/** Who does it, when the form is the same for several persons (tenía, tendría, tenga: yo and él / ella). */
+function personIn(s: SentenceAnalysis, h: number, persons: number[]): number {
+  const c = contextOf(s);
+  const hit = s.hits[h];
+  const [from, to] = clauseOf(c.raw, c.clean, hit.index, hit.span);
+  for (let k = hit.index - 1; k >= from; k--) {
+    const p = PRONOUN[c.clean[k]];
+    if (p !== undefined && persons.includes(p) && !(k > 0 && PREPS.has(c.clean[k - 1]))) return p; // "yo tenía", not "con él"
+  }
+  if (persons.includes(2) && nounSubject(c, from, hit.index)) return 2; // "Mi abuela tenía"
+  if (persons.includes(2) && c.clean[hit.index - 1] === 'se') return 2; // "se levantaba": se is never yo
+  if (persons.includes(2) && c.clean[hit.index - 1] === 'que' && !c.clean.slice(0, hit.index - 1).some(Boolean)) return 2; // "¡Que tenga un buen día!": a wish for usted
+  const others = s.hits.filter((x, j) => j !== h && isVerbHere(c, x));
+  for (const x of others) {
+    const ps = new Set(x.analyses.map((a) => a.person));
+    if (x.index >= from && x.index < to && ps.size === 1 && persons.includes([...ps][0])) return [...ps][0]; // another verb of the clause with one person
+  }
+  // A subject shared with the verb just before "y" ("Mi abuela vivía en el pueblo y tenía una casa"). Only an earlier
+  // verb joined by "y", so "Cuando tenía diez años, mi familia vivía en Lima" stays yo.
+  if (['y', 'e'].includes(c.clean[from - 1] ?? '')) {
+    const before = others.filter((x) => x.index < from - 1).pop();
+    if (before) {
+      const ps = new Set(before.analyses.map((a) => a.person));
+      if (ps.size === 1 && persons.includes([...ps][0])) return [...ps][0];
+      const [bf] = clauseOf(c.raw, c.clean, before.index, before.span);
+      if (persons.includes(2) && nounSubject(c, bf, before.index)) return 2;
+    }
+  }
+  return persons.includes(0) ? 0 : persons[0];
+}
+
+/**
+ * The readings of the form at `s.hits[h]` that its sentence allows: present or past (hablamos, viste), the subjunctive
+ * or a command (tenga), and the person when one form serves two (tenía). Empty when the sentence cannot say whether the
+ * form is present or past: such a form is not a gap and counts for no tense.
+ */
+export function readingsIn(s: SentenceAnalysis, h: number): FormHit[] {
+  const c = contextOf(s);
+  const hit = s.hits[h];
+  let r = hit.analyses;
+  const past = r.filter((x) => PAST_TENSES.has(x.tense)), now = r.filter((x) => NOW_TENSES.has(x.tense));
+  if (past.length && now.length) {
+    const clitic = CLITIC[c.clean[hit.index - 1] ?? ''];
+    const fits = (l: FormHit[]) => !!clitic && l.some((x) => clitic.includes(x.person));
+    const side = fits(past) !== fits(now) ? (fits(past) ? 'preterite' : 'present') : presentOrPreterite(s, h);
+    if (!side) return [];
+    r = side === 'present' ? now : past;
+  }
+  if (r.some((x) => x.tense === 'imperative') && r.some((x) => x.tense !== 'imperative')) {
+    // Tenga, venga, hable: a command at the start of a sentence or clause, otherwise the subjunctive (after que, ojalá,
+    // para que, cuando, antes de que, aunque, quizás, tal vez). Habla, come: the present unless it may be a command.
+    const mood = moodAt(c, hit.index);
+    if (mood === 'command') r = r.filter((x) => x.tense !== 'subjunctive');
+    else if (mood === 'subjunctive') r = r.filter((x) => x.tense !== 'imperative');
+  }
+  const key = (x: FormHit) => `${x.inf}|${x.tense}`;
+  const persons = new Map<string, Set<number>>();
+  for (const x of r) persons.set(key(x), (persons.get(key(x)) ?? new Set<number>()).add(x.person));
+  if ([...persons.values()].some((p) => p.size > 1)) {
+    const p = personIn(s, h, [...new Set(r.map((x) => x.person))]);
+    r = r.filter((x) => persons.get(key(x))!.size === 1 || x.person === p);
+  }
+  return r;
+}
+
 const SENTENCE_SPLIT = /(?<=[.!?…])\s+(?=[¿¡«"“(]?[A-ZÁÉÍÓÚÑ0-9])/;
 const WORD = /^[a-záéíóúñü]+$/i;
 
@@ -110,7 +354,8 @@ export function analyseSentence(text: string): SentenceAnalysis {
   for (let i = 0; i < clean.length; i++) {
     if (!WORD.test(clean[i])) continue;
     const two = i + 1 < clean.length ? `${clean[i]} ${clean[i + 1]}` : '';
-    const h2 = two ? idx.get(two) : undefined;
+    // "No tenga miedo" is a command; in "Espero que no tenga problemas" the form is "tenga", the subjunctive.
+    const h2 = two && !(clean[i] === 'no' && !noOpensClause(tokens, clean, i)) ? idx.get(two) : undefined;
     if (h2) { hits.push({ index: i, span: 2, form: two, analyses: h2 }); i++; continue; }
     const h1 = idx.get(clean[i]);
     if (h1) hits.push({ index: i, span: 1, form: clean[i], analyses: h1 });
@@ -137,16 +382,19 @@ export function analyseText(text: string): MaterialAnalysis {
   const sentences = splitSentences(text).map(analyseSentence);
   const verbs = new Map<string, { count: number; tenses: Set<Tense> }>();
   const tenses = new Map<Tense, number>();
+  const untimed: string[] = [];
   for (const s of sentences) {
-    for (const h of s.hits) {
-      if (AMBIGUOUS_FORMS.has(h.form)) continue;
-      const a = h.analyses[0];
-      const v = verbs.get(a.inf) ?? { count: 0, tenses: new Set<Tense>() };
+    s.hits.forEach((h, j) => {
+      if (AMBIGUOUS_FORMS.has(h.form)) return;
+      const a = readingsIn(s, j)[0];
+      const inf = (a ?? h.analyses[0]).inf;
+      const v = verbs.get(inf) ?? { count: 0, tenses: new Set<Tense>() };
       v.count++;
+      verbs.set(inf, v);
+      if (!a) { if (!untimed.includes(h.form)) untimed.push(h.form); return; } // counts for the verb, but for no tense
       v.tenses.add(a.tense);
-      verbs.set(a.inf, v);
       tenses.set(a.tense, (tenses.get(a.tense) ?? 0) + 1);
-    }
+    });
   }
   const seen = new Set<string>();
   const vocab: VocabHit[] = [];
@@ -157,8 +405,16 @@ export function analyseText(text: string): MaterialAnalysis {
     sentences,
     verbs: [...verbs.entries()].map(([inf, v]) => ({ inf, en: VERB_BY_INF[inf]?.en ?? '', count: v.count, tenses: [...v.tenses] })).sort((a, b) => b.count - a.count),
     tenses: TENSES.map((t) => ({ id: t.id, label: t.label, count: tenses.get(t.id) ?? 0 })).filter((t) => t.count > 0).sort((a, b) => b.count - a.count),
+    untimed,
     vocab,
   };
+}
+
+/** What the builder says under "Gap-fill tenses" when no tense was found: verbs whose sentences do not say present or past are not "no verbs". */
+export function noTenseNote(a: MaterialAnalysis): string {
+  if (!a.verbs.length) return 'No verb forms the app knows were found.';
+  const forms = a.untimed.slice(0, 2).map((f) => `“${f}”`).join(' and ') || '“hablamos”';
+  return `Verbs were found, but forms like ${forms} can be present or past and the text doesn’t say which, so the app can’t tell and won’t make gaps from them.`;
 }
 
 export interface BuildOptions {
@@ -187,20 +443,22 @@ export function buildMaterialItems(a: MaterialAnalysis, opts: BuildOptions): Mat
   if (kinds.has('cloze')) {
     const cands: { s: number; score: number; hit: SentenceAnalysis['hits'][number]; a: FormHit }[] = [];
     a.sentences.forEach((s, si) => {
-      for (const hit of s.hits) {
-        if (AMBIGUOUS_FORMS.has(hit.form)) continue;
-        const an = hit.analyses.find((x) => wantTenses.size === 0 || wantTenses.has(x.tense)) ?? null;
-        if (!an) continue;
+      s.hits.forEach((hit, hi) => {
+        if (AMBIGUOUS_FORMS.has(hit.form)) return;
+        // The reading its sentence gives ("Anoche cenamos" is the preterite, "Mi abuela tenía" is él / ella), never
+        // simply the first: that labelled a past sentence present. None when the sentence cannot say: not a gap.
+        const an = readingsIn(s, hi).find((x) => wantTenses.size === 0 || wantTenses.has(x.tense)) ?? null;
+        if (!an) return;
         const verb = VERB_BY_INF[an.inf];
-        if (!verb || !withinLevel(verb.level, opts.maxLevel ?? null)) continue;
-        if (an.tense === 'imperative' && an.person === 0) continue;
+        if (!verb || !withinLevel(verb.level, opts.maxLevel ?? null)) return;
+        if (an.tense === 'imperative' && an.person === 0) return;
         let score = 1;
         if (wantTenses.has(an.tense)) score += 2;
         if (/[áéíóú]/.test(hit.form) || hit.span === 2) score += 1; // clearly verbal
         if (s.tokens.length >= 6 && s.tokens.length <= 16) score += 1;
         if (verb.examples.length) score += 0.5; // the curated verbs have better distractors
         cands.push({ s: si, score, hit, a: an });
-      }
+      });
     });
     cands.sort((x, y) => y.score - x.score || rng() - 0.5);
     for (const c of cands) {
@@ -303,4 +561,23 @@ export function promptFor(item: MaterialItem): string {
     case 'gap': return item.sentence;
     case 'choice': return item.prompt;
   }
+}
+
+/**
+ * A gap-fill read again in its own sentence when the student does it. Sets saved before the sentence was read (the
+ * answer's first reading was taken: "Anoche ___ en un restaurante" stored as cenar, present) get the reading the
+ * sentence gives now; the stored record is not changed. Null when the sentence cannot say which tense the form is:
+ * then no tense is shown and nothing goes to memory review.
+ */
+export function clozeReading(item: Extract<MaterialItem, { kind: 'cloze' }>): FormHit | null {
+  const before = item.before.split(/\s+/).filter(Boolean);
+  const after = item.after.split(/\s+/).filter(Boolean);
+  const lead = before.length && /^[¿¡«"“(\[]+$/.test(before[before.length - 1]) ? before.pop()! : '';
+  const trail = after.length && /^[.,;:!?…»"”)\]]+$/.test(after[0]) ? after.shift()! : '';
+  const s = analyseSentence([...before, lead + item.answer + trail, ...after].join(' '));
+  const h = s.hits.findIndex((x) => x.index === before.length && x.form === item.answer.toLowerCase());
+  if (h < 0) return null;
+  const r = readingsIn(s, h);
+  const same = (x: FormHit) => x.inf === item.inf && x.tense === item.tense;
+  return r.find((x) => same(x) && x.person === item.person) ?? r.find(same) ?? r.find((x) => x.inf === item.inf) ?? r[0] ?? null;
 }
