@@ -74,7 +74,7 @@ type Draft = Omit<LibraryPlan, 'teacherId' | 'createdAt' | 'updatedAt'>;
  * A plan from the library, open for review: the facts at the top, what was adapted, the parts to edit. An uploaded
  * plan arrives here "to review". The teacher marks it ready when she is happy, and uses it for a student whenever.
  */
-function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy, onSave, onUse, onClose, onDelete }: { plan: Draft; topics: string[]; source?: string; sourceName?: string; adapted: string[]; teachWith: string | null; busy: boolean; onSave: (d: Draft, then: 'stay' | 'close') => void; onUse: (d: Draft) => void; onClose: () => void; onDelete: () => void }) {
+function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy, theirs, onSave, onUse, onClose, onDelete }: { plan: Draft; topics: string[]; source?: string; sourceName?: string; adapted: string[]; teachWith: string | null; busy: boolean; /** Saved on another teaching account: it is kept as it is there, so saving makes this account's own copy. */ theirs?: boolean; onSave: (d: Draft, then: 'stay' | 'close') => void; onUse: (d: Draft) => void; onClose: () => void; onDelete: () => void }) {
   const [d, setD] = useState<Draft>(plan);
   const [showSource, setShowSource] = useState(!!source);
   const blocks = d.blocks;
@@ -110,6 +110,7 @@ function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy
         <datalist id="plan-topics">{topics.map((t) => <option key={t} value={t} />)}</datalist>
         <p className="mt-2 text-sm text-ink-soft"><b data-testid="review-summary">{describeImport({ title: d.title, blocks, counts, needAnswers: missing })}</b></p>
         <p className="mt-2 text-sm text-ink-soft" data-testid="review-for">This plan belongs to no student. The level is only the folder it is filed in, and the wording is yours to choose: it is not set by anyone’s level.</p>
+        {theirs && <p className="mt-2 rounded-2xl bg-azul-50 px-4 py-2.5 text-sm ring-1 ring-azul/20" data-testid="review-theirs">This plan was saved on another account. You can teach it and change it: saving keeps your own copy, and the original stays as it is.</p>}
       </div>
 
       {stages.length > 1 && (
@@ -163,7 +164,7 @@ function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy
             <button type="button" className="btn-primary" disabled={busy || blocks.length === 0} onClick={() => onSave({ ...d, status: 'ready' }, 'close')}><Icon name="check" size={18} /> Save as ready</button>
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => onSave({ ...d, status: 'review' }, 'close')}>Save, review later</button>
             <button type="button" className="btn-ghost" onClick={onClose}>Close without saving</button>
-            <button type="button" className="btn-ghost ml-auto hover:!text-terracotta-dark" disabled={busy} onClick={() => { if (window.confirm('Delete this plan from your library? Lessons already made from it are kept.')) onDelete(); }} data-testid="review-delete"><Icon name="trash" size={16} /> Delete this plan</button>
+            {!theirs && <button type="button" className="btn-ghost ml-auto hover:!text-terracotta-dark" disabled={busy} onClick={() => { if (window.confirm('Delete this plan from your library? Lessons already made from it are kept.')) onDelete(); }} data-testid="review-delete"><Icon name="trash" size={16} /> Delete this plan</button>}
           </div>
         </div>
       </div>
@@ -176,7 +177,7 @@ function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy
  * nobody is chosen to begin with. The wording starts as the plan's own and is hers to change for this lesson. It has
  * nothing to do with the level in a student's account.
  */
-function TeachSheet({ open, plan, people, classes, preselect, busy, error, onClose, onStart, onSaveGroup, onDeleteGroup }: { open: boolean; plan: Draft | null; people: { id: string; firstName: string }[]; classes: StudentGroup[]; preselect: string[]; busy: boolean; error: string | null; onClose: () => void; onStart: (ids: string[], wording: Wording) => void; onSaveGroup: (name: string, ids: string[]) => Promise<void>; onDeleteGroup: (id: string) => Promise<void> }) {
+function TeachSheet({ open, plan, people, classes, preselect, busy, error, canDelete, onClose, onStart, onSaveGroup, onDeleteGroup }: { open: boolean; plan: Draft | null; people: { id: string; firstName: string }[]; classes: StudentGroup[]; preselect: string[]; busy: boolean; error: string | null; /** False for a group saved on another account: it can only be deleted there. */ canDelete: (g: StudentGroup) => boolean; onClose: () => void; onStart: (ids: string[], wording: Wording) => void; onSaveGroup: (name: string, ids: string[]) => Promise<void>; onDeleteGroup: (id: string) => Promise<void> }) {
   const [ids, setIds] = useState<string[]>([]);
   const [wording, setWording] = useState<Wording>('both');
   const [naming, setNaming] = useState<string | null>(null);
@@ -198,7 +199,9 @@ function TeachSheet({ open, plan, people, classes, preselect, busy, error, onClo
               {classes.map((g) => { const on = picked?.id === g.id; return (
                 <span key={g.id} className={`inline-flex items-center overflow-hidden rounded-full text-sm font-semibold ring-1 ${on ? 'bg-olive text-white ring-olive' : 'bg-olive-50 text-ink ring-olive/30'}`}>
                   <button type="button" className="px-3 py-1.5" aria-pressed={on} onClick={() => setIds(on ? [] : members(g))} data-testid="class-chip">{g.name} <span className="opacity-60">{members(g).length}</span></button>
-                  <button type="button" className="border-l border-ink/10 px-2 py-1.5 opacity-60 hover:opacity-100" aria-label={`Delete the group ${g.name}`} onClick={() => { if (window.confirm(`Delete the group “${g.name}”? The students and their lessons are kept.`)) void onDeleteGroup(g.id); }}><Icon name="x" size={12} /></button>
+                  {canDelete(g)
+                    ? <button type="button" className="border-l border-ink/10 px-2 py-1.5 opacity-60 hover:opacity-100" aria-label={`Delete the group ${g.name}`} onClick={() => { if (window.confirm(`Delete the group “${g.name}”? The students and their lessons are kept.`)) void onDeleteGroup(g.id); }}><Icon name="x" size={12} /></button>
+                    : <span className="border-l border-ink/10 px-2 py-1.5 opacity-60" title="Saved on another account, so it can only be deleted there" aria-label="Saved on another account" data-testid="class-theirs"><Icon name="lock" size={12} /></span>}
                 </span>
               ); })}
             </div>
@@ -247,6 +250,9 @@ export function RoomList() {
   const [error, setError] = useState<string | null>(null);
   const people = students.data?.people ?? [];
   const nameOf = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'Student';
+  // Plans and groups saved on another teaching account (the administrator's, or Dina's) are listed too, but only the
+  // account that saved one can change or delete it: saving one here keeps a copy of your own.
+  const theirs = (x: { teacherId?: string }) => !!backend && !!x.teacherId && x.teacherId !== backend.actor.id;
 
   // Who the next lesson is taught to. A plan belongs to nobody: it is given to a student, or a group, when it is taught.
   // Who a lesson is for is chosen when a plan is taught, on the plan itself: never beforehand, and never stored in the plan.
@@ -310,7 +316,11 @@ export function RoomList() {
   const savePlan = async (d: Draft, then: 'stay' | 'close') => {
     if (!backend) return;
     setBusy(true); setError(null);
-    try { const saved = await backend.saveLibraryPlan(d); library.reload(); if (then === 'close') setReview(null); else setReview((r) => (r ? { ...r, plan: saved } : r)); }
+    try {
+      const saved = await backend.saveLibraryPlan(d); library.reload();
+      if (saved.id !== d.id) notify('Saved as your own copy', 'The plan was saved on another account, so it stays as it was there.');
+      if (then === 'close') setReview(null); else setReview((r) => (r ? { ...r, plan: saved } : r));
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not save the plan.'); }
     setBusy(false);
   };
@@ -321,7 +331,14 @@ export function RoomList() {
     const d = teaching.plan;
     setBusy(true); setError(null);
     try {
-      if (teaching.save) { await backend.saveLibraryPlan(d); library.reload(); }
+      if (teaching.save) {
+        const saved = await backend.saveLibraryPlan(d); library.reload();
+        // Saved once: a retry (after a failed start) must not save again, and an open review now holds the saved plan,
+        // so another account's plan is copied only once. The sheet keeps its plan, so the students picked stay picked.
+        setTeaching((t) => (t ? { ...t, save: false } : t));
+        setReview((r) => (r && r.plan.id === d.id ? { ...r, plan: saved } : r));
+        if (saved.id !== d.id) notify('Saved as your own copy', 'The plan was saved on another account, so it stays as it was there.');
+      }
       const plan = await makeLesson(ids, { title: d.title.trim() || 'Lesson', notes: d.notes, blocks: reword(d.blocks, wording).map((b) => ({ ...b, open: false, reveal: false })) });
       navigate(`teach/room/${plan.id}`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create the lesson.'); setBusy(false); }
@@ -336,12 +353,19 @@ export function RoomList() {
   };
 
   const chooser = (
-    <TeachSheet open={!!teaching} plan={teaching?.plan ?? null} people={people} classes={classes.data ?? []} preselect={preselect} busy={busy} error={error}
+    <TeachSheet open={!!teaching} plan={teaching?.plan ?? null} people={people} classes={classes.data ?? []} preselect={preselect} busy={busy} error={error} canDelete={(g) => !theirs(g)}
       onClose={() => setTeaching(null)} onStart={(ids, w) => void start(ids, w)}
       onSaveGroup={async (name, ids) => { await backend?.saveStudentGroup({ name, studentIds: ids }); classes.reload(); notify('Group saved', `Pick “${name.trim()}” next time to choose them all at once.`); }}
-      onDeleteGroup={async (gid) => { await backend?.deleteStudentGroup(gid); classes.reload(); }} />
+      onDeleteGroup={async (gid) => { setError(null); try { await backend?.deleteStudentGroup(gid); classes.reload(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not delete the group.'); } }} />
   );
-  if (review) return (<>{chooser}<ErrorText error={error} /><PlanReview key={review.plan.id} topics={[...new Set((library.data ?? []).map((x) => x.topic ?? '').filter(Boolean))].sort()} plan={review.plan} source={review.source} sourceName={review.name} adapted={review.adapted} teachWith={people.length ? 'someone' : null} busy={busy} onSave={(d, then) => void savePlan(d, then)} onUse={(d) => void teach(d)} onClose={() => { setReview(null); setError(null); }} onDelete={() => { void backend?.deleteLibraryPlan(review.plan.id).then(() => { library.reload(); setReview(null); notify('Plan deleted'); }); }} /></>);
+  const deletePlan = async (id: string) => {
+    if (!backend) return;
+    setBusy(true); setError(null);
+    try { await backend.deleteLibraryPlan(id); library.reload(); setReview(null); notify('Plan deleted'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not delete the plan.'); }
+    setBusy(false);
+  };
+  if (review) return (<>{chooser}<ErrorText error={error} /><PlanReview key={review.plan.id} topics={[...new Set((library.data ?? []).map((x) => x.topic ?? '').filter(Boolean))].sort()} plan={review.plan} source={review.source} sourceName={review.name} adapted={review.adapted} teachWith={people.length ? 'someone' : null} busy={busy} theirs={theirs(review.plan as Draft & { teacherId?: string })} onSave={(d, then) => void savePlan(d, then)} onUse={(d) => void teach(d)} onClose={() => { setReview(null); setError(null); }} onDelete={() => void deletePlan(review.plan.id)} /></>);
 
   const none = !!students.data && people.length === 0;
   const all = lessons.data ?? [];
@@ -356,12 +380,12 @@ export function RoomList() {
   const day = (l: LessonPlan) => new Date(`${l.date || l.createdAt.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
   const PlanCard = ({ p }: { p: LibraryPlan }) => (
-    <li className={`rounded-3xl bg-white p-4 ring-1 ${p.status === 'review' ? 'ring-2 ring-saffron/70' : 'ring-ink/10'}`} data-testid="library-plan" data-status={p.status}>
+    <li className={`rounded-3xl bg-white p-4 ring-1 ${p.status === 'review' ? 'ring-2 ring-saffron/70' : 'ring-ink/10'}`} data-testid="library-plan" data-status={p.status} data-theirs={theirs(p) || undefined}>
       <div className="flex items-start gap-3">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-azul-50 font-display text-lg font-semibold text-azul">{p.level}</span>
         <div className="min-w-0 flex-1">
           <b className="block truncate text-[16px]">{p.title}</b>
-          <span className="block text-sm text-ink-mute">{p.topic ? <span className="mr-1 rounded-full bg-cream-100 px-2 py-0.5 text-xs font-semibold text-ink-soft">{p.topic}</span> : null}{p.minutes ? `${p.minutes} min · ` : ''}{p.blocks.length} parts{p.source ? ` · from ${p.source}` : ''}</span>
+          <span className="block text-sm text-ink-mute">{p.topic ? <span className="mr-1 rounded-full bg-cream-100 px-2 py-0.5 text-xs font-semibold text-ink-soft">{p.topic}</span> : null}{p.minutes ? `${p.minutes} min · ` : ''}{p.blocks.length} parts{p.source ? ` · from ${p.source}` : ''}{theirs(p) ? ' · saved on another account' : ''}</span>
           <span className="mt-1.5 block"><PartChips blocks={p.blocks} /></span>
         </div>
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${p.status === 'review' ? 'bg-saffron text-ink' : 'bg-olive text-white'}`}>{p.status === 'review' ? 'To review' : 'Ready'}</span>
@@ -667,6 +691,8 @@ export function TeacherRoom({ id }: { id: string }) {
   const [tab, setTab] = useState<'plan' | 'present'>('plan');
   const [saved, setSaved] = useState<'saved' | 'saving' | 'unsaved'>('saved');
   const [error, setError] = useState<string | null>(null);
+  /** A failed delete or save from the buttons under the plan, shown beside them. */
+  const [actionError, setActionError] = useState<string | null>(null);
   const timer = useRef<number>();
   const latest = useRef<LessonPlan | null>(null);
   // The teacher's copy is the one that counts: it is loaded once and then only she changes it.
@@ -834,10 +860,23 @@ export function TeacherRoom({ id }: { id: string }) {
           <LessonBank key={ending ? 'x' : 'y'} blocks={plan.blocks} notes={writtenNotes} name={isGroup ? 'the group' : name} onSave={(bank) => { change((p) => ({ ...p, blocks: withBank(p.blocks, bank) }), true); releaseBank(bank); notify('Saved to their banks', `${bank.words.length} word${bank.words.length === 1 ? '' : 's'} and ${bank.verbs.length} verb${bank.verbs.length === 1 ? '' : 's'} from this lesson.`); }} />
           <SendHomework plan={plan} name={isGroup ? 'the group' : name} studentIds={everyone.map((e) => e.studentId)} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-ghost" onClick={async () => { if (!backend) return; await backend.saveLibraryPlan({ title: plan.title, topic: topicFrom(plan.title), level: studentLevel, status: 'ready', blocks: parts.map((b) => ({ ...b, open: false, reveal: false })), notes: plan.notes ?? '', minutes: plannedMinutes || undefined, wording }); notify('Saved to your plans', `Filed under ${studentLevel}. You can teach it to anyone from there.`); }} data-testid="save-as-plan"><Icon name="book" size={16} /> Save as a plan to reuse</button>
+            <button type="button" className="btn-ghost" onClick={async () => {
+              if (!backend) return;
+              setActionError(null);
+              try { await backend.saveLibraryPlan({ title: plan.title, topic: topicFrom(plan.title), level: studentLevel, status: 'ready', blocks: parts.map((b) => ({ ...b, open: false, reveal: false })), notes: plan.notes ?? '', minutes: plannedMinutes || undefined, wording }); }
+              catch (e) { setActionError(e instanceof Error ? `Could not save the plan: ${e.message}` : 'Could not save the plan.'); return; }
+              notify('Saved to your plans', `Filed under ${studentLevel}. You can teach it to anyone from there.`);
+            }} data-testid="save-as-plan"><Icon name="book" size={16} /> Save as a plan to reuse</button>
             <button type="button" className="btn-primary" onClick={() => setTab('present')} data-testid="to-present"><Icon name="video" size={18} /> Go to the Present screen</button>
-            <button type="button" className="btn-ghost" onClick={async () => { if (!backend || !window.confirm('Delete this lesson and the answers given in it?')) return; await backend.deleteLesson(plan.id); await Promise.all(others.map((m) => backend.deleteLesson(m.lessonId))); if (group) await backend.deleteLessonGroup(group.id); notify('Lesson deleted'); navigate('teach/room'); }}><Icon name="trash" size={16} /> Delete this lesson</button>
+            <button type="button" className="btn-ghost" onClick={async () => {
+              if (!backend || !window.confirm('Delete this lesson and the answers given in it?')) return;
+              setActionError(null);
+              try { await backend.deleteLesson(plan.id); await Promise.all(others.map((m) => backend.deleteLesson(m.lessonId))); if (group) await backend.deleteLessonGroup(group.id); }
+              catch (e) { setActionError(e instanceof Error ? `Could not delete the lesson: ${e.message}` : 'Could not delete the lesson.'); return; }
+              notify('Lesson deleted'); navigate('teach/room');
+            }}><Icon name="trash" size={16} /> Delete this lesson</button>
           </div>
+          <ErrorText error={actionError} />
         </div>
       )}
 

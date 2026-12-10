@@ -179,5 +179,5 @@ describe('phone notifications API', () => {
     expect((await call('push/key', { token: s2.token })).json.key).toBeNull();
     expect((await call('push/subscribe', { token: s2.token, body: { endpoint: 'https://web.push.apple.com/x', keys: (await fakePhone()).keys } })).status).toBe(503);
     expect((await put(d2.token, { kind: 'homework', id: 'hw-00000001', studentId: s2.id, data: hw('Verbs') })).status).toBe(200);
-  });
+  }, 20_000); // three databases with every migration and four password hashes: slow when the machine is busy
 });
