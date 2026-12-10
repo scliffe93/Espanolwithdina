@@ -4,6 +4,7 @@ import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFree
 import type { AppState } from '../../types';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, PlatformData, Person, StudentSettings, TeacherConfig, LibraryPlan, LessonGroup, StudentGroup, FileRef, Resource, LessonRequest, Slot } from './types';
 import { FILE_MAX_BYTES, fileMime } from './types';
+import { cleanDraft, type WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
 import { settingsId } from './level';
 import { DEFAULT_TEACHER_CONFIG } from './types';
 import { overlaps } from './time';
@@ -84,6 +85,11 @@ export interface PlatformBackend {
   uploadFile(file: File): Promise<FileRef>;
   /** The file itself, to show in the page. */
   fileBlob(id: string): Promise<Blob>;
+  /** The AI reader for the teacher's own homework: whether it is set up and switched on, and this month's count. */
+  aiStatus(): Promise<AiStatus>;
+  aiSwitch(on: boolean): Promise<AiStatus>;
+  /** Teacher: have the AI read the uploaded files and the typed task into a draft to check. */
+  aiWorksheet(input: AiInput): Promise<{ draft: WorksheetDraft; unread?: string[] } & AiStatus>;
   /** The learning bank: explanations the teacher has shared, newest first (student: their own). */
   resources(opts?: { studentId?: string }): Promise<Resource[]>;
   shareResources(input: { studentIds: string[]; files: FileRef[] }): Promise<Resource[]>;
@@ -199,6 +205,20 @@ export interface DemoStorage {
   /** Uploaded files, kept on this device in the demo. */
   saveFile?(id: string, file: Blob): Promise<void>;
   loadFile?(id: string): Promise<Blob | null>;
+}
+
+export interface AiStatus { available: boolean; on: boolean; used: number; limit: number; /** The demo has no AI: it shows a sample draft so the screen can be tried. */ sample?: boolean }
+export interface AiInput { files: { id: string; name: string; mime: string; role: 'learning' | 'questions'; text?: string }[]; task: string; level?: string }
+const demoAi = { on: true, used: 0 };
+/** The demo's stand-in for the AI reader: no model is called. It lifts lines with a blank and lines that ask something. */
+export function sampleDraft(input: AiInput): WorksheetDraft {
+  const lines = [...input.files.filter((f) => f.role === 'questions').map((f) => f.text ?? ''), input.task].join('\n').split('\n').map((l) => l.replace(/^\s*\d{1,2}[.)]\s*/, '').trim()).filter(Boolean);
+  const first = input.files.find((f) => f.role === 'questions') ?? input.files[0];
+  return cleanDraft({
+    title: first ? fileTitle(first.name) : 'Homework', level: input.level ?? '', summary: 'Sample draft: the demo does not call the AI. With a real account the AI reads the files themselves.',
+    instructions: 'Read the explanation, then answer each question.', notes: ['Sample only: check every answer.'],
+    items: lines.map((l) => (/_{2,}/.test(l) ? { kind: 'gap', prompt: l, options: [], answer: '' } : { kind: 'question', prompt: l, options: [], answer: '' })),
+  });
 }
 
 /** Why a file can't be uploaded, or null when it can. */
@@ -386,6 +406,14 @@ export class DemoBackend implements PlatformBackend {
     const blob = await this.storage.loadFile?.(id);
     if (!blob) throw new PlatformError('not_found', 'That file is no longer here.');
     return blob;
+  }
+  async aiStatus(): Promise<AiStatus> { return { available: this.isTeacher(), on: demoAi.on, used: demoAi.used, limit: 200, sample: true }; }
+  async aiSwitch(on: boolean) { this.assertTeacher(); demoAi.on = on; return this.aiStatus(); }
+  async aiWorksheet(input: AiInput) {
+    this.assertTeacher();
+    if (!demoAi.on) throw new PlatformError('forbidden', 'The AI reader is switched off.');
+    demoAi.used += 1;
+    return { draft: sampleDraft(input), ...(await this.aiStatus()) };
   }
   async resources(opts: { studentId?: string } = {}) {
     let list = (this.data.resources ?? []).filter((r) => (this.isTeacher() ? r.teacherId === this.actor.id : r.studentId === this.actor.id));

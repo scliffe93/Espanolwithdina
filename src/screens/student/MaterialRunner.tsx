@@ -19,6 +19,7 @@ import { navigate } from '../../lib/router';
 import { recordAttempt, updateDay } from '../../lib/state';
 import { useStore } from '../../lib/store';
 import { Marked } from './Marked';
+import { FileCard } from '../../components/Files';
 
 // ───────────────────────────────────────────────────────────────
 // Runs the exercises the teacher built from their own material, one at
@@ -35,7 +36,8 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
   const { update } = useStore();
   const say = useSay();
   const set = h.activity.material;
-  const [started, setStarted] = useState(!h.result);
+  // With the teacher's own files attached, the student sees them first and presses Start; otherwise the exercises begin at once.
+  const [started, setStarted] = useState(!h.result && !h.activity.files?.length);
   const [i, setI] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [typed, setTyped] = useState('');
@@ -108,14 +110,25 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
     );
   }
 
+  const learning = (h.activity.files ?? []).filter((f) => f.role === 'learning');
+  const sheets = (h.activity.files ?? []).filter((f) => f.role === 'questions');
+  // The teacher's own files travel with the exercises: the explanation to read first, and her original worksheet.
+  const filesPanel = (h.activity.files ?? []).length > 0 && (
+    <section className="card mt-4 grid gap-2 p-5" aria-label="From your teacher" data-testid="material-files">
+      {learning.length > 0 && <><p className="eyebrow">Read this first</p>{learning.map((f, k) => <FileCard key={f.id} file={f} defaultOpen={k === 0 && !h.result && !readOnly} />)}</>}
+      {sheets.length > 0 && <><p className="eyebrow mt-1">The original worksheet</p>{sheets.map((f) => <FileCard key={f.id} file={f} />)}</>}
+    </section>
+  );
+
   if (readOnly || !started) {
     return (
       <>
+        {filesPanel}
         <section className="card mt-4 flex gap-4 p-5" aria-label="The material">
           <div className="hidden shrink-0 sm:block" aria-hidden><DinaArt size={72} expression="smile" /></div>
           <div className="min-w-0 flex-1">
             <p className="eyebrow">From “{set.title}”</p>
-            <p lang="es" className="mt-1 text-sm leading-relaxed text-ink-soft">{set.excerpt}{set.excerpt.length >= 600 ? '…' : ''}</p>
+            {set.excerpt && <p lang="es" className="mt-1 text-sm leading-relaxed text-ink-soft">{set.excerpt}{set.excerpt.length >= 600 ? '…' : ''}</p>}
             {h.instructions.trim() && <p className="mt-2 text-sm"><b>Dina says:</b> {h.instructions}</p>}
             <ReadAloud parts={[{ text: set.excerpt, lang: 'es' }, ...partsOf(h.instructions)]} className="mt-2" />
           </div>

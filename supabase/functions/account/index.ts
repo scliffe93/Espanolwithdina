@@ -4,11 +4,13 @@
 //          TEACHER_USERNAMES (comma-separated; default "dina") — these accounts are the teacher
 //          ADMIN_USERNAMES (comma-separated; default "admin") — these accounts administer everything
 //          VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT — phone notifications (set by scripts/supabase-setup.mjs; absent = off)
+//          ANTHROPIC_API_KEY — the AI reader for the teacher's own homework (absent = off); AI_MONTHLY_LIMIT — most reads a month (default 200)
 //          CRON_SECRET — lets the database's scheduler call cron/tick for timed notifications (set by scripts/supabase-setup.mjs; absent = off)
 // SUPABASE_DB_URL, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically to Edge Functions.
 import * as hashwasm from 'npm:hash-wasm@4.12.0';
 import postgres from 'npm:postgres@3.4.5';
-import { argon2Hasher, createHandler, type FileStore } from '../_shared/account-core.ts';
+import Anthropic from 'npm:@anthropic-ai/sdk@1.19.0';
+import { argon2Hasher, createHandler, type AiClient, type FileStore } from '../_shared/account-core.ts';
 
 // SUPABASE_DB_URL is injected automatically. LWD_DB_URL lets you point at the connection pooler instead.
 const sql = postgres(Deno.env.get('LWD_DB_URL') ?? Deno.env.get('SUPABASE_DB_URL')!, { prepare: false, max: 3 });
@@ -29,6 +31,12 @@ const files: FileStore | undefined = STORAGE.startsWith('http') && SERVICE_KEY ?
   remove: async (keys) => { await storage('DELETE', `/object/${BUCKET}`, { prefixes: keys }); },
 } : undefined;
 
+// The AI reader: one Messages call per worksheet, through the official SDK. No key, no feature.
+const aiKey = Deno.env.get('ANTHROPIC_API_KEY') ?? '';
+// One try again on a busy signal, and a time limit that keeps both tries inside the function's own limit.
+const anthropic = aiKey ? new Anthropic({ apiKey: aiKey, timeout: 70_000, maxRetries: 1 }) : null;
+const ai = anthropic ? { client: { create: (body) => anthropic.messages.create(body as never) as never } as AiClient, monthlyLimit: Number(Deno.env.get('AI_MONTHLY_LIMIT')) || undefined } : undefined;
+
 const handler = createHandler(
   { query: (q, params = []) => sql.unsafe(q, params as never[]) as never },
   argon2Hasher(hashwasm),
@@ -38,6 +46,7 @@ const handler = createHandler(
     adminUsernames: (Deno.env.get('ADMIN_USERNAMES') ?? 'admin').split(',').map((s) => s.trim()).filter(Boolean),
     cronSecret: Deno.env.get('CRON_SECRET') || undefined,
     files,
+    ai,
     push: Deno.env.get('VAPID_PUBLIC_KEY') && Deno.env.get('VAPID_PRIVATE_KEY') ? { publicKey: Deno.env.get('VAPID_PUBLIC_KEY')!, privateKey: Deno.env.get('VAPID_PRIVATE_KEY')!, subject: Deno.env.get('VAPID_SUBJECT') ?? 'https://scliffe93.github.io/Espanolwithdina/' } : undefined,
   },
 );

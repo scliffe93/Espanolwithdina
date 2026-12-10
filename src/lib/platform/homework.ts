@@ -75,7 +75,8 @@ export function describeActivity(a: HomeworkActivity): string {
       const part = (count: number, one: string, many: string) => (count ? `${count} ${count === 1 ? one : many}` : '');
       return `From your teacher: ${[part(n('learning'), 'explanation to read', 'explanations to read'), part(n('questions'), 'file of questions', 'files of questions')].filter(Boolean).join(' and ') || 'a task to answer'}`;
     }
-    case 'material': return a.material ? `${a.material.items.length} exercise${a.material.items.length === 1 ? '' : 's'} from “${a.material.title}”` : 'Exercises from your material';
+    case 'material': if (a.material && a.files?.length) return `${a.material.items.length} question${a.material.items.length === 1 ? '' : 's'} from your teacher${a.files.some((f) => f.role === 'learning') ? ', with an explanation to read first' : ''}`;
+      return a.material ? `${a.material.items.length} exercise${a.material.items.length === 1 ? '' : 's'} from “${a.material.title}”` : 'Exercises from your material';
   }
 }
 

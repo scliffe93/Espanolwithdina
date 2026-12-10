@@ -1,12 +1,13 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport } from './backend';
+import { PlatformError, type AiInput, type AiStatus, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
 import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
 import { cleanPlan } from '../../../supabase/functions/_shared/lesson';
 import { DEFAULT_TEACHER_CONFIG, fileMime } from './types';
+import type { WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
 
 // ───────────────────────────────────────────────────────────────
 // The teaching platform for real accounts: every record lives in the
@@ -196,6 +197,13 @@ class CloudBackend implements PlatformBackend {
     if (!res.ok) throw new PlatformError('not_found', 'That file could not be opened.');
     return res.blob();
   }
+  async aiStatus(): Promise<AiStatus> {
+    if (!this.isTeacher()) return { available: false, on: false, used: 0, limit: 0 };
+    // A server that has not had its update yet answers "not found": the feature is simply not there.
+    return this.wrap(() => platformApi.ai<AiStatus>(this.token)).catch(() => ({ available: false, on: false, used: 0, limit: 0 }));
+  }
+  async aiSwitch(on: boolean) { this.assertTeacher(); return this.wrap(() => platformApi.aiSwitch<AiStatus>(this.token, on)); }
+  async aiWorksheet(input: AiInput) { this.assertTeacher(); return this.wrap(() => platformApi.aiWorksheet<{ draft: WorksheetDraft; unread?: string[] } & AiStatus>(this.token, input)); }
   async resources(opts: { studentId?: string } = {}) {
     const list = await this.records<Resource>('resource', opts.studentId);
     return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
