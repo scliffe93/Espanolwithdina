@@ -360,11 +360,21 @@ class CloudBackend implements PlatformBackend {
     const rows = await this.records<LessonPlan>('lesson', this.isTeacher() ? studentId : undefined);
     return [...rows].sort((a, b) => (b.date ?? b.createdAt).localeCompare(a.date ?? a.createdAt));
   }
+  /**
+   * This account's own settings rows. The server also returns the rows of every other account that can teach (the
+   * administrator's, say), but lets each account write only its own: saving or deleting another account's plan or
+   * group is refused with "That record id is already used for something else". So the lesson room only ever offers
+   * an account its own rows, as the demo does.
+   */
+  private async ownConfig<T>(): Promise<T[]> {
+    const rows = await this.records<T & { studentId?: string }>('config');
+    return rows.filter((r) => r.studentId === this.actor.id);
+  }
   // The library lives in the teacher's own settings rows (one row a plan), which the server stores as given.
   async libraryPlans() {
     if (!this.isTeacher()) return [];
     this.cache.delete('config|');
-    const rows = await this.records<LibraryPlan & { library?: boolean; deleted?: boolean }>('config');
+    const rows = await this.ownConfig<LibraryPlan & { library?: boolean; deleted?: boolean }>();
     return rows.filter((r) => r.library === true && !r.deleted && Array.isArray(r.blocks)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   async saveLibraryPlan(input: LibraryInput) {
@@ -383,7 +393,7 @@ class CloudBackend implements PlatformBackend {
   }
   async studentGroups() {
     if (!this.isTeacher()) return [];
-    const rows = await this.records<StudentGroup & { klass?: boolean; deleted?: boolean }>('config');
+    const rows = await this.ownConfig<StudentGroup & { klass?: boolean; deleted?: boolean }>();
     return rows.filter((r) => r.klass === true && !r.deleted && Array.isArray(r.studentIds)).sort((a, b) => a.name.localeCompare(b.name));
   }
   async saveStudentGroup(input: { id?: string; name: string; studentIds: string[] }) {
@@ -397,7 +407,7 @@ class CloudBackend implements PlatformBackend {
   }
   async lessonGroups() {
     if (!this.isTeacher()) return [];
-    const rows = await this.records<LessonGroup & { group?: boolean; deleted?: boolean }>('config');
+    const rows = await this.ownConfig<LessonGroup & { group?: boolean; deleted?: boolean }>();
     return rows.filter((r) => r.group === true && !r.deleted && Array.isArray(r.members));
   }
   async saveLessonGroup(members: LessonGroup['members']) {
