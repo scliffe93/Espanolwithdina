@@ -145,8 +145,9 @@ async function answer(p) {
   // seguir: siguió, not "siguyó".
   await openVerb('seguir');
   await p.getByRole('dialog').last().locator('button.chip', { hasText: /^Preterite$/ }).click(); await p.waitForTimeout(300);
-  const seguir = await p.getByRole('dialog').last().innerText();
-  ok(/\bsiguió\b/.test(seguir) && /\bsiguieron\b/.test(seguir) && !/guy/.test(seguir), 'seguir in the preterite: siguió, siguieron');
+  // Each form is coloured in parts (s + iguió), so read the rows without the gaps between them.
+  const seguir = (await p.getByRole('dialog').last().innerText()).replace(/\s+/g, '');
+  ok(seguir.includes('siguió') && seguir.includes('siguieron') && !/guy/.test(seguir), 'seguir in the preterite: siguió, siguieron');
   await p.screenshot({ path: OUT + '/seguir-preterite.png' });
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
 
