@@ -30,6 +30,8 @@ export interface MaterialAnalysis {
   tenses: { id: Tense; label: string; count: number }[];
   /** Forms whose sentence does not say whether they are present or past (hablamos with no time word): no tense, no gap. */
   untimed: string[];
+  /** gustar-type forms without their pronoun (gustan, duelen): counted for the verb, but no tense and no gap. */
+  bare: string[];
   vocab: VocabHit[];
 }
 
@@ -354,7 +356,7 @@ export function splitSentences(text: string): string[] {
 
 const cleanToken = (w: string) => w.replace(/^[¿¡«"“(\[]+|[.,;:!?…»"”)\]]+$/g, '').toLowerCase();
 
-/** Finds every known verb form in a sentence (one- and two-word forms). */
+/** Finds every known verb form in a sentence (one-, two- and three-word forms: hablo, he hablado, me ha gustado). */
 export function analyseSentence(text: string): SentenceAnalysis {
   const idx = formIndex();
   const tokens = tokenize(text);
@@ -362,6 +364,10 @@ export function analyseSentence(text: string): SentenceAnalysis {
   const hits: SentenceAnalysis['hits'] = [];
   for (let i = 0; i < clean.length; i++) {
     if (!WORD.test(clean[i])) continue;
+    // Only a gustar-type verb has three-word forms (me ha gustado, le está doliendo): with its pronoun, it is a gap.
+    const three = i + 2 < clean.length ? `${clean[i]} ${clean[i + 1]} ${clean[i + 2]}` : '';
+    const h3 = three ? idx.get(three) : undefined;
+    if (h3) { hits.push({ index: i, span: 3, form: three, analyses: h3 }); i += 2; continue; }
     const two = i + 1 < clean.length ? `${clean[i]} ${clean[i + 1]}` : '';
     // "No tenga miedo" is a command; in "Espero que no tenga problemas" the form is "tenga", the subjunctive.
     const h2 = two && !(clean[i] === 'no' && !noOpensClause(tokens, clean, i)) ? idx.get(two) : undefined;
@@ -392,6 +398,7 @@ export function analyseText(text: string): MaterialAnalysis {
   const verbs = new Map<string, { count: number; tenses: Set<Tense> }>();
   const tenses = new Map<Tense, number>();
   const untimed: string[] = [];
+  const bare: string[] = [];
   for (const s of sentences) {
     s.hits.forEach((h, j) => {
       if (AMBIGUOUS_FORMS.has(h.form)) return;
@@ -402,6 +409,8 @@ export function analyseText(text: string): MaterialAnalysis {
       verbs.set(inf, v);
       if (!a) { if (!untimed.includes(h.form)) untimed.push(h.form); return; } // counts for the verb, but for no tense
       v.tenses.add(a.tense);
+      // The gap-fill tenses count only forms that can be gaps: a bare "gustan" cannot.
+      if (a.bare) { if (!bare.includes(h.form)) bare.push(h.form); return; }
       tenses.set(a.tense, (tenses.get(a.tense) ?? 0) + 1);
     });
   }
@@ -415,6 +424,7 @@ export function analyseText(text: string): MaterialAnalysis {
     verbs: [...verbs.entries()].map(([inf, v]) => ({ inf, en: VERB_BY_INF[inf]?.en ?? '', count: v.count, tenses: [...v.tenses] })).sort((a, b) => b.count - a.count),
     tenses: TENSES.map((t) => ({ id: t.id, label: t.label, count: tenses.get(t.id) ?? 0 })).filter((t) => t.count > 0).sort((a, b) => b.count - a.count),
     untimed,
+    bare,
     vocab,
   };
 }
@@ -422,6 +432,10 @@ export function analyseText(text: string): MaterialAnalysis {
 /** What the builder says under "Gap-fill tenses" when no tense was found: verbs whose sentences do not say present or past are not "no verbs". */
 export function noTenseNote(a: MaterialAnalysis): string {
   if (!a.verbs.length) return 'No verb forms the app knows were found.';
+  if (!a.untimed.length && a.bare.length) {
+    const b = a.bare.slice(0, 2).map((f) => `“${f}”`).join(' and ');
+    return `Verbs were found, but only forms like ${b} without their pronoun (me, le…). They say what is liked, not who likes it, so the app won’t make gaps from them.`;
+  }
   const forms = a.untimed.slice(0, 2).map((f) => `“${f}”`).join(' and ') || '“hablamos”';
   return `Verbs were found, but forms like ${forms} can be present or past and the text doesn’t say which, so the app can’t tell and won’t make gaps from them.`;
 }
@@ -463,7 +477,7 @@ export function buildMaterialItems(a: MaterialAnalysis, opts: BuildOptions): Mat
         if (an.tense === 'imperative' && an.person === 0) return;
         let score = 1;
         if (wantTenses.has(an.tense)) score += 2;
-        if (/[áéíóú]/.test(hit.form) || hit.span === 2) score += 1; // clearly verbal
+        if (/[áéíóú]/.test(hit.form) || hit.span >= 2) score += 1; // clearly verbal
         if (s.tokens.length >= 6 && s.tokens.length <= 16) score += 1;
         if (verb.examples.length) score += 0.5; // the curated verbs have better distractors
         cands.push({ s: si, score, hit, a: an });

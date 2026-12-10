@@ -279,13 +279,25 @@ describe('fixes from the third check', () => {
   };
 
   it('a teacher\'s text never makes a gap of a bare gustan or duelen (its person is who likes, which the word does not say)', async () => {
-    for (const t of ['Me gustan mucho los perros de mi vecino.', 'Siempre me duelen los pies después de correr.', 'Ayer nos gustaron mucho las películas.', 'Me ha gustado mucho la película de anoche.']) {
+    for (const t of ['Me gustan mucho los perros de mi vecino.', 'Siempre me duelen los pies después de correr.', 'Ayer nos gustaron mucho las películas.', 'A mis abuelos les han gustado mucho las fotos.']) {
       for (const c of await sentence(t)) expect(['gustar', 'doler'], `${t} → ${c.answer}`).not.toContain(c.inf);
     }
-    // With its pronoun it is still a gap, and every option keeps the pronoun.
-    const [c] = await sentence('A mi hermana le duele mucho la cabeza.');
-    expect(c).toMatchObject({ inf: 'doler', answer: 'le duele' });
-    expect(c.options.every((o) => /^(me|te|le|nos|os|les) /.test(o))).toBe(true);
+    // With its pronoun it is still a gap, three-word forms too, and every option keeps the pronoun.
+    for (const [t, answer] of [['A mi hermana le duele mucho la cabeza.', 'le duele'], ['Me ha gustado mucho la película de anoche.', 'Me ha gustado'], ['A mi hermano le ha dolido la espalda toda la semana.', 'le ha dolido']]) {
+      const [c] = await sentence(t);
+      expect(c, t).toMatchObject({ inf: /gust/.test(answer) ? 'gustar' : 'doler', answer });
+      expect(c.options.every((o) => /^(me|te|le|nos|os|les) /i.test(o)), c.options.join(', ')).toBe(true);
+    }
+  });
+
+  it('the tense buttons for a teacher\'s text count only forms that can be gaps, and say why when none can', async () => {
+    const { analyseText, noTenseNote } = await import('../src/lib/material');
+    const only = analyseText('A mis hijos les gustan los perros. A mi abuela le duelen las rodillas.');
+    expect(only.tenses).toEqual([]);
+    expect(only.verbs.map((v) => v.inf).sort()).toEqual(['doler', 'gustar']);
+    expect(noTenseNote(only)).toContain('“gustan”');
+    const mixed = analyseText('A mis hijos les gustan los perros. Ayer mi hermano encontró un gato en la calle.');
+    expect(mixed.tenses.map((t) => t.id)).toEqual(['preterite']);
   });
 
   it('gustar has no command, so "no guste" is not read as one and no gap has an empty option', async () => {
