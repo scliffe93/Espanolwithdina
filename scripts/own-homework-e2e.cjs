@@ -126,6 +126,26 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   await p.getByTestId('student-preview').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/own-7-ai.png', fullPage: true });
   await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
   ok(!(await p.getByTestId('hw-mode-back').count()), 'assigned');
+  // Kept to one student: on for Sam, nothing is read for Anneka.
+  await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
+  await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);
+  ok(/every student/.test(await p.getByTestId('ai-for').innerText()), 'the AI reader says who it is used for: every student to begin with');
+  await p.getByTestId('ai-students-change').click(); await p.waitForTimeout(200);
+  await p.getByTestId('ai-student-sam').click(); await p.waitForTimeout(400);
+  ok(/Sam only/.test(await p.getByTestId('ai-for').innerText()), 'it can be kept to Sam only');
+  ok(await p.getByTestId('ai-student-sam').isDisabled(), 'the last student cannot be unticked by accident');
+  await p.getByTestId('ai-students-done').click(); await p.waitForTimeout(200);
+  await p.getByRole('group', { name: 'Students', exact: true }).getByRole('button', { name: 'Anneka' }).click(); await p.waitForTimeout(400);
+  ok(await p.getByTestId('ai-not-for').isVisible() && /only on for Sam, not for Anneka/.test(await p.getByTestId('ai-not-for').innerText()), 'with Anneka chosen it says it is only on for Sam');
+  await p.getByTestId('hw-questions-input').setInputFiles(OUT + '/Preguntas.docx'); await p.waitForTimeout(1800);
+  ok(!(await p.getByTestId('ai-item').count()) && !(await p.getByTestId('ai-reader').count()), 'and her upload is not read');
+  await p.getByTestId('ai-add-student').click(); await p.waitForTimeout(2500);
+  ok((await p.getByTestId('ai-item').count()) === 3 && /Sam and Anneka only|Anneka and Sam only/.test(await p.getByTestId('ai-for').innerText()), 'adding Anneka turns it on for her and the upload is read');
+  await p.getByTestId('ai-students-change').click(); await p.waitForTimeout(200);
+  await p.getByTestId('ai-students-all').click(); await p.waitForTimeout(400);
+  ok(/every student/.test(await p.getByTestId('ai-for').innerText()), 'and it can go back to every student');
+  await p.screenshot({ path: OUT + '/own-7b-ai-students.png' });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(400);
   // Off switch.
   await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);
   await p.getByTestId('hw-mode-own').click(); await p.waitForTimeout(400);

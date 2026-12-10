@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { FileCard } from '../../components/Files';
 import { Icon } from '../../components/Icon';
 import { usePlatform, usePlatformQuery } from '../../lib/platform/context';
-import type { AiInput } from '../../lib/platform/backend';
-import type { HomeworkFile } from '../../lib/platform/types';
+import { aiAllowedFor, type AiInput, type AiStatus } from '../../lib/platform/backend';
+import type { HomeworkFile, Person } from '../../lib/platform/types';
 import type { MaterialItem } from '../../lib/material';
 import { needsAnswer, type DraftItem, type DraftKind, type WorksheetDraft } from '../../../supabase/functions/_shared/worksheet';
 
@@ -12,8 +12,8 @@ import { needsAnswer, type DraftItem, type DraftKind, type WorksheetDraft } from
 // files it reads them and comes back with a draft: what it took the
 // material to be, things to check, and the questions as exercises the
 // app can show and mark. She corrects the draft here; nothing reaches a
-// student until she assigns. It can be switched off on this screen, and
-// the server stops it at a monthly limit.
+// student until she assigns. It can be switched off on this screen, kept
+// to chosen students, and the server stops it at a monthly limit.
 // ───────────────────────────────────────────────────────────────
 
 const KIND_LABEL: Record<DraftKind, string> = { gap: 'Fill the gap', choice: 'Choose the answer', question: 'Open question (you mark it)' };
@@ -25,8 +25,11 @@ export function toMaterialItems(items: DraftItem[]): MaterialItem[] {
 /** The first exercise that cannot be marked yet (1-based), or 0. */
 export const firstUnanswered = (items: DraftItem[]) => items.findIndex(needsAnswer) + 1;
 
-export function AiWorksheet({ files, texts, task, level, uploading, draft, onDraft, use, onUse }: {
+export function AiWorksheet({ files, texts, task, level, studentIds, people, uploading, draft, onDraft, use, onUse }: {
   files: HomeworkFile[];
+  /** Who the homework is for, and the teacher's students (to name who the AI reader is kept to). */
+  studentIds: string[];
+  people: Person[];
   /** Text read on this device from files the AI cannot open itself (Word, plain text), by file id. */
   texts: Record<string, string>;
   task: string;
@@ -39,15 +42,20 @@ export function AiWorksheet({ files, texts, task, level, uploading, draft, onDra
 }) {
   const { backend } = usePlatform();
   const status = usePlatformQuery((b) => b.aiStatus());
-  const [live, setLive] = useState<{ on: boolean; used: number; limit: number } | null>(null);
+  const [live, setLive] = useState<Pick<AiStatus, 'on' | 'used' | 'limit' | 'students'> | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [readFor, setReadFor] = useState<string | null>(null);
   const [unread, setUnread] = useState<string[]>([]);
   const st = live ?? status.data ?? null;
   const signature = `${files.map((f) => `${f.id}:${f.role}`).join(',')}|${task.trim()}`;
-  const latest = useRef({ files, texts, task, level, signature });
-  latest.current = { files, texts, task, level, signature };
+  const latest = useRef({ files, texts, task, level, signature, studentIds });
+  latest.current = { files, texts, task, level, signature, studentIds };
+  const keep = (r: AiStatus) => setLive({ on: r.on, used: r.used, limit: r.limit, students: r.students ?? null });
+  // Kept to chosen students: it reads only when everyone this homework is for is on the list.
+  const only = st?.students ?? null;
+  const allowed = aiAllowedFor(only, studentIds);
 
   const read = async () => {
     if (!backend || busy) return;
@@ -55,9 +63,9 @@ export function AiWorksheet({ files, texts, task, level, uploading, draft, onDra
     setBusy(true);
     setError(null);
     try {
-      const input: AiInput = { files: now.files.map((f) => ({ id: f.id, name: f.name, mime: f.mime, role: f.role, ...(now.texts[f.id] ? { text: now.texts[f.id] } : {}) })), task: now.task.trim(), ...(now.level ? { level: now.level } : {}) };
+      const input: AiInput = { studentIds: now.studentIds, files: now.files.map((f) => ({ id: f.id, name: f.name, mime: f.mime, role: f.role, ...(now.texts[f.id] ? { text: now.texts[f.id] } : {}) })), task: now.task.trim(), ...(now.level ? { level: now.level } : {}) };
       const r = await backend.aiWorksheet(input);
-      setLive({ on: r.on, used: r.used, limit: r.limit });
+      keep(r);
       onDraft(r.draft);
       setUnread(r.unread ?? []);
       onUse(r.draft.items.length > 0);
@@ -71,17 +79,45 @@ export function AiWorksheet({ files, texts, task, level, uploading, draft, onDra
 
   // The first read starts by itself once the uploads have finished; after that she decides when to read again.
   // Only once there is work to read (a file of questions): an explanation alone is read when she asks.
-  const ready = !!st?.on && files.some((f) => f.role === 'questions') && !uploading;
+  const ready = !!st?.on && allowed && files.some((f) => f.role === 'questions') && !uploading;
   const waitingForText = files.some((f) => /wordprocessingml|text\/plain/.test(f.mime) && texts[f.id] === undefined);
   useEffect(() => {
     if (ready && !waitingForText && readFor === null && !busy) void read();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, waitingForText, readFor]);
 
+  // A draft read for one student is not carried over as exercises to a student the AI reader is not on for.
+  useEffect(() => {
+    if (!allowed && use) onUse(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, use]);
+
   if (!status.data?.available || !st) return null;
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.firstName ?? 'a student who has left';
+  const names = (ids: string[]) => ids.map(nameOf).join(', ').replace(/, ([^,]*)$/, ' and $1');
+  const setOnly = async (next: string[] | null) => {
+    if (!backend) return;
+    setError(null);
+    try { keep(await backend.aiStudents(next)); } catch (e) { setError((e as Error).message); }
+  };
+  const blocked = only ? studentIds.filter((id) => !only.includes(id)) : [];
+  const chooser = choosing && (
+    <div className="grid gap-2 rounded-xl bg-cream-50 p-2.5 ring-1 ring-ink/5" data-testid="ai-students">
+      <p className="text-xs text-ink-soft">Use the AI reader for:</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Students the AI reader is used for">
+        <button type="button" className="chip !py-1" aria-pressed={!only} onClick={() => setOnly(null)} data-testid="ai-students-all">Every student</button>
+        {people.map((p) => {
+          const picked = !!only?.includes(p.id);
+          // The last name cannot be unticked: taking it away would leave it on for nobody, so she chooses "Every student" or turns it off.
+          return <button key={p.id} type="button" className="chip !py-1" aria-pressed={picked} disabled={picked && only!.filter((id) => people.some((x) => x.id === id)).length === 1} onClick={() => setOnly(picked ? only!.filter((id) => id !== p.id) : [...(only ?? []).filter((id) => people.some((x) => x.id === id)), p.id])} data-testid={`ai-student-${p.username.toLowerCase()}`}>{p.firstName}</button>;
+        })}
+      </div>
+      <div><button type="button" className="ctrl !py-1" onClick={() => setChoosing(false)} data-testid="ai-students-done">Done</button></div>
+    </div>
+  );
   const flip = async (on: boolean) => {
     if (!backend) return;
-    try { const r = await backend.aiSwitch(on); setLive({ on: r.on, used: r.used, limit: r.limit }); if (!on) { onDraft(null); onUse(false); } } catch (e) { setError((e as Error).message); }
+    try { const r = await backend.aiSwitch(on); keep(r); if (!on) { onDraft(null); onUse(false); } } catch (e) { setError((e as Error).message); }
   };
   const setItem = (i: number, patch: Partial<DraftItem>) => draft && onDraft({ ...draft, items: draft.items.map((it, k) => (k === i ? { ...it, ...patch } : it)) });
   const stale = readFor !== null && readFor !== signature && !busy;
@@ -94,6 +130,21 @@ export function AiWorksheet({ files, texts, task, level, uploading, draft, onDra
       </div>
     );
   }
+  if (!allowed) {
+    // On, but not for the student this homework is for: nothing is read and nothing is spent.
+    return (
+      <div className="grid gap-2 rounded-2xl bg-cream-100 px-3 py-2 text-sm" data-testid="ai-not-for">
+        <p className="flex flex-wrap items-center gap-2">
+          <Icon name="sparkle" size={15} className="text-ink-mute" />
+          <span className="min-w-0 flex-1 text-ink-soft">{!studentIds.length ? 'Choose a student above to use the AI reader.' : only!.length ? <>The AI reader is only on for <b className="text-ink">{names(only!)}</b>{blocked.length ? <>, not for {names(blocked)}</> : null}.</> : 'The AI reader is not on for any student.'}</span>
+          {blocked.length > 0 && <button type="button" className="ctrl !py-1" onClick={() => setOnly([...only!, ...blocked])} data-testid="ai-add-student">Also use it for {names(blocked)}</button>}
+          <button type="button" className="ctrl !py-1" onClick={() => setChoosing(!choosing)} aria-expanded={choosing} data-testid="ai-students-change">Change</button>
+        </p>
+        {error && <p role="alert" className="rounded-xl bg-terracotta-50 px-3 py-2 text-sm text-terracotta-dark">{error}</p>}
+        {chooser}
+      </div>
+    );
+  }
   return (
     <section className="grid gap-3 rounded-2xl bg-white p-3 ring-1 ring-azul/25" aria-label="AI reader" data-testid="ai-reader">
       <div className="flex flex-wrap items-center gap-2">
@@ -101,6 +152,8 @@ export function AiWorksheet({ files, texts, task, level, uploading, draft, onDra
         <p className="min-w-0 flex-1 text-sm font-semibold">AI reader <span className="font-normal text-ink-mute">· {status.data.sample ? 'demo sample, no AI is called' : `${st.used} of ${st.limit} reads used this month`}</span></p>
         <button type="button" className="text-xs font-semibold text-ink-mute underline-offset-2 hover:underline" onClick={() => flip(false)} data-testid="ai-turn-off">Turn off</button>
       </div>
+      <p className="flex flex-wrap items-center gap-2 text-xs text-ink-soft" data-testid="ai-for">Used for: <b className="text-ink">{only ? `${names(only)} only` : 'every student'}</b> <button type="button" className="font-semibold text-azul underline-offset-2 hover:underline" onClick={() => setChoosing(!choosing)} aria-expanded={choosing} data-testid="ai-students-change">Change</button></p>
+      {chooser}
       {!status.data.sample && <p className="text-xs text-ink-mute">The files you upload here and the task you type are sent to Anthropic’s Claude to be read. Nothing your students write is sent, and file names are left out.</p>}
       {busy && <p className="text-sm text-ink-soft" role="status" data-testid="ai-busy">Reading your material… this can take up to a minute.</p>}
       {error && <p role="alert" className="rounded-xl bg-terracotta-50 px-3 py-2 text-sm text-terracotta-dark" data-testid="ai-error">{error}</p>}

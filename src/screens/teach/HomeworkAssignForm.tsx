@@ -261,6 +261,7 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
               <AiWorksheet
                 files={[...learning.map((f) => ({ ...f, role: 'learning' as const })), ...questions.map((f) => ({ ...f, role: 'questions' as const }))]}
                 texts={texts} task={prompt} level={studentIds.length === 1 ? settings.data?.[studentIds[0]]?.maxLevel ?? undefined : undefined}
+                studentIds={studentIds} people={people}
                 uploading={uploading > 0} draft={draft} onDraft={takeDraft} use={useExercises} onUse={setUseExercises}
               />
             </>

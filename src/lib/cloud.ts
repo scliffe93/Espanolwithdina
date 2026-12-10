@@ -140,6 +140,7 @@ export const platformApi = {
   sendWriting: <T>(token: string, input: { title: string; prompt: string; text: string; minWords?: number }) => request<{ record: T }>('platform/writing', { token, body: input }),
   reportInvoicePaid: <T>(token: string, id: string, info: { method?: string; note?: string }) => request<{ record: T }>('platform/invoices/report-paid', { token, body: { id, ...info } }),
   ai: <T>(token: string) => request<T>('platform/ai', { token }),
+  aiStudents: <T>(token: string, students: string[] | null) => request<T>('platform/ai/students', { token, body: { students } }),
   aiSwitch: <T>(token: string, on: boolean) => request<T>('platform/ai/switch', { token, body: { on } }),
   aiWorksheet: <T>(token: string, input: unknown) => request<T>('platform/ai/worksheet', { token, body: input }),
   newFile: (token: string, file: { name: string; mime: string; size: number }) => request<{ file: { id: string; name: string; mime: string; size: number }; uploadUrl: string }>('platform/files', { token, body: file }),

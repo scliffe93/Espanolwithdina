@@ -50,7 +50,7 @@ describe('the AI reader for the teacher’s own homework', () => {
     const sam = await register('sam');
     expect((await call('platform/ai', { token: sam.token })).status).toBe(403);
     expect((await call('platform/ai/worksheet', { token: sam.token, body: { task: 'x' } })).status).toBe(403);
-    expect((await call('platform/ai', { token: dina.token })).json).toEqual({ available: true, on: true, used: 0, limit: 3 });
+    expect((await call('platform/ai', { token: dina.token })).json).toEqual({ available: true, on: true, used: 0, limit: 3, students: null });
     expect((await call('platform/ai/worksheet', { token: dina.token, body: {} })).status).toBe(400);
     const r = await call('platform/ai/worksheet', { token: dina.token, body: { files: [pdf, docx], task: 'Completa las frases.', level: 'A1' } });
     expect(r.status).toBe(200);
@@ -92,6 +92,55 @@ describe('the AI reader for the teacher’s own homework', () => {
     clock = Date.UTC(2027, 0, 2, 10);
     expect((await call('platform/ai', { token: dina.token })).json).toMatchObject({ used: 0 });
     expect((await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x' } })).status).toBe(200);
+  });
+
+  it('can be kept to chosen students, and the server refuses a read for anyone else', async () => {
+    const dina = await register('dina');
+    const sam = await register('sam');
+    const lee = await register('lee');
+    // Every student to begin with.
+    expect((await call('platform/ai', { token: dina.token })).json.students).toBeNull();
+    // Only the teacher sets who it is for, and only real students can be named.
+    expect((await call('platform/ai/students', { token: sam.token, body: { students: [sam.id] } })).status).toBe(403);
+    expect((await call('platform/ai/students', { token: dina.token, body: { students: ['not-an-id'] } })).status).toBe(400);
+    expect((await call('platform/ai/students', { token: dina.token, body: { students: [dina.id] } })).status).toBe(400);
+    expect((await call('platform/ai/students', { token: dina.token, body: { students: 'sam' } })).status).toBe(400);
+    expect((await call('platform/ai', { token: dina.token })).json.students).toBeNull();
+    const set = await call('platform/ai/students', { token: dina.token, body: { students: [sam.id, sam.id] } });
+    expect(set.json).toMatchObject({ on: true, students: [sam.id] });
+    // A read for Sam goes through; for Lee, for both, or for nobody named, it is refused before anything is spent.
+    expect((await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x', studentIds: [sam.id] } })).status).toBe(200);
+    for (const studentIds of [[lee.id], [sam.id, lee.id], [], undefined, 'everyone']) {
+      const r = await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x', studentIds } });
+      expect(r.status).toBe(403);
+      expect(r.json.error).toBe('ai_student');
+    }
+    expect(sent).toHaveLength(1);
+    expect((await call('platform/ai', { token: dina.token })).json).toMatchObject({ used: 1, students: [sam.id] });
+    // The list survives the switch, a read and a new month.
+    await call('platform/ai/switch', { token: dina.token, body: { on: false } });
+    expect((await call('platform/ai/switch', { token: dina.token, body: { on: true } })).json.students).toEqual([sam.id]);
+    clock = Date.UTC(2027, 0, 2, 10);
+    expect((await call('platform/ai', { token: dina.token })).json).toMatchObject({ used: 0, students: [sam.id] });
+    // Adding Lee, then back to every student.
+    expect((await call('platform/ai/students', { token: dina.token, body: { students: [sam.id, lee.id] } })).json.students).toEqual([sam.id, lee.id]);
+    expect((await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x', studentIds: [sam.id, lee.id] } })).status).toBe(200);
+    expect((await call('platform/ai/students', { token: dina.token, body: { students: null } })).json.students).toBeNull();
+    expect((await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x' } })).status).toBe(200);
+  });
+
+  it('a limit never widens by itself: when the one student named has left, it is on for nobody', async () => {
+    const dina = await register('dina');
+    const sam = await register('sam');
+    const lee = await register('lee');
+    await call('platform/ai/students', { token: dina.token, body: { students: [sam.id] } });
+    expect((await call('delete-account', { token: sam.token, body: { password: 'mi casa es tu casa 2026' } })).status).toBe(204);
+    expect((await call('platform/ai', { token: dina.token })).json.students).toEqual([sam.id]);
+    expect((await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x', studentIds: [lee.id] } })).status).toBe(403);
+    // An empty list is nobody, not everybody.
+    expect((await call('platform/ai/students', { token: dina.token, body: { students: [] } })).json.students).toEqual([]);
+    expect((await call('platform/ai/worksheet', { token: dina.token, body: { task: 'x', studentIds: [lee.id] } })).status).toBe(403);
+    expect(sent).toHaveLength(0);
   });
 
   it('fails plainly, and still counts the attempt', async () => {

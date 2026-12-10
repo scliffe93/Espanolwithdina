@@ -676,8 +676,10 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     }
 
     // ── the AI reader for the teacher's own homework ──
-    // One row holds the switch and this month's count, so the feature can be turned off in the app and can never
-    // run past the monthly limit, whatever the account with the AI provider allows.
+    // One row holds the switch, this month's count and who it is for, so the feature can be turned off in the app,
+    // kept to chosen students, and can never run past the monthly limit, whatever the AI provider's account allows.
+    // `only` is null for every student, or the list of students it may be used for (an empty list is nobody: a
+    // limit never widens by itself, even when the one student it named has left).
     if (path.startsWith('platform/ai')) {
       if (!isTeacher) throw new HttpError(403, 'forbidden', 'Only the teacher can use this.');
       const limit = config.ai?.monthlyLimit ?? AI_MONTHLY_LIMIT;
@@ -685,12 +687,13 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const readState = async () => {
         const rows = await db.query<{ data: unknown }>("select data from public.lwd_platform where id = 'ai-state' and kind = 'config'");
         const d = rows[0] ? parseRow(rows[0]) : {};
-        return { on: d.on !== false, used: d.month === month ? Number(d.used) || 0 : 0 };
+        return { on: d.on !== false, used: d.month === month ? Number(d.used) || 0 : 0, only: Array.isArray(d.only) ? (d.only as unknown[]).map(str).filter((x) => UUID.test(x)) : null };
       };
-      const writeState = (st: { on: boolean; used: number }) => db.query(
+      type AiState = Awaited<ReturnType<typeof readState>>;
+      const writeState = (st: AiState) => db.query(
         "insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ('ai-state', 'config', $1, $1, $2::jsonb, $3) on conflict (id) do update set data = excluded.data, updated_at = excluded.updated_at",
-        [user.id, JSON.stringify({ id: 'ai-state', ai: true, on: st.on, month, used: st.used }), iso(now())]);
-      const status = (st: { on: boolean; used: number }) => ({ available: !!config.ai, on: st.on, used: st.used, limit });
+        [user.id, JSON.stringify({ id: 'ai-state', ai: true, on: st.on, month, used: st.used, only: st.only }), iso(now())]);
+      const status = (st: AiState) => ({ available: !!config.ai, on: st.on, used: st.used, limit, students: st.only });
 
       if (path === 'platform/ai' && method === 'GET') return { status: 200, json: status(await readState()) };
 
@@ -701,12 +704,31 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         return { status: 200, json: status(st) };
       }
 
+      if (path === 'platform/ai/students' && method === 'POST') {
+        // Who the AI reader may be used for: null for every student, or a list of the teacher's students.
+        const b = await body(req);
+        let only: string[] | null = null;
+        if (b.students !== null && b.students !== undefined) {
+          if (!Array.isArray(b.students) || b.students.length > 200) throw new HttpError(400, 'invalid', 'Choose the students from the list.');
+          only = [...new Set((b.students as unknown[]).map(str))];
+          for (const id of only) if (!(await studentExists(id))) throw new HttpError(400, 'invalid', 'One of those students could not be found.');
+        }
+        const st = { ...(await readState()), only };
+        await writeState(st);
+        return { status: 200, json: status(st) };
+      }
+
       if (path === 'platform/ai/worksheet' && method === 'POST') {
         if (!config.ai) throw new HttpError(503, 'ai_off', 'The AI reader is not set up yet.');
         const st = await readState();
         if (!st.on) throw new HttpError(403, 'ai_off', 'The AI reader is switched off.');
         if (st.used >= limit) throw new HttpError(429, 'ai_limit', `The AI reader has reached this month’s limit of ${limit}. It starts again next month.`);
         const b = await body(req);
+        if (st.only) {
+          // Kept to chosen students: the read must be for them and nobody else, checked here so it cannot be got round.
+          const forIds = [...new Set((Array.isArray(b.studentIds) ? b.studentIds : []).map(str))];
+          if (!forIds.length || forIds.some((id) => !st.only!.includes(id))) throw new HttpError(403, 'ai_student', 'The AI reader is not switched on for this student.');
+        }
         const task = str(b.task).trim().slice(0, 2000);
         const list = (Array.isArray(b.files) ? b.files : []).slice(0, AI_MAX_FILES) as Record<string, unknown>[];
         if (!task && !list.length) throw new HttpError(400, 'invalid', 'Upload a file or type the task first.');
@@ -738,7 +760,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         if (!readable && !task) throw new HttpError(400, 'invalid', 'None of the files could be read. Upload a PDF, a photo or a Word file (.docx).');
         content.push({ type: 'text', text: 'Return the draft as JSON.' });
         // Counted before the call, so a call that fails or is cut off still counts toward the limit.
-        await writeState({ on: true, used: st.used + 1 });
+        await writeState({ ...st, used: st.used + 1 });
         let res: Awaited<ReturnType<AiClient['create']>>;
         try {
           res = await config.ai.client.create({ model: config.ai.model ?? AI_MODEL, max_tokens: 16000, system: WORKSHEET_SYSTEM, messages: [{ role: 'user', content }], output_config: { effort: 'medium', format: { type: 'json_schema', schema: WORKSHEET_SCHEMA } } });
@@ -750,7 +772,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         if (res.stop_reason === 'refusal') throw new HttpError(422, 'ai_declined', 'The AI reader would not read this material. You can still assign it as it is.');
         const draft = parseDraft(res.content.filter((c) => c.type === 'text').map((c) => c.text ?? '').join(''));
         if (!draft) throw new HttpError(502, 'ai_failed', res.stop_reason === 'max_tokens' ? 'That was too long for the AI reader. Try fewer pages.' : 'The AI reader gave an answer that could not be used. Try again.');
-        return { status: 200, json: { draft, unread, ...status({ on: true, used: st.used + 1 }) } };
+        return { status: 200, json: { draft, unread, ...status({ ...st, used: st.used + 1 }) } };
       }
     }
 

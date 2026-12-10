@@ -88,6 +88,8 @@ export interface PlatformBackend {
   /** The AI reader for the teacher's own homework: whether it is set up and switched on, and this month's count. */
   aiStatus(): Promise<AiStatus>;
   aiSwitch(on: boolean): Promise<AiStatus>;
+  /** Keep the AI reader to these students (null = every student). */
+  aiStudents(students: string[] | null): Promise<AiStatus>;
   /** Teacher: have the AI read the uploaded files and the typed task into a draft to check. */
   aiWorksheet(input: AiInput): Promise<{ draft: WorksheetDraft; unread?: string[] } & AiStatus>;
   /** The learning bank: explanations the teacher has shared, newest first (student: their own). */
@@ -207,9 +209,12 @@ export interface DemoStorage {
   loadFile?(id: string): Promise<Blob | null>;
 }
 
-export interface AiStatus { available: boolean; on: boolean; used: number; limit: number; /** The demo has no AI: it shows a sample draft so the screen can be tried. */ sample?: boolean }
-export interface AiInput { files: { id: string; name: string; mime: string; role: 'learning' | 'questions'; text?: string }[]; task: string; level?: string }
-const demoAi = { on: true, used: 0 };
+export interface AiStatus { available: boolean; on: boolean; used: number; limit: number; /** The students it may be used for; null or absent = every student. */ students?: string[] | null; /** The demo has no AI: it shows a sample draft so the screen can be tried. */ sample?: boolean }
+/** `studentIds` is who the homework is for: the server refuses a read for a student the AI reader is not on for. */
+export interface AiInput { studentIds: string[]; files: { id: string; name: string; mime: string; role: 'learning' | 'questions'; text?: string }[]; task: string; level?: string }
+const demoAi: { on: boolean; used: number; only: string[] | null } = { on: true, used: 0, only: null };
+/** Whether the AI reader may be used for these students, given who it is kept to. */
+export const aiAllowedFor = (only: string[] | null | undefined, studentIds: string[]) => !only || (studentIds.length > 0 && studentIds.every((id) => only.includes(id)));
 /** The demo's stand-in for the AI reader: no model is called. It lifts lines with a blank and lines that ask something. */
 export function sampleDraft(input: AiInput): WorksheetDraft {
   const lines = [...input.files.filter((f) => f.role === 'questions').map((f) => f.text ?? ''), input.task].join('\n').split('\n').map((l) => l.replace(/^\s*\d{1,2}[.)]\s*/, '').trim()).filter(Boolean);
@@ -407,11 +412,13 @@ export class DemoBackend implements PlatformBackend {
     if (!blob) throw new PlatformError('not_found', 'That file is no longer here.');
     return blob;
   }
-  async aiStatus(): Promise<AiStatus> { return { available: this.isTeacher(), on: demoAi.on, used: demoAi.used, limit: 200, sample: true }; }
+  async aiStatus(): Promise<AiStatus> { return { available: this.isTeacher(), on: demoAi.on, used: demoAi.used, limit: 200, students: demoAi.only, sample: true }; }
+  async aiStudents(students: string[] | null) { this.assertTeacher(); demoAi.only = students ? [...new Set(students)] : null; return this.aiStatus(); }
   async aiSwitch(on: boolean) { this.assertTeacher(); demoAi.on = on; return this.aiStatus(); }
   async aiWorksheet(input: AiInput) {
     this.assertTeacher();
     if (!demoAi.on) throw new PlatformError('forbidden', 'The AI reader is switched off.');
+    if (!aiAllowedFor(demoAi.only, input.studentIds)) throw new PlatformError('forbidden', 'The AI reader is not switched on for this student.');
     demoAi.used += 1;
     return { draft: sampleDraft(input), ...(await this.aiStatus()) };
   }
