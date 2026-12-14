@@ -58,6 +58,7 @@ const TEACHER_NAV: NavItem[] = [
   { name: 'teach', sub: 'students', label: 'Students', es: 'Alumnos', icon: 'user', mobile: true },
   { name: 'teach', sub: 'homework', label: 'Homework', es: 'Deberes', icon: 'book', mobile: true },
   { name: 'inbox', label: 'Messages', es: 'Mensajes', icon: 'chat' },
+  { name: 'words', label: 'Picture words', es: 'Palabras', icon: 'image' },
   { name: 'teach', sub: 'room', label: 'Lesson room', es: 'Aula', icon: 'video' },
   { name: 'teach', sub: 'invoices', label: 'Invoices', es: 'Facturas', icon: 'mail' },
   { name: 'dele', label: 'Exam practice', es: 'Examen', icon: 'edit' },
@@ -204,6 +205,8 @@ function Shell({ children, route, routeId }: { children: ReactNode; route: Route
 export default function App() {
   const { ready, state, setLearning, update } = useStore();
   const route = useRoute();
+  // The teacher trying a homework activity as the student sees it (it opens without the setup a learner goes through).
+  const previewing = route.params.get('preview') === '1';
 
   useEffect(() => { setLearning(LEARNING.includes(route.name)); }, [route.name, setLearning]);
   // Stop the voice only when the learner really moves to another page. (It used to stop on every save, which cut
@@ -227,10 +230,10 @@ export default function App() {
   // Route guards
   useEffect(() => {
     if (!ready) return;
-    const pre: RouteName[] = ['home', 'guide', 'admin', 'welcome', 'onboarding', 'level', 'assessment', 'dna', 'privacy', 'account', 'settings', 'dele', 'recap', 'demo', 'teach', 'student', 'homework', 'pitch', 'inbox'];
-    if (!state.onboardingDone && !pre.includes(route.name)) navigate('welcome');
+    const pre: RouteName[] = ['home', 'guide', 'admin', 'welcome', 'onboarding', 'level', 'assessment', 'dna', 'privacy', 'account', 'settings', 'dele', 'recap', 'demo', 'teach', 'student', 'homework', 'pitch', 'inbox', 'words'];
+    if (!state.onboardingDone && !pre.includes(route.name) && !previewing) navigate('welcome');
     if (state.onboardingDone && ['welcome', 'onboarding', 'level', 'dna'].includes(route.name)) navigate('world');
-  }, [ready, state.onboardingDone, route.name]);
+  }, [ready, state.onboardingDone, route.name, previewing]);
 
   // Surface the weekly recap once per week, on Sunday or later in the week's last days, if there's data.
   useEffect(() => {
@@ -248,7 +251,7 @@ export default function App() {
   }
 
   let screen: ReactNode;
-  if (!state.onboardingDone) {
+  if (!state.onboardingDone && !previewing) {
     switch (route.name) {
       case 'onboarding': screen = <Onboarding />; break;
       case 'level': screen = <LevelChoice />; break;
@@ -263,6 +266,7 @@ export default function App() {
       // Exam practice and the weekly recap work for a student who has not set up the storyline.
       case 'dele': return <><Toasts /><WelcomeBack /><Shell route={route.name} routeId={route.id}><ErrorBoundary resetKey={route.id ?? 'dele'}><Dele key={route.id ?? 'home'} id={route.id} /></ErrorBoundary></Shell></>;
       case 'recap': return <><Toasts /><WelcomeBack /><Shell route={route.name} routeId={route.id}><ErrorBoundary resetKey="recap"><Recap /></ErrorBoundary></Shell></>;
+      case 'words': return <><Toasts /><WelcomeBack /><Shell route={route.name} routeId={route.id}><ErrorBoundary resetKey={`words${route.id ?? ''}`}><WordBank key={route.id ?? 'topics'} id={route.id} /></ErrorBoundary></Shell></>;
       case 'inbox': return <><Toasts /><WelcomeBack /><Shell route={route.name} routeId={route.id}><ErrorBoundary resetKey="inbox"><Inbox params={route.params} /></ErrorBoundary></Shell></>;
       case 'admin': case 'teach': case 'student': case 'homework':
         // The platform can be used before onboarding (Dina and the admin have no learner profile of their own).

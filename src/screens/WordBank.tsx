@@ -17,6 +17,7 @@ import { sfx } from '../lib/fx';
 import { useHomeworkCompletion } from '../lib/platform/homework';
 import { answerOf, articleGender, bareWord, buildWordQuiz, mainForm, splitArticle, type PicOption, type WordKind, type WordQuestion } from '../lib/wordQuiz';
 import type { Grade } from '../lib/srs';
+import { TeacherWordsBar } from './WordRequests';
 
 // ───────────────────────────────────────────────────────────────
 // Picture word bank: everyday words by topic, each with a big picture, and practice built on the pictures.
@@ -84,6 +85,7 @@ function TopicList({ unknown }: { unknown?: boolean }) {
   return (
     <div data-testid="wordbank" data-view="list">
       <PageHeader eyebrow="Palabras" title="Picture word bank" subtitle="Words by topic, each with a picture. Look, listen, then practise." />
+      <TeacherWordsBar />
       {unknown && <p className="mb-4 rounded-2xl bg-saffron-50 p-3 text-sm" role="status">That topic was not found. Choose one below.</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {PICTURE_TOPICS.map((t) => {
@@ -141,6 +143,7 @@ function TopicPage({ topic }: { topic: PictureTopic }) {
           <p className="text-ink-soft" lang="es">{topic.es}</p>
         </div>
       </div>
+      <div className="mt-4"><TeacherWordsBar topic={topic} /></div>
       <p className="mt-3 text-sm text-ink-soft">Tap a picture to hear the word.</p>
       <GenderKey />
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">

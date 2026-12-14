@@ -11,6 +11,7 @@ import { DEFAULT_TEACHER_CONFIG } from './types';
 import { overlaps } from './time';
 import { followUpFor, levelRangeProblem, type AdaptHomework } from '../../../supabase/functions/_shared/adapt';
 import { changeNotice, messageNotice, messageWrite, teacherNotice, NOTICES_KEPT, type AnswerStatus, type LessonChange, type Message, type Notice, type NoticeText } from '../../../supabase/functions/_shared/messages';
+import { requestWrite, type ContentRequest } from '../../../supabase/functions/_shared/contentRequests';
 import { checkBlock, cleanPlan, emptyWork, studentView, type LessonBlock, type LessonPlan, type LessonWork } from '../../../supabase/functions/_shared/lesson';
 
 // ───────────────────────────────────────────────────────────────
@@ -172,7 +173,13 @@ export interface PlatformBackend {
   unread(): Promise<Unread>;
   /** Mark all updates seen, or one conversation's messages read (the teacher names the student). */
   markRead(what: { notices?: boolean; messages?: boolean; studentId?: string }): Promise<void>;
+  // ── the teacher's requests for words and pictures in the app ──
+  /** Teacher: her own requests (the administrator sees everyone's), newest first. */
+  contentRequests(): Promise<ContentRequest[]>;
+  /** Teacher: make or change a request, or withdraw it. Administrator: mark it done or declined, with a reply. */
+  saveContentRequest(input: Partial<ContentRequest> & { id?: string }): Promise<ContentRequest>;
 }
+export type { ContentRequest };
 export interface Unread { notices: number; messages: number; /** Teacher: unread messages per student. */ byStudent?: Record<string, number> }
 export type { AnswerStatus, LessonChange, Message, Notice };
 
@@ -715,6 +722,19 @@ export class DemoBackend implements PlatformBackend {
       if (what.notices) d.notices = (d.notices ?? []).map((n) => (n.userId === this.actor.id && !n.readAt ? { ...n, readAt: at } : n));
       if (what.messages && sid) d.messages = (d.messages ?? []).map((m) => (m.studentId === sid && !m.readAt && m.from === (this.isTeacher() ? 'student' : 'teacher') ? { ...m, readAt: at } : m));
     });
+  }
+  async contentRequests() {
+    this.assertTeacher();
+    await this.refresh();
+    return (this.data.contentRequests ?? []).filter((r) => this.actor.role === 'admin' || r.teacherId === this.actor.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async saveContentRequest(input: Partial<ContentRequest> & { id?: string }) {
+    this.assertTeacher();
+    const prev = input.id ? (this.data.contentRequests ?? []).find((r) => r.id === input.id) ?? null : null;
+    const out = requestWrite(prev, input as unknown as Record<string, unknown>, { userId: this.actor.id, isAdmin: this.actor.role === 'admin' }, prev?.id ?? `creq-${uid()}`, this.iso());
+    if ('error' in out) throw new PlatformError('invalid', out.error);
+    await this.commit((d) => { d.contentRequests = [out.request, ...(d.contentRequests ?? []).filter((r) => r.id !== out.request.id)]; });
+    return out.request;
   }
   private async refresh() { const fresh = await this.storage.loadData().catch(() => null); if (fresh) this.data = fresh; }
   async lessons(studentId?: string) {

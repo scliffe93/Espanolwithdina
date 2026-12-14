@@ -31,7 +31,7 @@ const asActor = async (p, who) => { await p.goto(BASE + '#/demo'); await p.waitF
   await p.locator('#hw-prompt').fill('Preséntate: de dónde eres y qué haces.');
   await p.locator('#hw-minwords').fill('5');
   await p.locator('#hw-title').fill('Written: present yourself');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   // ...and a short verb session with two verbs.
   await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(900);
   if (await p.getByTestId('hw-mode-list').count()) { await p.getByTestId('hw-mode-list').click(); await p.waitForTimeout(300); }
@@ -39,7 +39,7 @@ const asActor = async (p, who) => { await p.goto(BASE + '#/demo'); await p.waitF
   await p.locator('#hw-verb-search').fill('tener'); await p.waitForTimeout(200); await p.getByRole('group', { name: 'Verbs' }).getByRole('button').first().click();
   await p.locator('#hw-verb-search').fill('hablar'); await p.waitForTimeout(200); await p.getByRole('group', { name: 'Verbs' }).getByRole('button').first().click();
   await p.locator('#hw-title').fill('Verbs: tener and hablar (set by Dina)');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   // Sam writes an answer with a ser/estar slip and submits.
   await asActor(p, 'sam');
   await p.goto(BASE + '#/student/homework'); await p.waitForTimeout(1500);
@@ -70,7 +70,7 @@ const asActor = async (p, who) => { await p.goto(BASE + '#/demo'); await p.waitF
   await p.getByTestId('rv-correction').fill('soy de Londres');
   await p.getByTestId('rv-category').selectOption('ser-estar');
   await p.getByTestId('rv-add-correction').click(); await p.waitForTimeout(300);
-  ok(/Corrections · 1/i.test(await p.getByTestId('rv-corrections').innerText()), 'correction added');
+  ok(/Corrections and highlights · 1/i.test(await p.getByTestId('rv-corrections').innerText()), 'correction added');
   ok((await p.getByTestId('rv-text').locator('mark').count()) === 1, 'the quoted words are highlighted in the text');
   await p.getByTestId('rv-mark').fill('70');
   await p.getByTestId('rv-grade').fill('B');

@@ -1,3 +1,4 @@
+import { navigate } from '../../lib/router';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../../components/Icon';
 import { Sheet } from '../../components/ui';
@@ -49,6 +50,9 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
   const { notify } = useStore();
   const { run, busy, error, setError } = useAction();
   const [studentIds, setStudentIds] = useState<string[]>([]);
+  // After sending: what was sent, with a preview of each.
+  const [sent, setSent] = useState<Homework[] | null>(null);
+  const close = () => { setSent(null); onClose(); };
   const [tpl, setTpl] = useState(0);
   const [verbs, setVerbs] = useState<string[]>([]);
   const [verbQuery, setVerbQuery] = useState('');
@@ -228,14 +232,24 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
     if (items) {
       notify('Homework assigned', `${activity.title} · ${items.map((h) => nameOf(people, h.studentId)).join(' & ')}`);
       onAssigned?.(items);
-      onClose();
+      setSent(items);
     }
   };
 
   const sceneDoneBy = (s: Scene) => studentIds.filter((id) => progress[id]?.story.completedScenes.includes(s.id)).map((id) => nameOf(people, id));
 
   return (
-    <Sheet open={open} onClose={onClose} title="Assign homework" wide>
+    <Sheet open={open} onClose={close} title={sent ? 'Homework sent' : 'Assign homework'} wide>
+      {sent ? (
+        <div className="grid gap-3" data-testid="hw-sent">
+          <p className="rounded-2xl bg-olive-50 px-4 py-3"><Icon name="check" size={16} className="mr-1 inline text-olive" /><b>{sent[0]?.activity.title}</b> has gone to {sent.map((h) => nameOf(people, h.studentId)).join(' & ')}.</p>
+          <p className="text-sm text-ink-soft">See exactly what they will see. You can try it yourself: nothing you do in the preview is sent.</p>
+          <div className="flex flex-wrap gap-2">
+            {sent.map((h) => <button key={h.id} className="btn-primary" onClick={() => { close(); navigate(`homework/${h.id}`); }} data-testid="hw-sent-preview"><Icon name="eye" size={16} /> Preview what {nameOf(people, h.studentId)} sees</button>)}
+            <button className="btn-ghost" onClick={close} data-testid="hw-sent-done">Done</button>
+          </div>
+        </div>
+      ) : (<>
       {!mode && (
         <div className="grid gap-3 sm:grid-cols-2" data-testid="hw-mode">
           <button type="button" className="card flex flex-col items-start gap-2 p-5 text-left transition hover:ring-2 hover:ring-azul" onClick={() => { setMode('own'); setPrompt(''); }} data-testid="hw-mode-own">
@@ -417,6 +431,7 @@ export function HomeworkAssignForm({ open, onClose, people, progress, initialStu
         {own && showPreview && <div className="lg:col-span-2"><StudentPreview title={activity.title} instructions={instructions} task={prompt} files={activity.files ?? []} items={activity.kind === 'material' ? activity.material?.items ?? [] : null} /></div>}
       </form>
       )}
+      </>)}
     </Sheet>
   );
 }

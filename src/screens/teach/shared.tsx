@@ -371,9 +371,12 @@ export function HomeworkRow({ h, people, zone, onOpen, showStudent = true, lesso
           : <p className={`text-xs ${due.overdue ? 'font-semibold text-terracotta-dark' : 'text-ink-mute'}`}>{due.text}</p>}
         {h.result?.summary && <p className="mt-1 text-xs text-ink-soft"><Icon name="check" size={12} className="mr-1 inline text-olive" />{h.result.summary}</p>}
       </div>
-      <button type="button" className={h.status === 'submitted' ? 'btn-primary !px-4 !py-2 !text-sm' : 'ctrl'} onClick={() => onOpen(h)}>
-        {h.status === 'submitted' ? 'Review' : 'Details'}
-      </button>
+      <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <button type="button" className={h.status === 'submitted' ? 'btn-primary !px-4 !py-2 !text-sm' : 'ctrl'} onClick={() => onOpen(h)}>
+          {h.status === 'submitted' ? 'Review' : 'Details'}
+        </button>
+        <button type="button" className="ctrl" onClick={() => navigate(`homework/${h.id}`)} aria-label={`Preview what ${nameOf(people, h.studentId)} sees: ${h.activity.title}`} data-testid="hw-preview"><Icon name="eye" size={14} /> Preview</button>
+      </div>
     </article>
   );
 }

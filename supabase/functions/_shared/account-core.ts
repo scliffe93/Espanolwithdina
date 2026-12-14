@@ -23,6 +23,7 @@ import { followUpFor, levelRangeProblem, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
+import { requestWrite, type ContentRequest } from './contentRequests.ts';
 import { NOTICES_KEPT, changeNotice, messageNotice, messageWrite, teacherNotice, type Message } from './messages.ts';
 import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, requestDetails, type Busy } from './availability.ts';
 
@@ -575,7 +576,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     // may only log activity or submit homework); the teacher reads all and writes all.
     const isAdmin = user.role === 'admin';
     const isTeacher = user.role === 'teacher' || isAdmin; // the admin can do everything the teacher can
-    const KINDS = ['booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource', 'request', 'message', 'notice'];
+    const KINDS = ['booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource', 'request', 'message', 'notice', 'contentreq'];
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const parseRow = (r: { data: unknown }) => (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as Record<string, unknown>;
     // Lesson requests: the teacher whose hours students ask for, her hours, and the times already taken.
@@ -898,6 +899,8 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         if ((kind !== 'activity' && kind !== 'request' && kind !== 'message') || studentId !== user.id) throw new HttpError(403, 'forbidden', 'Only the teacher can do that.');
       } else if (kind === 'config') {
         if (studentId !== user.id) throw new HttpError(400, 'invalid', 'Settings belong to the teacher.'); // the teacher's own row
+      } else if (kind === 'contentreq') {
+        if (studentId !== user.id && !isAdmin) throw new HttpError(400, 'invalid', 'A request belongs to the teacher who made it.'); // the teacher's own row; the administrator answers it
       } else if (!(await studentExists(studentId))) throw new HttpError(404, 'not_found', 'Unknown student.');
       if (kind === 'student' && id !== `student-${studentId}`) throw new HttpError(400, 'invalid', 'A student has one settings row.'); // one row per student, so a stale ceiling can never shadow a newer one
       if (kind === 'student') {
@@ -911,6 +914,14 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       let rec: Record<string, unknown> = { ...(b.data as Record<string, unknown>), id, studentId };
       if (kind !== 'activity') rec.teacherId = user.id; // never trust the client's teacherId
       let messageEvent: 'sent' | 'read' | 'answered' | null = null;
+      let requestEvent: 'new' | 'changed' | 'answered' | null = null;
+      if (kind === 'contentreq') {
+        if (prev && str(prev.teacherId) !== studentId) throw new HttpError(404, 'not_found', 'Request not found.');
+        const out = requestWrite(prev as unknown as ContentRequest | null, b.data as Record<string, unknown>, { userId: user.id, isAdmin }, id, iso(now()));
+        if ('error' in out) throw new HttpError(out.error.startsWith('Only') || out.error.startsWith('This request belongs') ? 403 : 400, 'invalid', out.error);
+        rec = out.request as unknown as Record<string, unknown>;
+        requestEvent = out.event;
+      }
       if (kind === 'message') {
         // A message is written once; after that only "read" and the student's answer to a change can be added.
         if (prev && str(prev.studentId) !== studentId) throw new HttpError(404, 'not_found', 'Message not found.');
@@ -1016,6 +1027,14 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
           const to = m.from === 'student' || messageEvent === 'answered' ? (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher'")).map((r) => r.id) : [m.studentId];
           if (messageEvent === 'answered') await tell(to, n); else await notify(to, n);
         }
+      }
+      // A request for words reaches the administrators; their answer reaches the teacher who asked.
+      if (kind === 'contentreq' && requestEvent === 'new') {
+        const admins = (await db.query<{ id: string }>("select id from public.lwd_users where role = 'admin'")).map((r) => r.id).filter((x) => x !== user.id);
+        await tell(admins, { title: `${user.first_name} asks for a change to the words`, body: clip(rec.words || rec.note), url: '#/words', tag: `creq-${id}` });
+      }
+      if (kind === 'contentreq' && requestEvent === 'answered' && str(rec.teacherId) !== user.id) {
+        await tell([str(rec.teacherId)], { title: rec.status === 'done' ? 'Your words request is done' : rec.status === 'declined' ? 'Your words request was not done' : 'Your words request is open again', body: clip(rec.reply) || clip(rec.words || rec.note), url: '#/words', tag: `creq-${id}` });
       }
       // A new request reaches the teacher.
       if (kind === 'request' && !isTeacher && !prev) {

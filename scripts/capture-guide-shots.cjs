@@ -52,12 +52,12 @@ async function shot(p, name, opts = {}) { await clean(p); await p.waitForTimeout
   await p.getByTestId('material-analyse').click(); await p.waitForTimeout(1200);
   await p.getByTestId('material-questions').fill('¿Qué compró el lunes?'); await p.waitForTimeout(300);
   await shot(p, 't-material');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(900);
   if (await p.getByTestId('hw-mode-list').count()) { await p.getByTestId('hw-mode-list').click(); await p.waitForTimeout(300); }
   await p.locator('#hw-template').selectOption({ label: 'Written homework' }); await p.waitForTimeout(300);
   await p.locator('#hw-prompt').fill('Preséntate: de dónde eres y qué haces.'); await p.locator('#hw-minwords').fill('5'); await p.locator('#hw-title').fill('Written: present yourself');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   // Sam does the written homework and starts the material exercises
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-sam').click(); await p.waitForTimeout(1800);
   await p.goto(BASE + '#/student/homework'); await p.waitForTimeout(1500);

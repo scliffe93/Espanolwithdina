@@ -12,7 +12,7 @@ let clock = 0;
 beforeEach(async () => {
   const made = await createPgliteDb();
   clock = Date.UTC(2026, 11, 7, 9, 0);
-  handle = createHandler(made.db, argon2Hasher(hashwasm), { allowedOrigins: [ORIGIN], now: () => clock, teacherUsernames: ['Dina'] });
+  handle = createHandler(made.db, argon2Hasher(hashwasm), { allowedOrigins: [ORIGIN], now: () => clock, teacherUsernames: ['Dina'], adminUsernames: ['owner'] });
 });
 async function call(path: string, opts: { method?: string; body?: unknown; token?: string } = {}) {
   const headers: Record<string, string> = { 'content-type': 'application/json', origin: ORIGIN, 'x-forwarded-for': '203.0.113.7' };
@@ -107,6 +107,25 @@ describe('messages and updates', () => {
     const ns = (await list(dina.token, 'notice')).json.records as { title: string }[];
     expect(ns.map((n) => n.title)).toContain('Sam handed in homework');
     expect((await counts(dina.token)).json.notices).toBeGreaterThan(0);
+  });
+});
+
+describe('word requests', () => {
+  it('Dina asks for words, the owner marks it done, and each is told', async () => {
+    const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam');
+    const r = await put(dina.token, 'contentreq', 'creq-00000001', dina.id, { what: 'add-words', topicId: 'kitchen', words: 'el cuchillo – the knife', forStudentIds: [sam.id] });
+    expect(r.json.record).toMatchObject({ status: 'open', teacherId: dina.id, forStudentIds: [sam.id] });
+    expect((await put(sam.token, 'contentreq', 'creq-00000002', sam.id, { what: 'other', note: 'x' })).status).toBe(403); // students can't
+    expect((await list(sam.token, 'contentreq')).json.records).toEqual([]);
+    expect((await put(dina.token, 'contentreq', 'creq-00000001', dina.id, { status: 'done' })).status).toBe(403); // only the owner closes it
+    const owner = await register('owner', 'Owner');
+    expect((await list(owner.token, 'contentreq')).json.records).toHaveLength(1); // the owner sees everyone's
+    expect((await list(owner.token, 'notice')).json.records).toEqual([]); // asked before the owner had an account
+    const done = await put(owner.token, 'contentreq', 'creq-00000001', dina.id, { status: 'done', reply: 'Added the knife.' });
+    expect(done.json.record).toMatchObject({ status: 'done', reply: 'Added the knife.', teacherId: dina.id, words: 'el cuchillo – the knife' });
+    expect(((await list(dina.token, 'notice')).json.records as { title: string }[]).map((n) => n.title)).toContain('Your words request is done');
+    await put(dina.token, 'contentreq', 'creq-00000003', dina.id, { what: 'new-topic', words: 'At the doctor’s' });
+    expect(((await list(owner.token, 'notice')).json.records as { title: string }[])[0].title).toBe('Dina asks for a change to the words');
   });
 });
 

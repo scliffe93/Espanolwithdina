@@ -24,7 +24,7 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   ok(await p.getByTestId('above-ceiling').isVisible(), 'assignment form flags a tense above the ceiling');
   await p.locator('#hw-title').fill('Perfect tense practice (set by Dina)');
   await p.waitForTimeout(900); // let the sheet finish animating
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(2000);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(2000); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   const sheetText = (await p.locator('body').innerText());
   ok(!/Choose|Give the homework|Write the prompt|deadline/i.test(sheetText.slice(-600)) , 'no validation error after assigning');
   await p.screenshot({ path: OUT + '/level-assigned.png', fullPage: false });

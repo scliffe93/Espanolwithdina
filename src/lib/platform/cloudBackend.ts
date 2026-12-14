@@ -1,7 +1,7 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, type AiInput, type AiStatus, type TutorStatus, type TutorStudent, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport, keptMinLevel, type AnswerStatus, type LessonChange, type Message, type Notice, type Unread } from './backend';
+import { PlatformError, type AiInput, type AiStatus, type TutorStatus, type TutorStudent, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport, keptMinLevel, type AnswerStatus, type LessonChange, type Message, type Notice, type Unread, type ContentRequest } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
 import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
@@ -528,6 +528,19 @@ class CloudBackend implements PlatformBackend {
   }
   async markRead(what: { notices?: boolean; messages?: boolean; studentId?: string }) {
     await this.wrap(() => platformApi.updatesRead(this.token, what));
+  }
+
+  async contentRequests() {
+    this.assertTeacher();
+    const list = await this.fresh<ContentRequest>('contentreq');
+    return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async saveContentRequest(input: Partial<ContentRequest> & { id?: string }) {
+    this.assertTeacher();
+    const id = input.id ?? `creq-${uid()}`;
+    // A request is stored with the teacher who made it (the administrator answers it there).
+    const owner = input.id ? input.teacherId ?? this.actor.id : this.actor.id;
+    return this.put<ContentRequest>('contentreq', id, owner, { ...input, id } as ContentRequest);
   }
 }
 

@@ -155,10 +155,14 @@ export interface MarkedItem {
 export interface Correction {
   /** The student's words, quoted exactly. */
   quote: string;
-  /** What it should be. */
+  /** What it should be (empty for a highlight with no correction, such as "well done" in green). */
   correction: string;
   note?: string;
   category?: FocusTag;
+  /** The highlight colour the teacher chose (red when not set). */
+  colour?: import('./marking').HighlightColour;
+  /** An emoji the teacher put on it. */
+  emoji?: string;
 }
 
 /** The teacher's marking of one piece of homework. */
@@ -378,6 +382,7 @@ export interface PlatformData {
   requests?: LessonRequest[];
   messages?: import('../../../supabase/functions/_shared/messages').Message[];
   notices?: import('../../../supabase/functions/_shared/messages').Notice[];
+  contentRequests?: import('../../../supabase/functions/_shared/contentRequests').ContentRequest[];
 }
 
 /**

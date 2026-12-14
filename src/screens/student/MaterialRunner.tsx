@@ -91,6 +91,7 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
     const questions = results.current.length - scored.length;
     const forDina = `${questions} answer${questions === 1 ? '' : 's'} for Dina to mark`;
     const summary = scored.length ? `${correct}/${scored.length} correct${questions ? ` · ${forDina}` : ''}` : forDina;
+    if (readOnly) { setDone(summary); return; } // the teacher's preview: nothing is sent
     if (!backend) return;
     setBusy(true);
     setError(null);
@@ -108,6 +109,16 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
     }
   };
 
+  if (done && readOnly) {
+    return (
+      <section className="card mt-4 flex flex-col items-center gap-3 p-8 text-center" role="status" data-testid="hw-preview-done">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-azul text-white" aria-hidden><Icon name="eye" size={28} /></span>
+        <h2 className="font-display text-2xl font-semibold">End of the preview</h2>
+        <p className="max-w-md text-ink-soft">{done}. Nothing was sent: this is only what the student goes through.</p>
+        <button className="btn-ghost" onClick={() => { setDone(null); setStarted(false); }}>Back to the start</button>
+      </section>
+    );
+  }
   if (done) {
     return (
       <motion.section initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="card mt-4 flex flex-col items-center gap-3 p-8 text-center" role="status" data-testid="hw-submitted">
@@ -132,7 +143,7 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
     </section>
   );
 
-  if (readOnly || !started) {
+  if (!started) {
     return (
       <>
         {filesPanel}
@@ -160,7 +171,7 @@ export function MaterialRunner({ h, now, readOnly }: { h: Homework; now: number;
         )}
         <section className="card mt-4 p-5">
           <p className="text-ink-soft">{items.length} exercise{items.length === 1 ? '' : 's'}: {[...new Set(items.map((x) => MATERIAL_KIND_LABEL[x.kind].toLowerCase()))].join(', ')}. Each answer goes to Dina.</p>
-          {!readOnly && <button className="btn-primary mt-4" onClick={() => { results.current = []; setI(0); setStarted(true); }} data-testid={`hw-start-${h.id}`}><Icon name="play" size={18} filled /> {h.result ? 'Do it again' : 'Start'}</button>}
+          <button className="btn-primary mt-4" onClick={() => { results.current = []; setI(0); setStarted(true); }} data-testid={`hw-start-${h.id}`}><Icon name={readOnly ? 'eye' : 'play'} size={18} filled={!readOnly} /> {readOnly ? 'Try the exercises' : h.result ? 'Do it again' : 'Start'}</button>
         </section>
       </>
     );

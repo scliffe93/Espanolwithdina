@@ -4,7 +4,7 @@ import { ProgressRing, Sheet } from '../../components/ui';
 import { CATEGORY_LABEL, CATEGORY_TIP, spellingSlip } from '../../lib/answer';
 import { usePlatform } from '../../lib/platform/context';
 import { describeActivity } from '../../lib/platform/homework';
-import { markLabel, segmentsWithCorrections } from '../../lib/platform/marking';
+import { HIGHLIGHTS, HIGHLIGHT_ORDER, MARK_EMOJIS, colourOf, insertAt, markLabel, segmentsWithCorrections } from '../../lib/platform/marking';
 import { fmtDateTime, relative, utcIsoToZoned, zonedToUtcIso } from '../../lib/platform/time';
 import { FOCUS_TAG_LABEL, HOMEWORK_KIND_LABEL, type Correction, type FocusTag, type Homework, type MarkedItem, type Person } from '../../lib/platform/types';
 import { useStore } from '../../lib/store';
@@ -64,7 +64,8 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
   const [openNote, setOpenNote] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [corrections, setCorrections] = useState<Correction[]>([]);
-  const [draft, setDraft] = useState<Correction>({ quote: '', correction: '', note: '', category: undefined });
+  const [draft, setDraft] = useState<Correction>({ quote: '', correction: '', note: '', category: undefined, colour: 'red' });
+  const feedbackRef = useRef<HTMLTextAreaElement>(null);
   const textRef = useRef<HTMLQuoteElement>(null);
 
   useEffect(() => {
@@ -84,7 +85,7 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
     setOpenNote(null);
     setExpanded(null);
     setCorrections(m?.corrections ?? []);
-    setDraft({ quote: '', correction: '', note: '', category: undefined });
+    setDraft({ quote: '', correction: '', note: '', category: undefined, colour: 'red' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [homework?.id]);
 
@@ -134,11 +135,19 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
     else setError('Select some of the student’s words first, then press “Use selection”.');
   };
   const addCorrection = () => {
-    if (!draft.quote.trim() || !draft.correction.trim()) return setError('A correction needs the student’s words and what they should be.');
+    if (!draft.quote.trim()) return setError('Select or type the student’s words first.');
+    if (!draft.correction.trim() && !draft.note?.trim() && !draft.emoji && draft.colour !== 'green') return setError('Add what it should be, a note or an emoji, or choose green for “well done”.');
     if (h?.result?.text && !h.result.text.toLowerCase().includes(draft.quote.trim().toLowerCase())) return setError('Those words are not in the student’s answer. Copy them exactly.');
     setError(null);
-    setCorrections((c) => [...c, { quote: draft.quote.trim(), correction: draft.correction.trim(), ...(draft.note?.trim() ? { note: draft.note.trim() } : {}), ...(draft.category ? { category: draft.category } : {}) }]);
-    setDraft({ quote: '', correction: '', note: '', category: undefined });
+    setCorrections((c) => [...c, { quote: draft.quote.trim(), correction: draft.correction.trim(), ...(draft.note?.trim() ? { note: draft.note.trim() } : {}), ...(draft.category ? { category: draft.category } : {}), ...(draft.colour ? { colour: draft.colour } : {}), ...(draft.emoji ? { emoji: draft.emoji } : {}) }]);
+    setDraft((d) => ({ quote: '', correction: '', note: '', category: undefined, colour: d.colour }));
+  };
+  /** An emoji into the feedback, where the caret is. */
+  const addEmoji = (e: string) => {
+    const el = feedbackRef.current;
+    const next = insertAt(feedback, e, el?.selectionStart, el?.selectionEnd);
+    setFeedback(next.value);
+    requestAnimationFrame(() => { if (el) { el.focus(); el.setSelectionRange(next.caret, next.caret); } });
   };
 
   const tone = h ? toneFor(people, h.studentId) : null;
@@ -204,16 +213,18 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
               {r.text && (
                 <>
                   <blockquote ref={textRef} className="mt-3 whitespace-pre-wrap rounded-xl bg-cream-100 p-3 text-[15px] leading-relaxed" lang="es" data-testid="rv-text">
-                    {segmentsWithCorrections(r.text, corrections).map((s, i) => s.correction ? <mark key={i} className="rounded bg-terracotta-50 px-0.5 text-terracotta-dark underline decoration-terracotta decoration-wavy" title={`→ ${s.correction.correction}`}>{s.text}</mark> : <span key={i}>{s.text}</span>)}
+                    {segmentsWithCorrections(r.text, corrections).map((s, i) => s.correction ? <mark key={i} className={`rounded px-0.5 underline decoration-wavy ${HIGHLIGHTS[colourOf(s.correction)].mark}`} title={s.correction.correction ? `→ ${s.correction.correction}` : HIGHLIGHTS[colourOf(s.correction)].label} data-colour={colourOf(s.correction)}>{s.text}{s.correction.emoji && <sup className="ml-0.5 no-underline">{s.correction.emoji}</sup>}</mark> : <span key={i}>{s.text}</span>)}
                   </blockquote>
                   <div className="mt-3 rounded-xl bg-cream-50 p-3 ring-1 ring-ink/5" data-testid="rv-corrections">
-                    <p className="eyebrow mb-2 !text-[10px]">Corrections · {corrections.length}</p>
+                    <p className="eyebrow mb-2 !text-[10px]">Corrections and highlights · {corrections.length}</p>
                     {corrections.length > 0 && (
                       <ul className="mb-3 grid gap-1.5 text-sm">
                         {corrections.map((c, i) => (
                           <li key={i} className="flex flex-wrap items-baseline gap-x-2 rounded-lg bg-white px-2.5 py-1.5 ring-1 ring-ink/5">
-                            <span lang="es" className="text-terracotta-dark line-through decoration-terracotta/60">{c.quote}</span>
-                            <span lang="es" className="font-semibold text-olive">{c.correction}</span>
+                            <span className={`h-3 w-3 shrink-0 self-center rounded-full ${HIGHLIGHTS[colourOf(c)].swatch}`} title={HIGHLIGHTS[colourOf(c)].label} />
+                            <span lang="es" className={c.correction ? 'text-terracotta-dark line-through decoration-terracotta/60' : 'font-medium'}>{c.quote}</span>
+                            {c.correction && <span lang="es" className="font-semibold text-olive">{c.correction}</span>}
+                            {c.emoji && <span aria-label="emoji">{c.emoji}</span>}
                             {c.category && <span className="text-xs text-ink-mute">{FOCUS_TAG_LABEL[c.category]}</span>}
                             {c.note && <span className="w-full text-xs text-ink-soft">{c.note}</span>}
                             <button type="button" className="ml-auto text-xs text-ink-mute hover:text-ink" aria-label={`Remove correction of ${c.quote}`} onClick={() => setCorrections((cs) => cs.filter((_, k) => k !== i))}><Icon name="x" size={12} /></button>
@@ -225,7 +236,7 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
                       <label className="grid gap-1 text-xs font-medium">The student wrote
                         <div className="flex gap-1"><input lang="es" className="input !py-1.5 text-sm" value={draft.quote} onChange={(e) => setDraft((d) => ({ ...d, quote: e.target.value }))} placeholder="estoy de Londres" data-testid="rv-quote" /><button type="button" className="ctrl shrink-0 !px-2 !text-xs" onClick={useSelection} title="Fill in with the words you selected above">Use selection</button></div>
                       </label>
-                      <label className="grid gap-1 text-xs font-medium">It should be
+                      <label className="grid gap-1 text-xs font-medium">It should be (leave empty for a highlight only)
                         <input lang="es" className="input !py-1.5 text-sm" value={draft.correction} onChange={(e) => setDraft((d) => ({ ...d, correction: e.target.value }))} placeholder="soy de Londres" data-testid="rv-correction" />
                       </label>
                       <label className="grid gap-1 text-xs font-medium">Why (optional)
@@ -238,7 +249,21 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
                         </select>
                       </label>
                     </div>
-                    <button type="button" className="btn-soft mt-2 !py-1.5 !text-sm" onClick={addCorrection} data-testid="rv-add-correction"><Icon name="plus" size={14} /> Add correction</button>
+                    <div className="mt-2 grid gap-2" data-testid="rv-style">
+                      <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Highlight colour">
+                        <span className="mr-1 text-xs font-medium">Colour</span>
+                        {HIGHLIGHT_ORDER.map((k) => (
+                          <button key={k} type="button" role="radio" aria-checked={draft.colour === k} onClick={() => setDraft((d) => ({ ...d, colour: k }))} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 ${draft.colour === k ? 'bg-white font-semibold ring-ink/50' : 'ring-ink/10'}`} data-testid={`rv-colour-${k}`}>
+                            <span className={`h-3 w-3 rounded-full ${HIGHLIGHTS[k].swatch}`} /> {HIGHLIGHTS[k].label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Emoji">
+                        <span className="mr-1 text-xs font-medium">Emoji</span>
+                        {MARK_EMOJIS.map((e) => <button key={e} type="button" role="radio" aria-checked={draft.emoji === e} onClick={() => setDraft((d) => ({ ...d, emoji: d.emoji === e ? undefined : e }))} className={`grid h-8 w-8 place-items-center rounded-lg text-lg ${draft.emoji === e ? 'bg-white ring-2 ring-ink/50' : 'hover:bg-white'}`} data-testid="rv-emoji">{e}</button>)}
+                      </div>
+                    </div>
+                    <button type="button" className="btn-soft mt-2 !py-1.5 !text-sm" onClick={addCorrection} data-testid="rv-add-correction"><Icon name="plus" size={14} /> {draft.correction.trim() ? 'Add correction' : 'Add highlight'}</button>
                   </div>
                 </>
               )}
@@ -318,7 +343,10 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
               </div>
             )}
             <Field id="rv-feedback" label={h.status === 'reviewed' ? 'Edit your feedback' : `Feedback for ${name}`} hint={h.status === 'assigned' ? 'You can leave feedback before they submit — it still marks the homework as reviewed.' : 'Corrections, praise, what to do next.'}>
-              <textarea id="rv-feedback" aria-describedby="rv-feedback-hint" className="input min-h-[96px]" value={feedback} onChange={(e) => setFeedback(e.target.value)} maxLength={1500} placeholder="¡Muy bien! …" />
+              <textarea ref={feedbackRef} id="rv-feedback" aria-describedby="rv-feedback-hint" className="input min-h-[96px]" value={feedback} onChange={(e) => setFeedback(e.target.value)} maxLength={1500} placeholder="¡Muy bien! …" />
+              <div className="mt-1 flex flex-wrap gap-0.5" aria-label="Add an emoji to your feedback" data-testid="rv-feedback-emojis">
+                {MARK_EMOJIS.map((e) => <button key={e} type="button" className="grid h-8 w-8 place-items-center rounded-lg text-lg hover:bg-white" onClick={() => addEmoji(e)} aria-label={`Add ${e}`}>{e}</button>)}
+              </div>
             </Field>
             <ErrorText error={error} />
             <div className="flex flex-wrap items-center gap-2">

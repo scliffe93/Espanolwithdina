@@ -57,7 +57,7 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   ok(await p.getByText('can’t be used').count() > 0, 'a file the app cannot take is refused with a reason');
   ok((await p.locator('#hw-title').inputValue()) === 'Ejercicios', 'the title comes from the questions file');
   await p.screenshot({ path: OUT + '/own-3-form.png', fullPage: true });
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   ok(!(await p.getByTestId('hw-mode-back').count()), 'assigned and the sheet closed');
   await p.getByText('Homework', { exact: true }).last().click(); await p.waitForTimeout(800);
   ok(await p.getByTestId('teach-learning-bank').getByText('Los pronombres.pdf').count() > 0, 'Dina sees the explanation in Sam’s learning bank');
@@ -68,7 +68,7 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   await p.getByTestId('hw-learning-input').setInputFiles({ name: 'Ser y estar.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') }); await p.waitForTimeout(700);
   ok(!(await p.locator('#hw-due-date').count()), 'with learning only there is no deadline to set');
   ok(/learning bank/.test(await p.getByTestId('hw-assign-submit').innerText()), 'the button says it goes to the learning bank');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1500);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1500); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   ok((await p.getByTestId('teach-learning-bank').getByTestId('file-card').count()) === 2, 'the bank now holds two items');
 
   // Straight into the bank from the student's page: a Word file and a JPEG whose type the device does not give.
@@ -115,14 +115,14 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   ok((await p.getByTestId('ai-item').count()) === 3, 'it reads the upload by itself and lists three questions');
   ok((await p.locator('#hw-title').inputValue()) === 'Preguntas' && (await p.locator('#hw-instructions').inputValue()).length > 10, 'it fills the title and the instructions');
   ok(await p.getByTestId('ai-notes').isVisible(), 'it lists what to check');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(600);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(600); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   ok(/Question 1 has no answer yet/.test(await p.getByRole('alert').last().innerText()), 'a gap with no answer cannot be assigned');
   await p.getByTestId('ai-item-answer').nth(0).fill('Nosotros');
   await p.getByTestId('ai-item-answer').nth(1).fill('Él');
   // The third becomes a choice. A blank line is not an option, and the right answer must be one of the options.
   await p.getByLabel('Type of question 3').selectOption('choice'); await p.waitForTimeout(200);
   await p.getByTestId('ai-item-options').fill('Ellos\nNosotros\n');
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(500);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(500); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   ok(/Question 3: choose the right answer/.test(await p.getByRole('alert').last().innerText()), 'a choice with no right answer picked cannot be assigned');
   await p.getByTestId('ai-item-answer').nth(2).selectOption('Ellos');
   await p.getByTestId('ai-item-options').fill('Ellas\nNosotros\n'); await p.waitForTimeout(200);
@@ -141,7 +141,7 @@ const sheet = (title, body) => `<html><body style="font-family:sans-serif;paddin
   const frame = await p.getByTestId('student-preview-frame').boundingBox();
   ok(Math.round(frame.width) === 375, 'at the width of a phone');
   await p.getByTestId('student-preview').scrollIntoViewIfNeeded(); await p.screenshot({ path: OUT + '/own-7-ai.png', fullPage: true });
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   ok(!(await p.getByTestId('hw-mode-back').count()), 'assigned');
   // The teacher just uses it: no switch and no choice of students on her screen (those are the administrator's).
   await p.getByRole('button', { name: 'Assign homework' }).first().click(); await p.waitForTimeout(700);

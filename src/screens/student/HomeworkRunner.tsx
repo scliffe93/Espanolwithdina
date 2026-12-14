@@ -68,7 +68,7 @@ export function AccentBar({ target, value, onChange, disabled }: { target: React
   );
 }
 
-function Frame({ h, now, readOnly, children }: { h: Homework; now: number; readOnly: boolean; children: ReactNode }) {
+function Frame({ h, now, readOnly, studentName, children }: { h: Homework; now: number; readOnly: boolean; studentName?: string; children: ReactNode }) {
   return (
     <div className="mx-auto max-w-3xl" data-testid="homework-runner">
       <button className="ctrl mb-4" onClick={() => navigate(readOnly ? 'teach/homework' : 'student/homework')}><Icon name="arrowLeft" size={15} /> {readOnly ? 'Homework overview' : 'My homework'}</button>
@@ -81,7 +81,7 @@ function Frame({ h, now, readOnly, children }: { h: Homework; now: number; readO
         <div className="flex flex-wrap items-center gap-2"><DemoChip /><HomeworkStatus h={h} now={now} /></div>
       </div>
       <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-ink-mute"><Icon name="clock" size={14} /> Due {relative(h.dueAt, now)} · {fmtDateTime(h.dueAt)}</p>
-      {readOnly && <p className="mt-3 rounded-2xl bg-cream-100 px-4 py-3 text-sm text-ink-soft">You’re viewing this as the teacher. Only the student can submit it.</p>}
+      {readOnly && <p className="mt-3 rounded-2xl bg-azul-50 px-4 py-3 text-sm text-ink-soft" data-testid="hw-preview-note"><Icon name="eye" size={14} className="mr-1 inline" /><b className="text-ink">Preview:</b> this is what {studentName || 'the student'} sees. You can try it yourself; nothing you do here is sent or saved.</p>}
       {children}
     </div>
   );
@@ -392,7 +392,28 @@ function SpeakingRunner({ h, now, readOnly }: { h: Homework; now: number; readOn
 
 // ── Everything else launches the real activity ──────────────────
 
-function ActivityRunner({ h, now }: { h: Homework; now: number }) {
+/** The activity's own page without the homework link, so the teacher can try it without anything being handed in. */
+export function previewRoute(h: Homework): string {
+  const [path, q = ''] = homeworkRoute(h).split('?');
+  const params = new URLSearchParams(q);
+  params.delete('hw');
+  params.set('preview', '1');
+  return `${path}?${params.toString()}`;
+}
+
+function ActivityRunner({ h, now, readOnly }: { h: Homework; now: number; readOnly: boolean }) {
+  if (readOnly) {
+    return (
+      <>
+        <PromptCard h={h} />
+        <Previous h={h} now={now} />
+        <section className="card mt-4 p-5">
+          <p className="text-ink-soft">The student does this inside the app: <b className="text-ink">{describeActivity(h.activity)}</b>. Their result comes back to you when they finish.</p>
+          <button className="btn-primary mt-4" onClick={() => navigate(previewRoute(h))} data-testid={`hw-try-${h.id}`}><Icon name="play" size={18} filled /> Try it as the student</button>
+        </section>
+      </>
+    );
+  }
   return (
     <>
       <PromptCard h={h} />
@@ -408,6 +429,7 @@ function ActivityRunner({ h, now }: { h: Homework; now: number }) {
 export function HomeworkRunner({ id }: { id: string }) {
   const { me } = usePlatform();
   const { data, loading, error, reload } = usePlatformQuery((b) => b.homework(), [id]);
+  const people = usePlatformQuery((b) => b.people(), []);
   const now = Date.now();
   const h = data?.find((x) => x.id === id);
   const readOnly = me?.role === 'teacher' || me?.role === 'admin';
@@ -423,8 +445,8 @@ export function HomeworkRunner({ id }: { id: string }) {
   }
   const kind = h.activity.kind;
   return (
-    <Frame h={h} now={now} readOnly={readOnly}>
-      {kind === 'written' ? <WrittenRunner key={h.id} h={h} now={now} readOnly={readOnly} /> : kind === 'speaking' ? <SpeakingRunner key={h.id} h={h} now={now} readOnly={readOnly} /> : kind === 'material' ? <MaterialRunner key={h.id} h={h} now={now} readOnly={readOnly} /> : <ActivityRunner h={h} now={now} />}
+    <Frame h={h} now={now} readOnly={readOnly} studentName={people.data?.find((p) => p.id === h.studentId)?.firstName}>
+      {kind === 'written' ? <WrittenRunner key={h.id} h={h} now={now} readOnly={readOnly} /> : kind === 'speaking' ? <SpeakingRunner key={h.id} h={h} now={now} readOnly={readOnly} /> : kind === 'material' ? <MaterialRunner key={h.id} h={h} now={now} readOnly={readOnly} /> : <ActivityRunner h={h} now={now} readOnly={readOnly} />}
     </Frame>
   );
 }

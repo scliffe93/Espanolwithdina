@@ -55,7 +55,7 @@ const TXT = '1. ___ somos de Leeds.\n2. ___ es mi hermana.\n3. Escribe una frase
   await t.getByTestId('hw-preview-toggle').click(); await t.waitForTimeout(400);
   ok((await t.getByTestId('preview-item').count()) === 3, 'the student view shows them');
   await t.screenshot({ path: OUT + '/ai-cloud-1-teacher.png', fullPage: true });
-  await t.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await t.waitForTimeout(2500);
+  await t.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await t.waitForTimeout(2500); if (await t.getByTestId('hw-sent-done').count()) { await t.getByTestId('hw-sent-done').click(); await t.waitForTimeout(400); }
   ok(!(await t.getByTestId('hw-mode-back').count()), 'assigned to both students');
 
   // The administrator: the card and the switch.
@@ -73,7 +73,7 @@ const TXT = '1. ___ somos de Leeds.\n2. ___ es mi hermana.\n3. Escribe una frase
   await t.getByTestId('hw-questions-input').setInputFiles({ name: 'Mas preguntas.txt', mimeType: 'text/plain', buffer: Buffer.from(TXT, 'utf8') }); await t.waitForTimeout(3000);
   ok((await t.getByTestId('hw-questions-item').count()) === 1 && !(await t.getByTestId('ai-item').count()), 'an upload is stored but not read');
   ok((await api('platform/ai', undefined, d.token)).json.used === used0 + 1, 'and nothing more is counted');
-  await t.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await t.waitForTimeout(2500);
+  await t.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await t.waitForTimeout(2500); if (await t.getByTestId('hw-sent-done').count()) { await t.getByTestId('hw-sent-done').click(); await t.waitForTimeout(400); }
   ok(!(await t.getByTestId('hw-mode-back').count()), 'she can still assign her file as it is');
   await ad.getByTestId('admin-ai-switch').click(); await ad.waitForTimeout(900);
   ok(/· on/.test(await ad.getByTestId('admin-ai-state').innerText()), 'the administrator turns it back on');

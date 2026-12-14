@@ -33,7 +33,7 @@ Ahora vivo en un piso pequeño cerca del metro. Me gusta mucho el barrio.
   await p.getByTestId('material-regenerate').click(); await p.waitForTimeout(300);
   ok((await p.getByTestId('material-item').count()) >= 6, 'regenerate keeps a full set');
   await p.screenshot({ path: OUT + '/material-builder.png', fullPage: true });
-  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800);
+  await p.getByTestId('hw-assign-submit').click({ noWaitAfter: true }); await p.waitForTimeout(1800); if (await p.getByTestId('hw-sent-done').count()) { await p.getByTestId('hw-sent-done').click(); await p.waitForTimeout(400); }
   ok(!(await p.getByTestId('material-builder').count()), 'assigned and the sheet closed');
   // Sam does the exercises.
   await asActor(p, 'sam');

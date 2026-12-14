@@ -33,7 +33,7 @@ export function markedSlips(homework: Homework[], sinceIso: string): SlipSummary
   };
   for (const h of homework) {
     if (!h.result || h.result.completedAt < sinceIso) continue;
-    for (const c of h.marking?.corrections ?? []) add(c.category ?? null, `${c.quote} → ${c.correction}`);
+    for (const c of h.marking?.corrections ?? []) if (c.correction && c.colour !== 'green') add(c.category ?? null, `${c.quote} → ${c.correction}`);
     const overridden = new Map((h.marking?.items ?? []).map((m) => [m.index, m.ok]));
     (h.result.items ?? []).forEach((it, i) => {
       const ok = overridden.get(i) ?? it.correct;
@@ -84,4 +84,26 @@ export function verdictFor(h: Homework, index: number): boolean | undefined {
   if (!it) return undefined;
   const m = h.marking?.items?.find((x) => x.index === index);
   return m?.ok ?? it.correct;
+}
+
+// ── highlights: colours and emojis on the student's words ──
+export type HighlightColour = 'red' | 'yellow' | 'green' | 'blue' | 'purple';
+/** Each colour with what it means (shown to the student as a key) and its classes, written out so Tailwind keeps them. */
+export const HIGHLIGHTS: Record<HighlightColour, { label: string; mark: string; swatch: string }> = {
+  red: { label: 'Mistake', mark: 'bg-red-100 text-red-900 decoration-red-500', swatch: 'bg-red-400' },
+  yellow: { label: 'Look again', mark: 'bg-yellow-100 text-yellow-900 decoration-yellow-500', swatch: 'bg-yellow-300' },
+  green: { label: 'Well done', mark: 'bg-green-100 text-green-900 decoration-green-600', swatch: 'bg-green-400' },
+  blue: { label: 'A better word', mark: 'bg-blue-100 text-blue-900 decoration-blue-500', swatch: 'bg-blue-400' },
+  purple: { label: 'Accents and spelling', mark: 'bg-purple-100 text-purple-900 decoration-purple-500', swatch: 'bg-purple-400' },
+};
+export const HIGHLIGHT_ORDER: HighlightColour[] = ['red', 'yellow', 'green', 'blue', 'purple'];
+export const MARK_EMOJIS = ['👍', '⭐', '🎉', '👏', '💪', '😊', '🔥', '❤️', '🤔', '❗', '✅', '👀'];
+/** A correction's colour: the teacher's choice, or red for a correction and yellow for a note without one. */
+export const colourOf = (c: Correction): HighlightColour => (c.colour && c.colour in HIGHLIGHTS ? c.colour : c.correction ? 'red' : 'yellow');
+/** The colours used in a marking, in the key's order, for the key under the text. */
+export const coloursUsed = (cs: Correction[]): HighlightColour[] => HIGHLIGHT_ORDER.filter((k) => cs.some((c) => colourOf(c) === k));
+/** Inserts text at the caret of a text field (or at the end), returning the new value and where the caret goes. */
+export function insertAt(value: string, add: string, start?: number | null, end?: number | null): { value: string; caret: number } {
+  const s = start ?? value.length, e = end ?? s;
+  return { value: value.slice(0, s) + add + value.slice(e), caret: s + add.length };
 }
