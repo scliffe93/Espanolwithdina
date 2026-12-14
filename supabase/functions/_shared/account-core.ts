@@ -23,6 +23,7 @@ import { followUpFor, levelRangeProblem, type AdaptHomework } from './adapt.ts';
 import { PUSH_HOSTS, sendPush, validEndpoint, type VapidKeys } from './webpush.ts';
 import { lessonBrief, streakOf, type BriefDay, type BriefHomework } from './brief.ts';
 import { checkBlock, cleanPlan, emptyWork, studentView, workId, type LessonPlan, type LessonWork } from './lesson.ts';
+import { NOTICES_KEPT, changeNotice, messageNotice, messageWrite, teacherNotice, type Message } from './messages.ts';
 import { MAX_PENDING_REQUESTS, cleanAvailability, freeSlots, freeWindows, isFreeSlot, isFreeTime, requestDetails, type Busy } from './availability.ts';
 
 export interface Db {
@@ -238,6 +239,21 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         else if (status >= 200 && status < 300) await db.query('update public.lwd_push set last_ok_at = $2 where endpoint_hash = $1', [sub.endpoint_hash, iso(now())]);
       }));
     } catch { /* never let a notification break the request */ }
+  }
+  /**
+   * A change someone should know about: it goes into their "Updates" (the red dot in the app) and to their phone.
+   * An unread update with the same tag is replaced, as the phone replaces a notification with the same tag.
+   */
+  async function tell(userIds: string[], message: { title: string; body: string; url: string; tag: string }): Promise<void> {
+    const ids = [...new Set(userIds.filter(Boolean))];
+    for (const uid of ids) {
+      try {
+        await db.query("delete from public.lwd_platform where kind = 'notice' and student_id = $1 and data->>'tag' = $2 and data->>'readAt' is null", [uid, message.tag]);
+        const id = `ntc-${crypto.randomUUID()}`, at = iso(now());
+        await db.query("insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ($1, 'notice', null, $2, $3::jsonb, $4)", [id, uid, JSON.stringify({ id, userId: uid, ...message, createdAt: at }), at]);
+      } catch (e) { console.error('notice failed', e); } // never let an update break the request
+    }
+    await notify(ids, message);
   }
   const clip = (v: unknown, n = 90) => { const t = (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
@@ -559,7 +575,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     // may only log activity or submit homework); the teacher reads all and writes all.
     const isAdmin = user.role === 'admin';
     const isTeacher = user.role === 'teacher' || isAdmin; // the admin can do everything the teacher can
-    const KINDS = ['booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource', 'request'];
+    const KINDS = ['booking', 'homework', 'feedback', 'activity', 'invoice', 'config', 'credit', 'student', 'lesson', 'lessonwork', 'resource', 'request', 'message', 'notice'];
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const parseRow = (r: { data: unknown }) => (typeof r.data === 'string' ? JSON.parse(r.data) : r.data) as Record<string, unknown>;
     // Lesson requests: the teacher whose hours students ask for, her hours, and the times already taken.
@@ -856,7 +872,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       if (sid && !UUID.test(sid)) throw new HttpError(400, 'invalid', 'Bad student id.');
       const params: unknown[] = [kind];
       let where = 'kind = $1';
-      if (!isTeacher) { params.push(user.id); where += ` and student_id = $${params.length}`; }
+      if (!isTeacher || kind === 'notice') { params.push(user.id); where += ` and student_id = $${params.length}`; }
       else if (sid) { params.push(sid); where += ` and student_id = $${params.length}`; }
       const rows = await db.query<{ data: unknown }>(`select data from public.lwd_platform where ${where} order by updated_at desc limit 2000`, params);
       if (kind === 'lesson' && !isTeacher) {
@@ -877,8 +893,9 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       if (!UUID.test(studentId)) throw new HttpError(400, 'invalid', 'Bad student id.');
       if (!b.data || typeof b.data !== 'object' || Array.isArray(b.data)) throw new HttpError(400, 'invalid', 'Missing record data.');
       if (kind === 'lessonwork') throw new HttpError(403, 'forbidden', 'Answers are recorded by the lesson itself.');
+      if (kind === 'notice') throw new HttpError(403, 'forbidden', 'Updates are written by the app itself.');
       if (!isTeacher) {
-        if ((kind !== 'activity' && kind !== 'request') || studentId !== user.id) throw new HttpError(403, 'forbidden', 'Only the teacher can do that.');
+        if ((kind !== 'activity' && kind !== 'request' && kind !== 'message') || studentId !== user.id) throw new HttpError(403, 'forbidden', 'Only the teacher can do that.');
       } else if (kind === 'config') {
         if (studentId !== user.id) throw new HttpError(400, 'invalid', 'Settings belong to the teacher.'); // the teacher's own row
       } else if (!(await studentExists(studentId))) throw new HttpError(404, 'not_found', 'Unknown student.');
@@ -893,6 +910,17 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const prev = before[0] ? parseRow(before[0]) : null;
       let rec: Record<string, unknown> = { ...(b.data as Record<string, unknown>), id, studentId };
       if (kind !== 'activity') rec.teacherId = user.id; // never trust the client's teacherId
+      let messageEvent: 'sent' | 'read' | 'answered' | null = null;
+      if (kind === 'message') {
+        // A message is written once; after that only "read" and the student's answer to a change can be added.
+        if (prev && str(prev.studentId) !== studentId) throw new HttpError(404, 'not_found', 'Message not found.');
+        const teacherId = prev ? str(prev.teacherId) : isTeacher ? user.id : await mainTeacher();
+        if (!teacherId) throw new HttpError(400, 'invalid', 'There is no teacher to write to yet.');
+        const out = messageWrite(prev as unknown as Message | null, b.data as Record<string, unknown>, { isTeacher }, { id, studentId, teacherId }, iso(now()));
+        if ('error' in out) throw new HttpError(400, 'invalid', out.error);
+        rec = out.message as unknown as Record<string, unknown>;
+        messageEvent = out.event;
+      }
       if (kind === 'request') {
         // A student asks for one of the free slots, or cancels a request still waiting; the teacher accepts or declines.
         const teacherId = isTeacher ? user.id : await mainTeacher();
@@ -962,70 +990,69 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         [id, kind, isTeacher ? user.id : null, studentId, JSON.stringify(rec), iso(now())],
       );
       if (!rows[0]) throw new HttpError(409, 'conflict', 'That record id is already used for something else.');
-      // Tell the student's phone about what the teacher just did (only real changes, never the student's own actions).
-      if (isTeacher && studentId !== user.id) {
+      // Tell the student about what the teacher just did (only real changes, never the student's own actions).
+      if (isTeacher && studentId !== user.id && kind !== 'message') {
         const from = user.first_name;
-        let msg: { title: string; body: string; url: string; tag: string } | null = null;
-        if (kind === 'homework') {
-          const title = clip((rec.activity as Record<string, unknown> | undefined)?.title) || 'Open the app to see it.';
-          if (!prev) {
-            // A weekly plan arrives as several items at once: one notification, not one per item.
-            const bucket = `push:hw:${studentId}`;
-            if ((await failures(bucket, MIN)) === 0) {
-              await db.query('insert into public.lwd_attempts (bucket, at) values ($1, $2)', [bucket, iso(now())]);
-              msg = { title: `New homework from ${from}`, body: rec.plan ? 'Your plan for the week is ready.' : title, url: '#/student/homework', tag: 'hw-new' };
-            }
-          }
-          else if (rec.status === 'reviewed' && prev.status !== 'reviewed') msg = { title: `${from} has marked your homework`, body: title, url: '#/student/homework', tag: `hw-${id}` };
-        } else if (kind === 'resource' && !prev) {
-          // Several files shared at once: one notification.
-          const bucket = `push:res:${studentId}`;
-          if ((await failures(bucket, MIN)) === 0) {
-            await db.query('insert into public.lwd_attempts (bucket, at) values ($1, $2)', [bucket, iso(now())]);
-            msg = { title: `New learning from ${from}`, body: `${clip(rec.title)}. It stays in your learning bank.`, url: '#/student/learning', tag: 'res-new' };
-          }
-        } else if (kind === 'feedback' && !prev) {
-          msg = { title: `New feedback from ${from}`, body: clip(rec.body) || 'Open the app to read it.', url: '#/student/feedback', tag: `fb-${id}` };
-        } else if (kind === 'booking') {
-          if (movedFrom) {
-            // Moved to another student: the new one is told it is booked, the old one that it is no longer theirs.
-            if (rec.status === 'scheduled') msg = { title: `Lesson booked with ${from}`, body: 'Open the app to see the day and time.', url: '#/student', tag: `bk-${id}` };
-            if (prev?.status === 'scheduled') await notify([movedFrom], { title: 'Lesson cancelled', body: `${from} has cancelled a lesson. Open the app for details.`, url: '#/student', tag: `bk-${id}` });
-          } else if (rec.status === 'scheduled' && !prev) msg = { title: `Lesson booked with ${from}`, body: 'Open the app to see the day and time.', url: '#/student', tag: `bk-${id}` };
-          else if (prev && prev.status === 'scheduled' && rec.status === 'cancelled') msg = { title: 'Lesson cancelled', body: `${from} has cancelled a lesson. Open the app for details.`, url: '#/student', tag: `bk-${id}` };
-          else if (prev && rec.status === 'scheduled' && prev.startsAt !== rec.startsAt) msg = { title: 'Lesson moved', body: `${from} has changed the time of a lesson. Open the app to see the new time.`, url: '#/student', tag: `bk-${id}` };
-        } else if (kind === 'invoice') {
-          const number = clip(rec.number, 30) || 'Invoice';
-          if (rec.status === 'sent' && (!prev || prev.status === 'draft')) msg = { title: `New invoice from ${from}`, body: `${number}. Open the app to see the amount and how to pay.`, url: '#/student/invoices', tag: `inv-${id}` };
-          else if (rec.status === 'paid' && prev && prev.status !== 'paid') msg = { title: 'Payment received', body: `${from} has marked ${number} as paid. Thank you.`, url: '#/student/invoices', tag: `inv-${id}` };
-        } else if (kind === 'lesson') {
-          const was = (prev?.live as { on?: boolean } | undefined)?.on === true, is = (rec.live as { on?: boolean }).on === true;
-          if (is && !was) msg = { title: `${from} has opened your lesson`, body: `${clip(rec.title)}. Tap to join on this device.`, url: `#/student/room/${id}`, tag: `lesson-${id}` };
-        } else if (kind === 'request') {
-          if (rec.status === 'declined' && prev?.status === 'pending') {
-            msg = prev.moveOf
-              ? { title: 'Time change not possible', body: clip(rec.reply) || `${from} can’t move your lesson to that time, so it stays as booked.`, url: '#/student/calendar', tag: `req-${id}` }
-              : { title: 'Lesson request declined', body: clip(rec.reply) || `${from} can’t do that time. Open the app to choose another.`, url: '#/student', tag: `req-${id}` };
-          }
-        } else if (kind === 'student') {
-          const had = new Set(Array.isArray(prev?.unlocked) ? (prev!.unlocked as unknown[]) : []);
-          const added = rec.stepped === true && Array.isArray(rec.unlocked) ? (rec.unlocked as unknown[]).filter((x) => !had.has(x)) : [];
-          if (added.length && prev?.stepped === true) {
-            const verbs = added.some((x) => String(x).startsWith('verbs-')), words = added.some((x) => !String(x).startsWith('verbs-'));
-            msg = { title: verbs && words ? 'New verbs and words unlocked' : verbs ? 'New verbs unlocked' : 'New words unlocked', body: `${from} has released more for you to practise.`, url: verbs ? '#/verbs' : '#/review', tag: 'release' };
-          }
+        let msg = movedFrom ? null : changeNotice(kind, prev, rec, from);
+        if (movedFrom) {
+          // Moved to another student: the new one is told it is booked, the old one that it is no longer theirs.
+          if (rec.status === 'scheduled') msg = changeNotice('booking', null, rec, from);
+          if (prev?.status === 'scheduled') await tell([movedFrom], changeNotice('booking', prev, { ...prev, status: 'cancelled' }, from)!);
         }
-        if (msg) await notify([studentId], msg);
+        if (msg && !prev && (kind === 'homework' || kind === 'resource')) {
+          // A weekly plan, or several files, arrive as several rows at once: one notification, not one per row.
+          const bucket = `push:${kind === 'homework' ? 'hw' : 'res'}:${studentId}`;
+          if ((await failures(bucket, MIN)) === 0) await db.query('insert into public.lwd_attempts (bucket, at) values ($1, $2)', [bucket, iso(now())]);
+          else msg = null;
+        }
+        if (msg) await tell([studentId], msg);
       }
-      // A new request reaches the teacher's phone.
+      // A message reaches the other person's phone (it shows in their Messages, so it is not added to Updates);
+      // a student's answer to a change is an update for the teacher.
+      if (kind === 'message' && messageEvent) {
+        const m = rec as unknown as Message;
+        const n = messageNotice(m, messageEvent, user.first_name);
+        if (n) {
+          const to = m.from === 'student' || messageEvent === 'answered' ? (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher'")).map((r) => r.id) : [m.studentId];
+          if (messageEvent === 'answered') await tell(to, n); else await notify(to, n);
+        }
+      }
+      // A new request reaches the teacher.
       if (kind === 'request' && !isTeacher && !prev) {
         const teachers = (await db.query<{ id: string }>("select id from public.lwd_users where role = 'teacher'")).map((r) => r.id);
         const tz = (await availabilityOf(str(rec.teacherId))).tz;
         const fmt = (at: unknown) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(str(at)));
-        if (rec.moveOf) await notify(teachers, { title: `${user.first_name} asks to move a lesson`, body: `From ${fmt(rec.fromStartsAt)} to ${fmt(rec.startsAt)}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
-        else await notify(teachers, { title: `Lesson request from ${user.first_name}`, body: `${fmt(rec.startsAt)}, ${rec.format === 'in-person' ? `face to face (${clip(rec.location, 40)})` : 'online'}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` });
+        const n = teacherNotice('request', null, rec, user.first_name, fmt);
+        if (n) await tell(teachers, n);
       }
       return { status: 200, json: { record: rec } };
+    }
+
+    // ── the red dot: how many updates and messages are waiting, and marking them seen ──
+    const unreadMessages = (sid?: string) => isTeacher
+      ? db.query<{ student_id: string; n: number }>(`select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'student' and data->>'readAt' is null${sid ? ' and student_id = $1' : ''} group by student_id`, sid ? [sid] : [])
+      : db.query<{ student_id: string; n: number }>("select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'teacher' and data->>'readAt' is null and student_id = $1 group by student_id", [user.id]);
+    if (path === 'platform/updates' && method === 'GET') {
+      const notices = (await db.query<{ n: number }>("select count(*)::int as n from public.lwd_platform where kind = 'notice' and student_id = $1 and data->>'readAt' is null", [user.id]))[0]?.n ?? 0;
+      const per = await unreadMessages();
+      const byStudent = Object.fromEntries(per.map((r) => [r.student_id, Number(r.n)]));
+      return { status: 200, json: { notices: Number(notices), messages: per.reduce((t, r) => t + Number(r.n), 0), ...(isTeacher ? { byStudent } : {}) } };
+    }
+    if (path === 'platform/updates/read' && method === 'POST') {
+      // Updates: all of yours are marked seen. Messages: one conversation (the teacher names the student).
+      const b = await body(req);
+      const at = iso(now());
+      if (b.notices === true) {
+        await db.query("update public.lwd_platform set data = jsonb_set(data, '{readAt}', to_jsonb($2::text)) where kind = 'notice' and student_id = $1 and data->>'readAt' is null", [user.id, at]);
+        // Old updates go: the list is for what changed recently.
+        await db.query(`delete from public.lwd_platform where kind = 'notice' and student_id = $1 and (updated_at < $2 or id in (select id from public.lwd_platform where kind = 'notice' and student_id = $1 order by updated_at desc offset ${NOTICES_KEPT}))`, [user.id, iso(now() - 90 * 24 * 60 * MIN)]);
+      }
+      if (b.messages === true) {
+        const sid = isTeacher ? str(b.studentId) : user.id;
+        if (!UUID.test(sid)) throw new HttpError(400, 'invalid', 'Bad student id.');
+        await db.query("update public.lwd_platform set data = jsonb_set(data, '{readAt}', to_jsonb($3::text)) where kind = 'message' and student_id = $1 and data->>'from' = $2 and data->>'readAt' is null", [sid, isTeacher ? 'student' : 'teacher', at]);
+      }
+      return { status: 204 };
     }
 
     if (path === 'platform/homework/submit' && method === 'POST') {
@@ -1048,7 +1075,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         followUp = followUpFor(next as unknown as AdaptHomework, iso(now()), fid, { maxLevel });
         if (followUp) await db.query("insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ($1, 'homework', $2, $3, $4::jsonb, $5) on conflict (id) do nothing", [fid, followUp.teacherId, row.student_id, JSON.stringify(followUp), iso(now())]);
       }
-      if (!isTeacher && cur.status !== 'submitted' && cur.status !== 'reviewed') await notify([str(cur.teacherId)], { title: `${user.first_name} handed in homework`, body: clip((cur.activity as Record<string, unknown> | undefined)?.title) || 'Open the app to review it.', url: '#/teach/homework', tag: `sub-${str(b.id)}` });
+      if (!isTeacher && cur.status !== 'submitted' && cur.status !== 'reviewed') await tell([str(cur.teacherId)], { title: `${user.first_name} handed in homework`, body: clip((cur.activity as Record<string, unknown> | undefined)?.title) || 'Open the app to review it.', url: '#/teach/homework', tag: `sub-${str(b.id)}` });
       return { status: 200, json: { record: next, followUp } };
     }
 
@@ -1104,7 +1131,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const minWords = Number(b.minWords) > 0 ? Math.min(600, Math.floor(Number(b.minWords))) : undefined;
       const rec = { id, studentId: user.id, teacherId: teacher[0].id, activity: { kind: 'written', title, prompt, ...(minWords ? { minWords } : {}) }, instructions: '', assignedAt: iso(now()), dueAt: iso(now()), status: 'submitted', selfSet: true, result: { completedAt: iso(now()), text, summary: `${text.split(/\s+/).filter(Boolean).length} words` } };
       await db.query("insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ($1, 'homework', $2, $3, $4::jsonb, $5)", [id, teacher[0].id, user.id, JSON.stringify(rec), iso(now())]);
-      await notify([teacher[0].id], { title: `${user.first_name} sent you some writing`, body: clip(title) || 'Open the app to mark it.', url: '#/teach/homework', tag: `sub-${id}` });
+      await tell([teacher[0].id], { title: `${user.first_name} sent you some writing`, body: clip(title) || 'Open the app to mark it.', url: '#/teach/homework', tag: `sub-${id}` });
       return { status: 201, json: { record: rec } };
     }
 
@@ -1120,7 +1147,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const pm = str(b.method).trim().slice(0, 40), note = str(b.note).trim().slice(0, 200);
       const next = { ...cur, paymentReported: { at: iso(now()), ...(pm ? { method: pm } : {}), ...(note ? { note } : {}) }, updatedAt: iso(now()) };
       await db.query('update public.lwd_platform set data = $2::jsonb, updated_at = $3 where id = $1', [str(b.id), JSON.stringify(next), iso(now())]);
-      if (!cur.paymentReported) await notify([str(cur.teacherId)], { title: `${user.first_name} says an invoice is paid`, body: `${clip(cur.number, 30) || 'Invoice'}${pm ? ` · ${pm}` : ''}. Open the app to confirm it.`, url: '#/teach/invoices', tag: `inv-${str(b.id)}` });
+      if (!cur.paymentReported) await tell([str(cur.teacherId)], { title: `${user.first_name} says an invoice is paid`, body: `${clip(cur.number, 30) || 'Invoice'}${pm ? ` · ${pm}` : ''}. Open the app to confirm it.`, url: '#/teach/invoices', tag: `inv-${str(b.id)}` });
       return { status: 200, json: { record: next } };
     }
 

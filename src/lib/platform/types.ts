@@ -376,6 +376,8 @@ export interface PlatformData {
   lessonWork?: LessonWork[];
   resources?: Resource[];
   requests?: LessonRequest[];
+  messages?: import('../../../supabase/functions/_shared/messages').Message[];
+  notices?: import('../../../supabase/functions/_shared/messages').Notice[];
 }
 
 /**

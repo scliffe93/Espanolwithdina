@@ -1,7 +1,7 @@
 import type { AppState } from '../../types';
 import { ApiError, platformApi, type PlatformKind, type Session } from '../cloud';
 import { migrate } from '../state';
-import { PlatformError, type AiInput, type AiStatus, type TutorStatus, type TutorStudent, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport, keptMinLevel } from './backend';
+import { PlatformError, type AiInput, type AiStatus, type TutorStatus, type TutorStudent, fileProblem, fileTitle, findOverlap, uid, validateBooking, type LessonInput, type LibraryInput, type LessonRequestInput, type PlatformBackend, type SlotsInfo, type StudentSettingsInput, keptSupport, keptMinLevel, type AnswerStatus, type LessonChange, type Message, type Notice, type Unread } from './backend';
 import type { ActivityEvent, ActivityType, Booking, BookingInput, Credit, Feedback, FeedbackKind, Homework, HomeworkActivity, HomeworkResult, Invoice, Marking, Person, StudentSettings, TeacherConfig, FileRef, Resource } from './types';
 import { settingsId } from './level';
 import type { LessonGroup, LessonPlan, LessonRequest, LessonWork, LibraryPlan, StudentGroup } from './types';
@@ -501,6 +501,33 @@ class CloudBackend implements PlatformBackend {
     const r = await this.wrap(() => platformApi.addStudent(this.token, input));
     this.cache.clear();
     return { user: r.user as Person, recoveryCode: r.recoveryCode, password: r.password };
+  }
+
+  // ── messages and updates: always read fresh, so a new message or change shows without a reload ──
+  private fresh<T>(kind: PlatformKind, studentId?: string) {
+    return this.wrap(async () => (await platformApi.records<T>(this.token, kind, studentId)).records);
+  }
+  async messages(opts: { studentId?: string } = {}) {
+    const list = await this.fresh<Message>('message', this.isTeacher() ? opts.studentId : undefined);
+    return [...list].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async sendMessage(input: { studentId?: string; body: string; about?: LessonChange; ask?: boolean }) {
+    const studentId = this.isTeacher() ? input.studentId ?? '' : this.actor.id;
+    if (!studentId) throw new PlatformError('invalid', 'Choose a student.');
+    return this.put<Message>('message', `msg-${uid()}`, studentId, { body: input.body, ...(input.about ? { about: input.about } : {}), ...(input.ask ? { ask: true } : {}) } as Message);
+  }
+  async answerMessage(id: string, status: AnswerStatus, note?: string) {
+    return this.put<Message>('message', id, this.actor.id, { answer: { status, ...(note ? { note } : {}) } } as unknown as Message);
+  }
+  async notices() {
+    const list = await this.fresh<Notice>('notice');
+    return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  async unread(): Promise<Unread> {
+    return this.wrap(() => platformApi.updates(this.token));
+  }
+  async markRead(what: { notices?: boolean; messages?: boolean; studentId?: string }) {
+    await this.wrap(() => platformApi.updatesRead(this.token, what));
   }
 }
 

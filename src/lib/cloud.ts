@@ -127,7 +127,7 @@ export const reportApi = {
 };
 
 export interface PlatformPerson { id: string; username: string; firstName: string; role: 'student' | 'teacher' | 'admin' }
-export type PlatformKind = 'booking' | 'homework' | 'feedback' | 'activity' | 'invoice' | 'config' | 'credit' | 'student' | 'lesson' | 'resource' | 'request';
+export type PlatformKind = 'booking' | 'homework' | 'feedback' | 'activity' | 'invoice' | 'config' | 'credit' | 'student' | 'lesson' | 'resource' | 'request' | 'message' | 'notice';
 
 /** Teaching platform endpoints (same Edge Function). Every call is scoped server-side to the signed-in person's role. */
 export const platformApi = {
@@ -149,6 +149,8 @@ export const platformApi = {
   newFile: (token: string, file: { name: string; mime: string; size: number }) => request<{ file: { id: string; name: string; mime: string; size: number }; uploadUrl: string }>('platform/files', { token, body: file }),
   fileUrl: (token: string, id: string) => request<{ url: string }>(`platform/files/${encodeURIComponent(id)}`, { token }),
   slots: <T>(token: string, moveOf?: string) => request<T>(moveOf ? `platform/slots?move=${encodeURIComponent(moveOf)}` : 'platform/slots', { token }),
+  updates: (token: string) => request<{ notices: number; messages: number; byStudent?: Record<string, number> }>('platform/updates', { token }),
+  updatesRead: (token: string, what: { notices?: boolean; messages?: boolean; studentId?: string }) => request<void>('platform/updates/read', { token, body: what }),
   remove: (token: string, id: string) => request<void>('platform/records/delete', { method: 'POST', token, body: { id } }),
   addStudent: (token: string, input: { username: string; firstName: string; password?: string }) => request<{ user: PlatformPerson; recoveryCode: string; password?: string }>('platform/students', { token, body: input }),
 };

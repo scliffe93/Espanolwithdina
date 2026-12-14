@@ -49,10 +49,15 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
   const [location, setLocation] = useState('');
   const [topic, setTopic] = useState('');
   const [notes, setNotes] = useState('');
+  // Telling the student about a change: on by default; the text follows the change until Dina edits it.
+  const [tell, setTell] = useState(true);
+  const [tellText, setTellText] = useState<string | null>(null);
+  const [ask, setAsk] = useState(true);
 
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setTell(true); setTellText(null); setAsk(true);
     if (booking) {
       const z = booking.tz || viewZone;
       const local = utcIsoToZoned(booking.startsAt, z);
@@ -94,6 +99,31 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
 
   const input: BookingInput = { studentId, startsAt, durationMin: duration, tz: zone, format, location: location.trim(), topic: topic.trim(), prepNotes: notes.trim() };
 
+  // ── a message to the student about the change (sent once the lesson is saved or cancelled) ──
+  const canTell = !!booking && booking.status === 'scheduled' && studentId === booking.studentId;
+  const studentName = booking ? nameOf(people, booking.studentId) : '';
+  const changes = booking ? [
+    duration !== booking.durationMin && `it is now ${duration} minutes`,
+    format !== booking.format && (format === 'online' ? 'it is now online' : 'it is now face to face'),
+    location.trim() !== booking.location && location.trim() && (format === 'online' ? 'there is a new meeting link' : `we meet at ${location.trim()}`),
+    topic.trim() !== booking.topic && topic.trim() && `the topic is now “${topic.trim()}”`,
+  ].filter(Boolean) as string[] : [];
+  const isMoved = !!booking && !!startsAt && startsAt !== booking.startsAt;
+  const tz = booking?.tz || zone;
+  const place = tz.split('/').pop()?.replace(/_/g, ' ') ?? tz;
+  const suggested = !booking ? '' : isMoved
+    ? `Hi ${studentName}, I’ve moved our lesson from ${fmtDateTime(booking.startsAt, tz)} to ${fmtDateTime(startsAt, tz)} (${place} time)${changes.length ? `, and ${changes.join(', ')}` : ''}. Does the new time work for you?`
+    : changes.length ? `Hi ${studentName}, a change to our lesson on ${fmtDateTime(booking.startsAt, tz)} (${place} time): ${changes.join(', ')}.` : '';
+  const message = tellText ?? suggested;
+  const tellStudent = async (saved: Booking, change: 'moved' | 'changed' | 'cancelled', body: string) => {
+    if (!backend || !booking || !body.trim()) return;
+    try {
+      await backend.sendMessage({ studentId: saved.studentId, body, about: { bookingId: saved.id, change, startsAt: saved.startsAt, ...(change === 'moved' ? { fromStartsAt: booking.startsAt } : {}), tz: saved.tz, topic: saved.topic }, ask: change === 'moved' && ask });
+    } catch (e) {
+      notify('The lesson is saved, but the message didn’t send', (e as Error).message);
+    }
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!backend) return;
@@ -102,6 +132,7 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
     if (format === 'online' && input.location && !isUrl(input.location)) return setError('The meeting link should be a full web address starting with https://');
     const saved = await run(() => (booking ? backend.updateBooking(booking.id, input) : backend.createBooking(input)), people, zone);
     if (saved) {
+      if (canTell && tell && (isMoved || changes.length || tellText?.trim())) await tellStudent(saved, isMoved ? 'moved' : 'changed', message);
       notify(booking ? (booking.studentId !== saved.studentId ? `Lesson moved to ${nameOf(people, saved.studentId)}` : 'Lesson updated') : 'Lesson booked', `${nameOf(people, saved.studentId)} · ${fmtDateTime(saved.startsAt, viewZone)}`);
       onSaved?.(saved);
       onClose();
@@ -112,6 +143,7 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
     if (!backend || !booking) return;
     const saved = await run(() => (status === 'cancelled' ? backend.cancelBooking(booking.id) : backend.updateBooking(booking.id, { status })), people, zone);
     if (saved) {
+      if (status === 'cancelled' && canTell && tell) await tellStudent(saved, 'cancelled', tellText?.trim() ? tellText : `Hi ${studentName}, I’m sorry, I have to cancel our lesson on ${fmtDateTime(booking.startsAt, booking.tz || zone)}.`);
       notify(title, saved.topic);
       onSaved?.(saved);
       onClose();
@@ -172,6 +204,25 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
             {zone !== viewZone && <span className="block">= {fmtDateTime(startsAt, viewZone)} in {zoneLabel(viewZone)}</span>}
             {moved && <span className="block text-terracotta-dark">Rescheduled from {fmtDateTime(booking.startsAt, booking.tz)} ({zoneLabel(booking.tz)}).</span>}
           </p>
+        )}
+        {canTell && (
+          <fieldset className="grid gap-2 rounded-2xl bg-white/70 p-3 ring-1 ring-ink/10" data-testid="tell-student">
+            <label className="flex items-center gap-2 font-semibold">
+              <input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} data-testid="tell-on" /> Send {studentName} a message about this
+            </label>
+            {tell && (
+              <>
+                <label htmlFor="bk-tell" className="sr-only">Message to {studentName}</label>
+                <textarea id="bk-tell" className="input min-h-[72px]" value={message} placeholder={`Change the lesson above, or write to ${studentName}. If you cancel, ${studentName} is told it is cancelled.`} onChange={(e) => setTellText(e.target.value)} maxLength={2000} data-testid="tell-text" />
+                {isMoved && (
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={ask} onChange={(e) => setAsk(e.target.checked)} data-testid="tell-ask" /> Ask {studentName} to accept or decline the new time
+                  </label>
+                )}
+                <p className="text-xs text-ink-mute">Sent when you save or cancel. It shows in {studentName}’s Messages{isMoved && ask ? ', and you are told when they answer' : ''}.</p>
+              </>
+            )}
+          </fieldset>
         )}
         <ErrorText error={error} />
         <div className="flex flex-wrap items-center gap-2">

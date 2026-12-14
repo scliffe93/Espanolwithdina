@@ -84,12 +84,24 @@ What is sent, all triggered on the server when the record is saved:
 
 - To the student: new homework (a weekly plan of several items is one notification), homework marked, new feedback, a lesson booked, moved or cancelled, new verb or word blocks released, a new invoice, and a payment confirmed.
 - To the teacher: a student handed in homework, or reported an invoice as paid.
+- Messages: each new message, and a student's answer to a lesson change. Everything above also goes into the person's Updates in the app.
 
 How it works: `src/lib/push.ts` subscribes the device and posts the subscription to `push/subscribe`; the server stores it in `lwd_push` (one row per device, removed on opt-out, log-out, account deletion, or when the push service reports it gone). `supabase/functions/_shared/webpush.ts` encrypts each message for the device (RFC 8291) and signs it with the server's VAPID key (RFC 8292) using WebCrypto only. `public/sw.js` shows the notification and opens the right screen when it is tapped. Only Apple, Google, Mozilla and Microsoft push hosts are accepted as endpoints.
 
 The VAPID key pair is created once by `scripts/supabase-setup.mjs` and stored as the `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` function secrets. Keep it: replacing it disconnects every device until each one turns notifications on again. Without the secrets the feature is simply off and the prompt stays hidden.
 
 Not included yet: timed reminders (for example "lesson tomorrow"), which need a scheduled job. Covered by `tests/webpush.test.ts` (including the RFC 8291 test vector), `tests/push-api.test.ts` and `scripts/push-e2e.cjs`.
+
+## Messages and updates (the red dot)
+
+A **Messages** page for the teacher and for students (menu item *Messages · Mensajes*, and a bell at the top on a phone). A red dot with a count shows on the bell and the menu item while something is waiting; it is checked every minute while the app is open.
+
+- **Messages**: one conversation per student. Dina sees her students listed, newest conversation first, with how many unread messages each has sent. A student sees one conversation with Dina. Opening a conversation marks what was sent to you as read ("Seen" shows under your own messages). A sent message can't be changed.
+- **Updates**: what has changed for you, newest first, each leading to the right page: a lesson booked, moved or cancelled, new homework, marking, feedback, learning, invoices and payments, released blocks (students); requests, handed-in homework, writing, payments and answers to changes (Dina). Opening the list marks them seen. An unread update about the same thing is replaced by the newer one, and updates older than 90 days go.
+- **Telling a student about a change**: when Dina edits a booked lesson, the form has *Send Sam a message about this*, ticked. Moving the lesson, or changing its length, type, place or topic, writes a message she can change (in English). When the lesson was moved, *Ask Sam to accept or decline the new time* is ticked too. Cancelling sends a short cancellation message. The message carries a card with the lesson, the old and new time (in the student's own time zone).
+- **Accept or decline**: the student answers on the card, with an optional note, once. Dina gets an update and a phone notification ("Sam accepted the new time" or "Sam can't make the new time", with the note). Accepting needs nothing more; after a decline Dina moves the lesson again or writes back.
+
+Stored in `lwd_platform` as kinds `message` (the student's conversation) and `notice` (one row per person it is for). Rules in `supabase/functions/_shared/messages.ts`, used by the server and the demo alike; endpoints `platform/updates` (counts) and `platform/updates/read`. Needs the migration `20261214000000_lwd_messages.sql` and a function deploy; until then the page shows an error and the dot stays hidden. Covered by `tests/messages-api.test.ts` and `scripts/messages-e2e.cjs`.
 
 ## Alignment with the DELE syllabus
 

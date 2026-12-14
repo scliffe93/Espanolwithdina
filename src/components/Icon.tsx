@@ -13,6 +13,7 @@ const PATHS: Record<string, string> = {
   stop: 'M7 7h10v10H7z',
   trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3',
   check: 'M5 12.5l4.5 4.5L19 7.5',
+  bell: 'M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Zm4 4a2 2 0 0 0 4 0',
   x: 'M6 6l12 12M18 6L6 18',
   plus: 'M12 5v14M5 12h14',
   arrowRight: 'M5 12h14m-5-6 6 6-6 6',

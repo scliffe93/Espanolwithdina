@@ -10,6 +10,7 @@ import { settingsId } from './level';
 import { DEFAULT_TEACHER_CONFIG } from './types';
 import { overlaps } from './time';
 import { followUpFor, levelRangeProblem, type AdaptHomework } from '../../../supabase/functions/_shared/adapt';
+import { changeNotice, messageNotice, messageWrite, teacherNotice, NOTICES_KEPT, type AnswerStatus, type LessonChange, type Message, type Notice, type NoticeText } from '../../../supabase/functions/_shared/messages';
 import { checkBlock, cleanPlan, emptyWork, studentView, type LessonBlock, type LessonPlan, type LessonWork } from '../../../supabase/functions/_shared/lesson';
 
 // ───────────────────────────────────────────────────────────────
@@ -158,7 +159,22 @@ export interface PlatformBackend {
   deleteLesson(id: string): Promise<void>;
   /** What a device asks for every couple of seconds during a lesson. For the student it also says "I am here" and can carry an answer. */
   syncLesson(id: string, answer?: { blockId: string; value: string }): Promise<{ plan: LessonPlan; work: LessonWork | null; now: string }>;
+  // ── messages and updates ──
+  /** One conversation, oldest first: the student's own, or for the teacher the student named (all students when none is named). */
+  messages(opts?: { studentId?: string }): Promise<Message[]>;
+  /** Write to the teacher (student) or to a student (teacher). Only the teacher can attach a lesson change and ask for an answer. */
+  sendMessage(input: { studentId?: string; body: string; about?: LessonChange; ask?: boolean }): Promise<Message>;
+  /** Student: accept or decline a change the teacher asked about (once). */
+  answerMessage(id: string, status: AnswerStatus, note?: string): Promise<Message>;
+  /** What has changed for the person signed in, newest first. */
+  notices(): Promise<Notice[]>;
+  /** How many updates and messages are waiting (the red dot). */
+  unread(): Promise<Unread>;
+  /** Mark all updates seen, or one conversation's messages read (the teacher names the student). */
+  markRead(what: { notices?: boolean; messages?: boolean; studentId?: string }): Promise<void>;
 }
+export interface Unread { notices: number; messages: number; /** Teacher: unread messages per student. */ byStudent?: Record<string, number> }
+export type { AnswerStatus, LessonChange, Message, Notice };
 
 export type LibraryInput = Omit<LibraryPlan, 'id' | 'teacherId' | 'createdAt' | 'updatedAt'> & { id?: string };
 export interface LessonInput { id?: string; studentId: string; title: string; date?: string; notes?: string; blocks: LessonBlock[]; live: LessonPlan['live'] }
@@ -293,6 +309,7 @@ export class DemoBackend implements PlatformBackend {
   private async commit(mutate: (d: PlatformData) => void) {
     const next: PlatformData = { ...this.data, bookings: [...this.data.bookings], homework: [...this.data.homework], feedback: [...this.data.feedback], activity: [...this.data.activity], invoices: [...(this.data.invoices ?? [])], credits: [...(this.data.credits ?? [])], students: [...(this.data.students ?? [])] };
     mutate(next);
+    this.tellChanges(this.data, next);
     this.data = next;
     await this.storage.saveData(next);
   }
@@ -619,6 +636,86 @@ export class DemoBackend implements PlatformBackend {
   // ── Per-student settings ──
   // The demo keeps everything in this browser. Two tabs (the teacher's and the student's) share it, so the lesson
   // room reads the stored copy afresh before every step: that is what makes the two tabs see each other.
+  // ── messages and updates (the demo keeps them on this device, with the same rules as the server) ──
+  private teacher() { return this.data.people.find((p) => p.role === 'teacher') ?? null; }
+  /** Adds an update for each person, replacing an unread one with the same tag (as a phone does). */
+  private addNotices(d: PlatformData, userIds: string[], n: NoticeText) {
+    let list = d.notices ?? [];
+    for (const userId of new Set(userIds)) {
+      list = list.filter((x) => !(x.userId === userId && x.tag === n.tag && !x.readAt));
+      list = [{ id: `ntc-${uid()}`, userId, ...n, createdAt: this.iso() }, ...list];
+    }
+    d.notices = list.slice(0, NOTICES_KEPT * 4);
+  }
+  /** What the person on the other side is told about a save: the same texts as the server. */
+  private tellChanges(before: PlatformData, after: PlatformData) {
+    const kinds: [string, keyof PlatformData][] = [['booking', 'bookings'], ['homework', 'homework'], ['feedback', 'feedback'], ['invoice', 'invoices'], ['resource', 'resources'], ['request', 'requests'], ['student', 'students']];
+    const teacher = this.teacher();
+    const tz = cleanAvailability(after.config?.availability).tz;
+    const fmt = (at: unknown) => { const t = Date.parse(String(at)); return Number.isFinite(t) ? new Intl.DateTimeFormat('en-GB', { timeZone: tz || undefined, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(t)) : ''; };
+    for (const [kind, key] of kinds) {
+      const was = new Map(((before[key] ?? []) as unknown as Record<string, unknown>[]).map((r) => [String(r.id), r]));
+      for (const rec of (after[key] ?? []) as unknown as Record<string, unknown>[]) {
+        const prev = was.get(String(rec.id)) ?? null;
+        if (prev === rec) continue;
+        const studentId = String(rec.studentId ?? '');
+        if (this.isTeacher()) {
+          if (!studentId || studentId === this.actor.id) continue;
+          const n = changeNotice(kind, prev, rec, this.actor.firstName);
+          if (n) this.addNotices(after, [studentId], n);
+        } else if (teacher) {
+          const n = teacherNotice(kind, prev, rec, this.actor.firstName, fmt);
+          if (n) this.addNotices(after, [teacher.id], n);
+        }
+      }
+    }
+  }
+  async messages(opts: { studentId?: string } = {}) {
+    await this.refresh();
+    const sid = this.isTeacher() ? opts.studentId : this.actor.id;
+    return (this.data.messages ?? []).filter((m) => !sid || m.studentId === sid).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+  async sendMessage(input: { studentId?: string; body: string; about?: LessonChange; ask?: boolean }) {
+    const studentId = this.isTeacher() ? input.studentId ?? '' : this.actor.id;
+    this.assertStudentAccess(studentId);
+    const teacherId = this.isTeacher() ? this.actor.id : this.teacher()?.id ?? DEMO_TEACHER_ID;
+    const out = messageWrite(null, input as unknown as Record<string, unknown>, { isTeacher: this.isTeacher() }, { id: `msg-${uid()}`, studentId, teacherId }, this.iso());
+    if ('error' in out) throw new PlatformError('invalid', out.error);
+    await this.commit((d) => { d.messages = [...(d.messages ?? []), out.message]; });
+    return out.message;
+  }
+  async answerMessage(id: string, status: AnswerStatus, note?: string) {
+    const cur = (this.data.messages ?? []).find((m) => m.id === id);
+    if (!cur || (!this.isTeacher() && cur.studentId !== this.actor.id)) throw new PlatformError('not_found', 'Message not found.');
+    const out = messageWrite(cur, { answer: { status, note } }, { isTeacher: this.isTeacher() }, cur, this.iso());
+    if ('error' in out) throw new PlatformError('invalid', out.error);
+    const n = messageNotice(out.message, 'answered', this.actor.firstName);
+    await this.commit((d) => {
+      d.messages = (d.messages ?? []).map((m) => (m.id === id ? out.message : m));
+      if (n) this.addNotices(d, [cur.teacherId], n);
+    });
+    return out.message;
+  }
+  async notices() {
+    await this.refresh();
+    return (this.data.notices ?? []).filter((n) => n.userId === this.actor.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, NOTICES_KEPT);
+  }
+  async unread(): Promise<Unread> {
+    await this.refresh();
+    const notices = (this.data.notices ?? []).filter((n) => n.userId === this.actor.id && !n.readAt).length;
+    const waiting = (this.data.messages ?? []).filter((m) => !m.readAt && (this.isTeacher() ? m.from === 'student' : m.from === 'teacher' && m.studentId === this.actor.id));
+    const byStudent: Record<string, number> = {};
+    for (const m of waiting) byStudent[m.studentId] = (byStudent[m.studentId] ?? 0) + 1;
+    return { notices, messages: waiting.length, ...(this.isTeacher() ? { byStudent } : {}) };
+  }
+  async markRead(what: { notices?: boolean; messages?: boolean; studentId?: string }) {
+    const at = this.iso();
+    const sid = this.isTeacher() ? what.studentId : this.actor.id;
+    await this.commit((d) => {
+      if (what.notices) d.notices = (d.notices ?? []).map((n) => (n.userId === this.actor.id && !n.readAt ? { ...n, readAt: at } : n));
+      if (what.messages && sid) d.messages = (d.messages ?? []).map((m) => (m.studentId === sid && !m.readAt && m.from === (this.isTeacher() ? 'student' : 'teacher') ? { ...m, readAt: at } : m));
+    });
+  }
   private async refresh() { const fresh = await this.storage.loadData().catch(() => null); if (fresh) this.data = fresh; }
   async lessons(studentId?: string) {
     await this.refresh();
