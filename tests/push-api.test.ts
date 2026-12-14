@@ -155,7 +155,7 @@ describe('phone notifications API', () => {
     expect(r.status).toBe(200);
     expect(r.json.record).toMatchObject({ status: 'sent', total: 30, paymentReported: { method: 'Bank transfer', note: 'sent this morning' } }); // status and amount untouched
     await call('platform/invoices/report-paid', { token: sam.token, body: { id: rec.id, method: 'Cash' } });
-    expect(await dinaPhone.inbox()).toEqual([{ title: 'Sam says an invoice is paid', body: 'LWD-2026-0007 · Bank transfer. Open the app to confirm it.', url: '#/teach/invoices', tag: 'inv-inv-00000001' }]);
+    expect(await dinaPhone.inbox()).toEqual([{ title: 'Sam says an invoice is paid', body: 'LWD-2026-0007 · Bank transfer. Tap to confirm it.', url: '#/teach/invoices', tag: 'inv-inv-00000001' }]);
     const seen = (await call(`platform/records?kind=invoice&studentId=${sam.id}`, { token: dina.token })).json.records[0];
     expect(seen.paymentReported.method).toBe('Cash');
     await put(dina.token, { ...rec, data: { ...seen, status: 'paid', paidAt: '2026-11-12', paymentMethod: 'cash' } });

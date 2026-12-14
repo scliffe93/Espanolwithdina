@@ -185,6 +185,8 @@ function InvoiceForm({ invoice, cfg, people, bookings, invoices, credits, teache
     if (!studentId) { setError('Choose a student.'); return; }
     const clean = lines.filter((l) => l.description.trim() && l.qty > 0);
     if (!clean.length) { setError('Add at least one line with a description.'); return; }
+    if (!addDaysIso(issuedAt, 0)) { setError('Choose an issue date.'); return; }
+    if (!addDaysIso(dueAt, 0)) { setError('Choose a due date.'); return; }
     const inv: Invoice = { id: invoice?.id ?? uid(), teacherId, studentId, number: invoice?.number ?? invoiceNumber(cfg, issuedAt), issuedAt, dueAt, currency: cfg.currency, lines: clean.map((l) => ({ ...l, qty: Number(l.qty), unitPrice: round2(Number(l.unitPrice)) })), discount: round2(Number(discount) || 0), total: total(clean, discount), status, notes: notes.trim() || undefined, paymentInstructions: pay.trim() || undefined, createdAt: invoice?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() };
     await run(async () => {
       await backend!.saveInvoice(inv);
@@ -198,7 +200,7 @@ function InvoiceForm({ invoice, cfg, people, bookings, invoices, credits, teache
       <div className="grid gap-3">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field id="in-student" label="Student"><select id="in-student" className="input" value={studentId} onChange={(e) => { setStudentId(e.target.value); setLines((ls) => ls.filter((l) => !l.bookingId)); }} disabled={!!invoice}>{people.map((p) => <option key={p.id} value={p.id}>{p.firstName} (@{p.username})</option>)}</select></Field>
-          <Field id="in-issued" label="Issue date"><input id="in-issued" type="date" className="input" value={issuedAt} onChange={(e) => { setIssuedAt(e.target.value); setDueAt(addDaysIso(e.target.value, cfg.dueDays)); }} /></Field>
+          <Field id="in-issued" label="Issue date"><input id="in-issued" type="date" className="input" value={issuedAt} onChange={(e) => { setIssuedAt(e.target.value); const due = addDaysIso(e.target.value, cfg.dueDays); if (due) setDueAt(due); }} /></Field>
           <Field id="in-due" label="Due date"><input id="in-due" type="date" className="input" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></Field>
         </div>
         {unbilled.length > 0 && (

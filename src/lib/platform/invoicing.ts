@@ -36,8 +36,11 @@ export function invoiceNumber(cfg: TeacherConfig, issuedAt: string): string {
   return `${cfg.invoicePrefix || 'INV'}-${issuedAt.slice(0, 4)}-${String(cfg.nextNumber || 1).padStart(4, '0')}`;
 }
 
+/** The date `days` after `dateIso` (YYYY-MM-DD), or '' when `dateIso` is not a whole date (a cleared or half-typed box). */
 export function addDaysIso(dateIso: string, days: number): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) return '';
   const d = new Date(dateIso + 'T12:00:00');
+  if (Number.isNaN(d.getTime())) return '';
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
 }

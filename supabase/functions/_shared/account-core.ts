@@ -1096,7 +1096,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
         followUp = followUpFor(next as unknown as AdaptHomework, iso(now()), fid, { maxLevel });
         if (followUp) await db.query("insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ($1, 'homework', $2, $3, $4::jsonb, $5) on conflict (id) do nothing", [fid, followUp.teacherId, row.student_id, JSON.stringify(followUp), iso(now())]);
       }
-      if (!isTeacher && cur.status !== 'submitted' && cur.status !== 'reviewed') await tell([str(cur.teacherId)], { title: `${user.first_name} handed in homework`, body: clip((cur.activity as Record<string, unknown> | undefined)?.title) || 'Open the app to review it.', url: '#/teach/homework', tag: `sub-${str(b.id)}` });
+      if (!isTeacher && cur.status !== 'submitted' && cur.status !== 'reviewed') await tell([str(cur.teacherId)], { title: `${user.first_name} handed in homework`, body: clip((cur.activity as Record<string, unknown> | undefined)?.title) || 'Tap to review it.', url: '#/teach/homework', tag: `sub-${str(b.id)}` });
       return { status: 200, json: { record: next, followUp } };
     }
 
@@ -1152,7 +1152,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const minWords = Number(b.minWords) > 0 ? Math.min(600, Math.floor(Number(b.minWords))) : undefined;
       const rec = { id, studentId: user.id, teacherId: teacher[0].id, activity: { kind: 'written', title, prompt, ...(minWords ? { minWords } : {}) }, instructions: '', assignedAt: iso(now()), dueAt: iso(now()), status: 'submitted', selfSet: true, result: { completedAt: iso(now()), text, summary: `${text.split(/\s+/).filter(Boolean).length} words` } };
       await db.query("insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ($1, 'homework', $2, $3, $4::jsonb, $5)", [id, teacher[0].id, user.id, JSON.stringify(rec), iso(now())]);
-      await tell([teacher[0].id], { title: `${user.first_name} sent you some writing`, body: clip(title) || 'Open the app to mark it.', url: '#/teach/homework', tag: `sub-${id}` });
+      await tell([teacher[0].id], { title: `${user.first_name} sent you some writing`, body: clip(title) || 'Tap to mark it.', url: '#/teach/homework', tag: `sub-${id}` });
       return { status: 201, json: { record: rec } };
     }
 
@@ -1168,7 +1168,7 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const pm = str(b.method).trim().slice(0, 40), note = str(b.note).trim().slice(0, 200);
       const next = { ...cur, paymentReported: { at: iso(now()), ...(pm ? { method: pm } : {}), ...(note ? { note } : {}) }, updatedAt: iso(now()) };
       await db.query('update public.lwd_platform set data = $2::jsonb, updated_at = $3 where id = $1', [str(b.id), JSON.stringify(next), iso(now())]);
-      if (!cur.paymentReported) await tell([str(cur.teacherId)], { title: `${user.first_name} says an invoice is paid`, body: `${clip(cur.number, 30) || 'Invoice'}${pm ? ` · ${pm}` : ''}. Open the app to confirm it.`, url: '#/teach/invoices', tag: `inv-${str(b.id)}` });
+      if (!cur.paymentReported) await tell([str(cur.teacherId)], { title: `${user.first_name} says an invoice is paid`, body: `${clip(cur.number, 30) || 'Invoice'}${pm ? ` · ${pm}` : ''}. Tap to confirm it.`, url: '#/teach/invoices', tag: `inv-${str(b.id)}` });
       return { status: 200, json: { record: next } };
     }
 

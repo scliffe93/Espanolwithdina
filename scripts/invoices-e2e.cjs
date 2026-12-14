@@ -22,6 +22,11 @@ const HIDE = `[data-testid="demo-pill"], [title*="fictional"] { display: none !i
   // New invoice from Sam's taught lessons
   await p.getByTestId('new-invoice').click(); await p.waitForTimeout(600);
   await p.locator('#in-student').selectOption('demo-sam');
+  // Clearing the issue date (as when typing a new one) used to crash the page.
+  const due0 = await p.locator('#in-due').inputValue();
+  await p.locator('#in-issued').fill(''); await p.waitForTimeout(200);
+  ok(errors.length === 0 && await p.locator('#in-due').inputValue() === due0, 'clearing the issue date does not crash and keeps the due date');
+  await p.locator('#in-issued').fill(new Date().toISOString().slice(0, 10)); await p.waitForTimeout(200);
   await p.waitForTimeout(400);
   const lessons = p.locator('[data-testid="unbilled-lessons"] input[type=checkbox]');
   const n = await lessons.count();

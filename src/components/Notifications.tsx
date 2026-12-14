@@ -72,18 +72,21 @@ function Panel({ onClose }: { onClose: () => void }) {
   const mineToRead = (m: Message) => !m.readAt && m.from === (teacher ? 'student' : 'teacher');
   const asks = teacher ? [] : (messages ?? []).filter((m) => m.from === 'teacher' && m.ask && !m.answer);
   const newMessages = (messages ?? []).filter((m) => mineToRead(m) && !(m.ask && !m.answer)).reverse();
-  const newNotices = (notices ?? []).filter((n) => !n.readAt);
-  const earlier = (notices ?? []).filter((n) => n.readAt).slice(0, 4);
+  // A lesson change waiting for an answer is already shown as a card, so its "Lesson moved" line is left out.
+  const covered = new Set(asks.map((m) => m.about && `bk-${m.about.bookingId}`).filter(Boolean));
+  const unreadNotices = (notices ?? []).filter((n) => !n.readAt);
+  const newNotices = unreadNotices.filter((n) => !covered.has(n.tag));
+  const earlier = (notices ?? []).filter((n) => n.readAt && !covered.has(n.tag)).slice(0, 4);
 
   // Closing marks what was shown as seen: every update, and the conversations whose messages were listed.
   const close = useCallback(() => {
     onClose();
     if (!backend) return;
     const jobs: Promise<unknown>[] = [];
-    if (newNotices.length) jobs.push(backend.markRead({ notices: true }));
+    if (unreadNotices.length) jobs.push(backend.markRead({ notices: true }));
     for (const sid of new Set(newMessages.map((m) => m.studentId))) jobs.push(backend.markRead({ messages: true, studentId: sid }));
     if (jobs.length) Promise.allSettled(jobs).then(unreadChanged);
-  }, [backend, onClose, newNotices.length, newMessages]);
+  }, [backend, onClose, unreadNotices.length, newMessages]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [close]);
   const go = (url: string) => { close(); navigate(url); };
   const nothing = messages && notices && !asks.length && !newMessages.length && !newNotices.length;

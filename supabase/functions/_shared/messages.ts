@@ -103,7 +103,7 @@ export function messageNotice(m: Message, event: 'sent' | 'read' | 'answered', f
   if (event === 'read') return null;
   if (event === 'answered' && m.answer) {
     const what = m.about?.change === 'moved' ? 'the new time' : 'the change';
-    return { title: m.answer.status === 'accepted' ? `${fromName} accepted ${what}` : `${fromName} can’t make ${what}`, body: m.answer.note ? clip(m.answer.note) : clip(m.about?.topic) || 'Open the app to see the lesson.', url: `#/inbox?tab=messages&student=${m.studentId}`, tag: `ans-${m.id}` };
+    return { title: m.answer.status === 'accepted' ? `${fromName} accepted ${what}` : `${fromName} can’t make ${what}`, body: m.answer.note ? clip(m.answer.note) : clip(m.about?.topic) || 'Tap to see the lesson.', url: `#/inbox?tab=messages&student=${m.studentId}`, tag: `ans-${m.id}` };
   }
   if (m.from === 'student') return { title: `Message from ${fromName}`, body: clip(m.body), url: `#/inbox?tab=messages&student=${m.studentId}`, tag: `msg-${m.studentId}` };
   const title = m.about?.change === 'moved' ? `${fromName} has moved a lesson` : m.about?.change === 'cancelled' ? `${fromName} has cancelled a lesson` : m.about ? `${fromName} has changed a lesson` : `Message from ${fromName}`;
@@ -117,22 +117,22 @@ export function messageNotice(m: Message, event: 'sent' | 'read' | 'answered', f
 export function changeNotice(kind: string, prev: Record<string, unknown> | null, rec: Record<string, unknown>, teacherName: string): NoticeText | null {
   const from = teacherName, id = str(rec.id);
   if (kind === 'homework') {
-    const title = clip((rec.activity as Record<string, unknown> | undefined)?.title) || 'Open the app to see it.';
+    const title = clip((rec.activity as Record<string, unknown> | undefined)?.title) || 'Tap to see it.';
     if (!prev) return { title: `New homework from ${from}`, body: rec.plan ? 'Your plan for the week is ready.' : title, url: '#/student/homework', tag: 'hw-new' };
     if (rec.status === 'reviewed' && prev.status !== 'reviewed') return { title: `${from} has marked your homework`, body: title, url: '#/student/homework', tag: `hw-${id}` };
     return null;
   }
   if (kind === 'resource') return prev ? null : { title: `New learning from ${from}`, body: `${clip(rec.title)}. It stays in your learning bank.`, url: '#/student/learning', tag: 'res-new' };
-  if (kind === 'feedback') return prev ? null : { title: `New feedback from ${from}`, body: clip(rec.body) || 'Open the app to read it.', url: '#/student/feedback', tag: `fb-${id}` };
+  if (kind === 'feedback') return prev ? null : { title: `New feedback from ${from}`, body: clip(rec.body) || 'Tap to read it.', url: '#/student/feedback', tag: `fb-${id}` };
   if (kind === 'booking') {
-    if (rec.status === 'scheduled' && !prev) return { title: `Lesson booked with ${from}`, body: 'Open the app to see the day and time.', url: '#/student', tag: `bk-${id}` };
-    if (prev && prev.status === 'scheduled' && rec.status === 'cancelled') return { title: 'Lesson cancelled', body: `${from} has cancelled a lesson. Open the app for details.`, url: '#/student', tag: `bk-${id}` };
-    if (prev && rec.status === 'scheduled' && prev.startsAt !== rec.startsAt) return { title: 'Lesson moved', body: `${from} has changed the time of a lesson. Open the app to see the new time.`, url: '#/student', tag: `bk-${id}` };
+    if (rec.status === 'scheduled' && !prev) return { title: `Lesson booked with ${from}`, body: 'Tap to see the day and time.', url: '#/student', tag: `bk-${id}` };
+    if (prev && prev.status === 'scheduled' && rec.status === 'cancelled') return { title: 'Lesson cancelled', body: `${from} has cancelled a lesson. Tap for details.`, url: '#/student', tag: `bk-${id}` };
+    if (prev && rec.status === 'scheduled' && prev.startsAt !== rec.startsAt) return { title: 'Lesson moved', body: `${clip(rec.topic) ? `${clip(rec.topic)}. ` : `${from} has changed the time of a lesson. `}Tap to see the new time.`, url: '#/student', tag: `bk-${id}` };
     return null;
   }
   if (kind === 'invoice') {
     const number = clip(rec.number, 30) || 'Invoice';
-    if (rec.status === 'sent' && (!prev || prev.status === 'draft')) return { title: `New invoice from ${from}`, body: `${number}. Open the app to see the amount and how to pay.`, url: '#/student/invoices', tag: `inv-${id}` };
+    if (rec.status === 'sent' && (!prev || prev.status === 'draft')) return { title: `New invoice from ${from}`, body: `${number}. Tap to see the amount and how to pay.`, url: '#/student/invoices', tag: `inv-${id}` };
     if (rec.status === 'paid' && prev && prev.status !== 'paid') return { title: 'Payment received', body: `${from} has marked ${number} as paid. Thank you.`, url: '#/student/invoices', tag: `inv-${id}` };
     return null;
   }
@@ -144,7 +144,7 @@ export function changeNotice(kind: string, prev: Record<string, unknown> | null,
     if (rec.status !== 'declined' || prev?.status !== 'pending') return null;
     return prev.moveOf
       ? { title: 'Time change not possible', body: clip(rec.reply) || `${from} can’t move your lesson to that time, so it stays as booked.`, url: '#/student/calendar', tag: `req-${id}` }
-      : { title: 'Lesson request declined', body: clip(rec.reply) || `${from} can’t do that time. Open the app to choose another.`, url: '#/student', tag: `req-${id}` };
+      : { title: 'Lesson request declined', body: clip(rec.reply) || `${from} can’t do that time. Tap to choose another.`, url: '#/student', tag: `req-${id}` };
   }
   if (kind === 'student') {
     const had = new Set(Array.isArray(prev?.unlocked) ? (prev!.unlocked as unknown[]) : []);
@@ -167,18 +167,18 @@ export function teacherNotice(kind: string, prev: Record<string, unknown> | null
   const who = studentName, id = str(rec.id);
   if (kind === 'request' && !prev && rec.status === 'pending') {
     return rec.moveOf
-      ? { title: `${who} asks to move a lesson`, body: `From ${fmt(rec.fromStartsAt)} to ${fmt(rec.startsAt)}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` }
-      : { title: `Lesson request from ${who}`, body: `${fmt(rec.startsAt)}, ${rec.format === 'in-person' ? `face to face (${clip(rec.location, 40)})` : 'online'}. Open the app to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` };
+      ? { title: `${who} asks to move a lesson`, body: `From ${fmt(rec.fromStartsAt)} to ${fmt(rec.startsAt)}. Tap to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` }
+      : { title: `Lesson request from ${who}`, body: `${fmt(rec.startsAt)}, ${rec.format === 'in-person' ? `face to face (${clip(rec.location, 40)})` : 'online'}. Tap to accept or decline.`, url: '#/teach/calendar', tag: `req-${id}` };
   }
   if (kind === 'homework') {
     const title = clip((rec.activity as Record<string, unknown> | undefined)?.title);
-    if (!prev && rec.status === 'submitted') return { title: `${who} sent you some writing`, body: title || 'Open the app to mark it.', url: '#/teach/homework', tag: `sub-${id}` };
-    if (prev && rec.status === 'submitted' && prev.status !== 'submitted' && prev.status !== 'reviewed') return { title: `${who} handed in homework`, body: title || 'Open the app to review it.', url: '#/teach/homework', tag: `sub-${id}` };
+    if (!prev && rec.status === 'submitted') return { title: `${who} sent you some writing`, body: title || 'Tap to mark it.', url: '#/teach/homework', tag: `sub-${id}` };
+    if (prev && rec.status === 'submitted' && prev.status !== 'submitted' && prev.status !== 'reviewed') return { title: `${who} handed in homework`, body: title || 'Tap to review it.', url: '#/teach/homework', tag: `sub-${id}` };
     return null;
   }
   if (kind === 'invoice' && rec.paymentReported && !prev?.paymentReported) {
     const pm = clip((rec.paymentReported as Record<string, unknown>).method, 40);
-    return { title: `${who} says an invoice is paid`, body: `${clip(rec.number, 30) || 'Invoice'}${pm ? ` · ${pm}` : ''}. Open the app to confirm it.`, url: '#/teach/invoices', tag: `inv-${id}` };
+    return { title: `${who} says an invoice is paid`, body: `${clip(rec.number, 30) || 'Invoice'}${pm ? ` · ${pm}` : ''}. Tap to confirm it.`, url: '#/teach/invoices', tag: `inv-${id}` };
   }
   return null;
 }

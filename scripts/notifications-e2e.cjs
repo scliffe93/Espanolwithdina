@@ -39,7 +39,9 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await p.screenshot({ path: path.join(OUT, 'notif-0-panel.png') });
   ok(await p.getByTestId('notif-accept').evaluate((b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'the panel is really on screen (Accept can be tapped)');
   ok(await p.getByTestId('notif-accept').count() === 1 && await p.getByTestId('notif-decline').count() === 1 && await p.getByTestId('notif-write').count() === 1, 'Accept, I can’t make it and Write to Dina are all there');
-  ok(await p.getByTestId('notif-changes').count() === 1 && /Lesson moved/.test(await p.getByTestId('notif-changes').innerText()), 'what changed is listed below');
+  const panelText = await panel.innerText();
+  ok(!/Lesson moved/.test(panelText) && (panelText.match(/moved your lesson/g) ?? []).length === 1, 'the move is shown once, not again under “What’s changed”');
+  ok(!/Open the app/.test(panelText), 'nothing in the panel says “Open the app”');
   await p.screenshot({ path: path.join(OUT, 'notif-1-sam.png') });
   await p.getByTestId('notif-write').click();
   await p.getByTestId('notif-text').fill('Thursday is fine, but could we start 30 minutes later?');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucket, daysOverdue, invoiceNumber, lineForBooking, money, subtotal, summarise, total, unbilledLessons } from '../src/lib/platform/invoicing';
+import { addDaysIso, bucket, daysOverdue, invoiceNumber, lineForBooking, money, subtotal, summarise, total, unbilledLessons } from '../src/lib/platform/invoicing';
 import { DEFAULT_TEACHER_CONFIG, type Booking, type Invoice } from '../src/lib/platform/types';
 
 const cfg = { ...DEFAULT_TEACHER_CONFIG, hourlyRate: 40, invoicePrefix: 'LWD', nextNumber: 7 };
@@ -16,6 +16,11 @@ describe('invoicing', () => {
     expect(total([{ description: '', qty: 1, unitPrice: 5 }], 10)).toBe(0);
     expect(money(1234.5, 'GBP')).toBe('£1,234.50');
     expect(money(20, 'EUR')).toBe('€20.00');
+  });
+  it('adds days to a date, and gives nothing for a cleared or half-typed date', () => {
+    expect(addDaysIso('2026-12-10', 14)).toBe('2026-12-24');
+    expect(addDaysIso('', 14)).toBe('');
+    expect(addDaysIso('0002-1', 14)).toBe('');
   });
   it('numbers invoices by prefix, year and running number', () => {
     expect(invoiceNumber(cfg, '2026-11-20')).toBe('LWD-2026-0007');
