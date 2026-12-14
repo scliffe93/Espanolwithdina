@@ -32,7 +32,7 @@ export function Inbox({ params }: { params: URLSearchParams }) {
       <PageHeader eyebrow="Mensajes · Messages" title="Messages" subtitle={teacher ? 'Write to your students, and see what they have answered.' : 'Write to Dina, and see what has changed.'} />
       <div className="mb-5 inline-flex rounded-2xl bg-white/70 p-1 ring-1 ring-ink/10" role="tablist" aria-label="Messages and updates">
         {(['messages', 'updates'] as Tab[]).map((t) => {
-          const n = t === 'messages' ? unread.messages : unread.notices;
+          const n = t === 'messages' ? unread.messages + (unread.asks ?? 0) : unread.notices;
           return (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => go(t)} className={`relative flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold ${tab === t ? 'bg-terracotta text-white' : 'text-ink-soft'}`} data-testid={`inbox-tab-${t}`}>
               <Icon name={t === 'messages' ? 'chat' : 'bell'} size={16} /> {t === 'messages' ? 'Messages' : 'Updates'}

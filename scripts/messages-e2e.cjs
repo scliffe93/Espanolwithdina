@@ -38,7 +38,8 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   const dot = p.getByTestId('bell-dot');
   ok(await dot.count() === 1 && Number(await dot.innerText()) >= 2, `Sam sees a red dot (${await dot.count() ? await dot.innerText() : 'none'})`);
   await p.getByTestId('bell').click(); await p.waitForTimeout(1200);
-  ok(await p.getByTestId('inbox').count() === 1, 'the bell opens Messages');
+  await p.getByTestId('notif-all').click(); await p.waitForTimeout(1200);
+  ok(await p.getByTestId('inbox').count() === 1, 'the bell’s panel leads to Messages');
   ok(await p.getByTestId('lesson-change').count() === 1 && /Lesson moved/.test(await p.getByTestId('lesson-change').innerText()), 'the message shows the lesson moved, old and new time');
   ok(await p.getByTestId('change-ask').count() === 1, 'Sam is asked to accept or decline');
   await p.screenshot({ path: path.join(OUT, 'messages-2-sam.png') });

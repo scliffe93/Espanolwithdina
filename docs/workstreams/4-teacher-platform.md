@@ -11,6 +11,7 @@ The running of the teaching business inside the app.
 - Phone notifications, daily reminders, lesson briefs sent to the teacher beforehand.
 - Homework preview (after sending, and from the lists); colours and emojis in marking; Dina's requests for words and pictures (`node scripts/content-requests.mjs`).
 - Messages between Dina and each student, an Updates list with a red dot, and lesson changes students accept or decline.
+- A bell in the corner with a *What's new* panel: lesson changes shown as Was and Now with Accept, I can't make it and Write to Dina, plus a banner on every page until the student answers.
 - Teacher hours (weekly times, blocked dates) and lesson requests from students, accepted by booking or declined with a note.
 
 ## Where

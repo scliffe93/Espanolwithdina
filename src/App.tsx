@@ -22,6 +22,7 @@ import { stopSpeaking } from './lib/speech';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { navigate, useRoute, type RouteName } from './lib/router';
 import { Inbox } from './screens/Inbox';
+import { ChangeBanner, NotificationBell } from './components/Notifications';
 import { dotLabel, useUnread } from './lib/platform/unread';
 import { useStore } from './lib/store';
 import { todaySeconds } from './lib/analytics';
@@ -106,15 +107,6 @@ function DemoPill() {
   );
 }
 
-/** The bell: opens Messages, with a red dot while updates or messages are waiting. */
-function Bell({ total }: { total: number }) {
-  return (
-    <button onClick={() => navigate('inbox')} className="relative grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/80 text-ink-soft ring-1 ring-ink/10" aria-label={total ? `Messages and updates: ${total} new` : 'Messages and updates'} data-testid="bell">
-      <Icon name="bell" size={18} />
-      {total > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white" data-testid="bell-dot">{dotLabel(total)}</span>}
-    </button>
-  );
-}
 const Dot = ({ n }: { n: number }) => (n > 0 ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-600 px-1 text-[11px] font-bold text-white" data-testid="nav-dot" aria-label={`${n} new`}>{dotLabel(n)}</span> : null);
 
 function Shell({ children, route, routeId }: { children: ReactNode; route: RouteName; routeId?: string }) {
@@ -160,11 +152,12 @@ function Shell({ children, route, routeId }: { children: ReactNode; route: Route
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-2 overflow-hidden border-b border-ink/5 bg-cream/85 px-4 py-2.5 backdrop-blur lg:hidden">
         <BrandLogo variant="bar" />
-        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden"><DemoPill /><SyncBadge compact />{!teacher && <TimerPill compact />}{hasInbox && <Bell total={unread.total} />}</div>
+        <div className="flex min-w-0 items-center gap-1.5 overflow-hidden"><DemoPill /><SyncBadge compact />{!teacher && <TimerPill compact />}{hasInbox && <NotificationBell />}</div>
       </header>
 
-      <main id="main" className="px-4 pb-28 pt-5 sm:px-6 lg:ml-60 lg:px-10 lg:pb-12 lg:pt-10">
-        <div className="mx-auto max-w-6xl">{children}</div>
+      {hasInbox && <NotificationBell corner />}
+      <main id="main" className={`px-4 pb-28 pt-5 sm:px-6 lg:ml-60 lg:px-10 lg:pb-12 lg:pt-10 ${hasInbox ? 'lg:pr-20' : ''}`}>
+        <div className="mx-auto max-w-6xl">{hasInbox && <ChangeBanner />}{children}</div>
       </main>
       {/* The AI helper, outside <main> so its own words are never sent as "what the page shows". It draws nothing unless it is on for this student. */}
       <AskAi page={route} />

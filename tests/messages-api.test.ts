@@ -86,12 +86,14 @@ describe('messages and updates', () => {
     const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam');
     const about = { bookingId: 'bk-000000001', change: 'moved', startsAt: '2026-12-10T17:00:00.000Z', fromStartsAt: '2026-12-09T17:00:00.000Z', topic: 'El pasado' };
     expect((await put(dina.token, 'message', 'msg-000000010', sam.id, { body: 'Can we move to Thursday?', about, ask: true })).json.record).toMatchObject({ ask: true, about: { change: 'moved' } });
+    expect((await counts(sam.token)).json).toMatchObject({ messages: 0, asks: 1 }); // waiting for an answer, counted once
     // Dina can't answer for Sam; Sam answers once.
     expect((await put(dina.token, 'message', 'msg-000000010', sam.id, { answer: { status: 'accepted' } })).status).toBe(400);
     const a = await put(sam.token, 'message', 'msg-000000010', sam.id, { answer: { status: 'declined', note: 'I work on Thursdays.' } });
     expect(a.json.record.answer).toMatchObject({ status: 'declined', note: 'I work on Thursdays.' });
     expect(a.json.record.body).toBe('Can we move to Thursday?');
     expect((await put(sam.token, 'message', 'msg-000000010', sam.id, { answer: { status: 'accepted' } })).status).toBe(400);
+    expect((await counts(sam.token)).json.asks).toBe(0);
     const ns = (await list(dina.token, 'notice')).json.records as { title: string; body: string; url: string }[];
     expect(ns[0]).toMatchObject({ title: 'Sam can’t make the new time', body: 'I work on Thursdays.' });
     expect(ns[0].url).toContain(sam.id);

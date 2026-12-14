@@ -20,7 +20,7 @@ export function useUnread(): Unread & { total: number } {
   useEffect(() => { check(); }, [check, version]);
   useEffect(() => { window.addEventListener(EVENT, check); return () => window.removeEventListener(EVENT, check); }, [check]);
   useRefresh(check, 60_000);
-  return { ...u, total: u.notices + u.messages };
+  return { ...u, total: u.notices + u.messages + (u.asks ?? 0) };
 }
 
 /** A small red dot with the count, for a nav item or a button. */

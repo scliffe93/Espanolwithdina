@@ -1050,12 +1050,14 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
     // ── the red dot: how many updates and messages are waiting, and marking them seen ──
     const unreadMessages = (sid?: string) => isTeacher
       ? db.query<{ student_id: string; n: number }>(`select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'student' and data->>'readAt' is null${sid ? ' and student_id = $1' : ''} group by student_id`, sid ? [sid] : [])
-      : db.query<{ student_id: string; n: number }>("select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'teacher' and data->>'readAt' is null and student_id = $1 group by student_id", [user.id]);
+      // A change waiting for the student's answer is counted on its own (asks), not as an unread message.
+      : db.query<{ student_id: string; n: number }>("select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'teacher' and data->>'readAt' is null and not (coalesce(data->>'ask', '') = 'true' and data->'answer' is null) and student_id = $1 group by student_id", [user.id]);
     if (path === 'platform/updates' && method === 'GET') {
       const notices = (await db.query<{ n: number }>("select count(*)::int as n from public.lwd_platform where kind = 'notice' and student_id = $1 and data->>'readAt' is null", [user.id]))[0]?.n ?? 0;
       const per = await unreadMessages();
       const byStudent = Object.fromEntries(per.map((r) => [r.student_id, Number(r.n)]));
-      return { status: 200, json: { notices: Number(notices), messages: per.reduce((t, r) => t + Number(r.n), 0), ...(isTeacher ? { byStudent } : {}) } };
+      const asks = isTeacher ? 0 : (await db.query<{ n: number }>("select count(*)::int as n from public.lwd_platform where kind = 'message' and student_id = $1 and data->>'from' = 'teacher' and data->>'ask' = 'true' and data->'answer' is null", [user.id]))[0]?.n ?? 0;
+      return { status: 200, json: { notices: Number(notices), messages: per.reduce((t, r) => t + Number(r.n), 0), asks: Number(asks), ...(isTeacher ? { byStudent } : {}) } };
     }
     if (path === 'platform/updates/read' && method === 'POST') {
       // Updates: all of yours are marked seen. Messages: one conversation (the teacher names the student).

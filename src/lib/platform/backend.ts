@@ -180,7 +180,7 @@ export interface PlatformBackend {
   saveContentRequest(input: Partial<ContentRequest> & { id?: string }): Promise<ContentRequest>;
 }
 export type { ContentRequest };
-export interface Unread { notices: number; messages: number; /** Teacher: unread messages per student. */ byStudent?: Record<string, number> }
+export interface Unread { notices: number; messages: number; /** Student: lesson changes waiting for their answer (missing from an older server). */ asks?: number; /** Teacher: unread messages per student. */ byStudent?: Record<string, number> }
 export type { AnswerStatus, LessonChange, Message, Notice };
 
 export type LibraryInput = Omit<LibraryPlan, 'id' | 'teacherId' | 'createdAt' | 'updatedAt'> & { id?: string };
@@ -710,10 +710,12 @@ export class DemoBackend implements PlatformBackend {
   async unread(): Promise<Unread> {
     await this.refresh();
     const notices = (this.data.notices ?? []).filter((n) => n.userId === this.actor.id && !n.readAt).length;
-    const waiting = (this.data.messages ?? []).filter((m) => !m.readAt && (this.isTeacher() ? m.from === 'student' : m.from === 'teacher' && m.studentId === this.actor.id));
+    const pending = (m: Message) => !!m.ask && !m.answer;
+    const waiting = (this.data.messages ?? []).filter((m) => !m.readAt && (this.isTeacher() ? m.from === 'student' : m.from === 'teacher' && m.studentId === this.actor.id && !pending(m)));
+    const asks = this.isTeacher() ? 0 : (this.data.messages ?? []).filter((m) => m.studentId === this.actor.id && m.from === 'teacher' && pending(m)).length;
     const byStudent: Record<string, number> = {};
     for (const m of waiting) byStudent[m.studentId] = (byStudent[m.studentId] ?? 0) + 1;
-    return { notices, messages: waiting.length, ...(this.isTeacher() ? { byStudent } : {}) };
+    return { notices, messages: waiting.length, asks, ...(this.isTeacher() ? { byStudent } : {}) };
   }
   async markRead(what: { notices?: boolean; messages?: boolean; studentId?: string }) {
     const at = this.iso();
