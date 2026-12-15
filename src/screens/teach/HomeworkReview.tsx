@@ -4,7 +4,7 @@ import { ProgressRing, Sheet } from '../../components/ui';
 import { CATEGORY_LABEL, CATEGORY_TIP, spellingSlip } from '../../lib/answer';
 import { usePlatform } from '../../lib/platform/context';
 import { describeActivity } from '../../lib/platform/homework';
-import { HIGHLIGHTS, HIGHLIGHT_ORDER, MARK_EMOJIS, colourOf, insertAt, markLabel, segmentsWithCorrections } from '../../lib/platform/marking';
+import { HIGHLIGHTS, markClass, HIGHLIGHT_ORDER, MARK_EMOJIS, colourOf, insertAt, markLabel, segmentsWithCorrections } from '../../lib/platform/marking';
 import { fmtDateTime, relative, utcIsoToZoned, zonedToUtcIso } from '../../lib/platform/time';
 import { FOCUS_TAG_LABEL, HOMEWORK_KIND_LABEL, type Correction, type FocusTag, type Homework, type MarkedItem, type Person } from '../../lib/platform/types';
 import { useStore } from '../../lib/store';
@@ -213,7 +213,7 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
               {r.text && (
                 <>
                   <blockquote ref={textRef} className="mt-3 whitespace-pre-wrap rounded-xl bg-cream-100 p-3 text-[15px] leading-relaxed" lang="es" data-testid="rv-text">
-                    {segmentsWithCorrections(r.text, corrections).map((s, i) => s.correction ? <mark key={i} className={`rounded px-0.5 underline decoration-wavy ${HIGHLIGHTS[colourOf(s.correction)].mark}`} title={s.correction.correction ? `→ ${s.correction.correction}` : HIGHLIGHTS[colourOf(s.correction)].label} data-colour={colourOf(s.correction)}>{s.text}{s.correction.emoji && <sup className="ml-0.5 no-underline">{s.correction.emoji}</sup>}</mark> : <span key={i}>{s.text}</span>)}
+                    {segmentsWithCorrections(r.text, corrections).map((s, i) => s.correction ? <mark key={i} className={markClass(colourOf(s.correction))} title={s.correction.correction ? `→ ${s.correction.correction}` : HIGHLIGHTS[colourOf(s.correction)].label} data-colour={colourOf(s.correction)}>{s.text}{s.correction.emoji && <span className="ml-0.5 font-normal">{s.correction.emoji}</span>}</mark> : <span key={i}>{s.text}</span>)}
                   </blockquote>
                   <div className="mt-3 rounded-xl bg-cream-50 p-3 ring-1 ring-ink/5" data-testid="rv-corrections">
                     <p className="eyebrow mb-2 !text-[10px]">Corrections and highlights · {corrections.length}</p>
@@ -251,10 +251,10 @@ export function HomeworkReview({ homework, people, viewZone, onClose }: { homewo
                     </div>
                     <div className="mt-2 grid gap-2" data-testid="rv-style">
                       <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Highlight colour">
-                        <span className="mr-1 text-xs font-medium">Colour</span>
+                        <span className="mr-1 text-xs font-medium">Text colour</span>
                         {HIGHLIGHT_ORDER.map((k) => (
                           <button key={k} type="button" role="radio" aria-checked={draft.colour === k} onClick={() => setDraft((d) => ({ ...d, colour: k }))} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ring-1 ${draft.colour === k ? 'bg-white font-semibold ring-ink/50' : 'ring-ink/10'}`} data-testid={`rv-colour-${k}`}>
-                            <span className={`h-3 w-3 rounded-full ${HIGHLIGHTS[k].swatch}`} /> {HIGHLIGHTS[k].label}
+                            <span className={`h-3 w-3 rounded-full ${HIGHLIGHTS[k].swatch}`} /> <span className={markClass(k)}>{HIGHLIGHTS[k].label}</span>
                           </button>
                         ))}
                       </div>

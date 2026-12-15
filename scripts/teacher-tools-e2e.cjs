@@ -89,6 +89,9 @@ const asActor = async (p, who) => { await p.goto(BASE + '#/demo'); await p.waitF
   await p.locator('li', { hasText: 'Written: my city' }).first().getByRole('button', { name: 'See the marking' }).click(); await p.waitForTimeout(1500);
   const seen = p.getByTestId('hw-corrected-text').locator('mark');
   ok(await seen.count() === 2 && await seen.nth(0).getAttribute('data-colour') === 'green' && /👏/.test(await seen.nth(0).innerText()), 'Sam sees the colours and the emoji on his own words');
+  const look = await seen.nth(1).evaluate((e) => { const c = getComputedStyle(e); return { bg: c.backgroundColor, w: Number(c.fontWeight), col: c.color, line: c.textDecorationLine }; });
+  ok(look.w >= 700 && /rgba\(0, 0, 0, 0\)|transparent/.test(look.bg) && look.col === 'rgb(185, 28, 28)' && look.line === 'none', `marked words are bold coloured text, not highlighted (${JSON.stringify(look)})`);
+  await p.screenshot({ path: path.join(OUT, 'marked-colours.png') });
   ok(/Well done/.test(await p.getByTestId('hw-colour-key').innerText()) && /Mistake/.test(await p.getByTestId('hw-colour-key').innerText()), 'a key says what each colour means');
   ok(/🎉/.test(await p.getByTestId('homework-runner').innerText()), 'Sam sees the emoji in the feedback');
   await p.screenshot({ path: path.join(OUT, 'tools-4-sam.png') });

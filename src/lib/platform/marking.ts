@@ -88,14 +88,18 @@ export function verdictFor(h: Homework, index: number): boolean | undefined {
 
 // ── highlights: colours and emojis on the student's words ──
 export type HighlightColour = 'red' | 'yellow' | 'green' | 'blue' | 'purple';
-/** Each colour with what it means (shown to the student as a key) and its classes, written out so Tailwind keeps them. */
+/** Each colour with what it means (shown to the student as a key) and its classes, written out so Tailwind keeps them.
+ *  `mark` colours the marked words themselves: bold coloured text, like a coloured pen, not a highlighter background.
+ *  The text shades are dark enough to read on the page (yellow text would be too faint, so "Look again" is amber). */
 export const HIGHLIGHTS: Record<HighlightColour, { label: string; mark: string; swatch: string }> = {
-  red: { label: 'Mistake', mark: 'bg-red-100 text-red-900 decoration-red-500', swatch: 'bg-red-400' },
-  yellow: { label: 'Look again', mark: 'bg-yellow-100 text-yellow-900 decoration-yellow-500', swatch: 'bg-yellow-300' },
-  green: { label: 'Well done', mark: 'bg-green-100 text-green-900 decoration-green-600', swatch: 'bg-green-400' },
-  blue: { label: 'A better word', mark: 'bg-blue-100 text-blue-900 decoration-blue-500', swatch: 'bg-blue-400' },
-  purple: { label: 'Accents and spelling', mark: 'bg-purple-100 text-purple-900 decoration-purple-500', swatch: 'bg-purple-400' },
+  red: { label: 'Mistake', mark: 'text-red-700', swatch: 'bg-red-600' },
+  yellow: { label: 'Look again', mark: 'text-amber-700', swatch: 'bg-amber-500' },
+  green: { label: 'Well done', mark: 'text-green-700', swatch: 'bg-green-600' },
+  blue: { label: 'A better word', mark: 'text-blue-700', swatch: 'bg-blue-600' },
+  purple: { label: 'Accents and spelling', mark: 'text-purple-700', swatch: 'bg-purple-600' },
 };
+/** The classes for a marked word: bold, in its colour, with no background or underline. */
+export const markClass = (k: HighlightColour) => `bg-transparent font-bold ${HIGHLIGHTS[k].mark}`;
 export const HIGHLIGHT_ORDER: HighlightColour[] = ['red', 'yellow', 'green', 'blue', 'purple'];
 export const MARK_EMOJIS = ['👍', '⭐', '🎉', '👏', '💪', '😊', '🔥', '❤️', '🤔', '❗', '✅', '👀'];
 /** A correction's colour: the teacher's choice, or red for a correction and yellow for a note without one. */
