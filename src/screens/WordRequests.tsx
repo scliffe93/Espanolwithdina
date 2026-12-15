@@ -29,7 +29,7 @@ export function TeacherWordsBar({ topic }: { topic?: PictureTopic }) {
   return (
     <section className="mb-5 rounded-2xl bg-azul-50 p-4 ring-1 ring-azul/15" data-testid="teacher-words">
       <p className="font-semibold"><Icon name="eye" size={16} className="mr-1 inline" /> You’re seeing {topic ? 'this topic' : 'the picture word bank'} as your students do.</p>
-      <p className="mt-1 text-sm text-ink-soft">Missing a word your students need, or one they shouldn’t have? Ask for it. Your requests go to the app’s owner, who adds or removes the words and pictures, and you’re told when it’s done.</p>
+      <p className="mt-1 text-sm text-ink-soft">Missing a word your students need, or one they shouldn’t have? Ask for it. Requests are checked every morning: new words go in with their pictures, and you’re told when it’s done.</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button className="btn-primary !py-2 !text-sm" onClick={() => setAsking('add-words')} data-testid="ask-add"><Icon name="plus" size={16} /> Ask to add words</button>
         {topic && <button className="btn-ghost !py-2 !text-sm" onClick={() => setAsking('remove-words')} data-testid="ask-remove"><Icon name="x" size={16} /> Ask to take words out</button>}
