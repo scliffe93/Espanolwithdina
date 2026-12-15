@@ -48,8 +48,8 @@ export const ONLY_PERSONS: Record<string, number[] | undefined> = {
 export const NO_PROGRESSIVE_GERUNDS = ['estando', 'sabiendo', 'queriendo', 'prefiriendo', 'poseyendo', 'pudiendo', 'necesitando', 'debiendo', 'valiendo', 'perteneciendo', 'careciendo', 'soliendo'];
 /** gustar-type verbs: every form has its pronoun (me duele). Mirrors `pronominal` in src/data (a test keeps them the same). */
 export const PRONOMINAL = ['doler', 'gustar'];
-/** Lowest level each tense is recommended from (mirrors TENSES in src/data/verbs.ts). */
-const TENSE_MIN_LEVEL: Record<string, string> = { present: 'A1', progressive: 'A2', perfect: 'A2', preterite: 'A2', imperfect: 'A2', imperative: 'A2', future: 'B1', conditional: 'B1', subjunctive: 'B1', pluperfect: 'B1', 'negative-imperative': 'B1', 'imperfect-subjunctive': 'B2', 'perfect-subjunctive': 'B2', 'pluperfect-subjunctive': 'B2', 'conditional-perfect': 'B2', 'future-perfect': 'B2' };
+/** Lowest level each tense is recommended from (mirrors TENSES in src/data/verbs.ts; a test keeps them the same). */
+export const TENSE_MIN_LEVEL: Record<string, string> = { present: 'A1', progressive: 'A1', perfect: 'A2', preterite: 'A2', imperfect: 'A2', imperative: 'A2', future: 'A2', conditional: 'B1', subjunctive: 'B1', pluperfect: 'B1', 'negative-imperative': 'B1', 'perfect-subjunctive': 'B1', 'future-perfect': 'B1', 'imperfect-subjunctive': 'B2', 'pluperfect-subjunctive': 'B2', 'conditional-perfect': 'B2' };
 
 /**
  * Returns the follow-up homework to create for a submitted item, or null. `id` must be supplied by the caller.

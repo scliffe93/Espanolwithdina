@@ -56,7 +56,7 @@ describe('student settings in the demo workspace', () => {
     const storage = memoryStorage(buildWorkspace(Date.UTC(2026, 10, 9, 9)));
     const teacher = new DemoBackend(dina, storage.saved, storage, () => Date.UTC(2026, 10, 10, 12));
     await teacher.saveStudentSettings({ studentId: anneka.id, maxLevel: 'A1' });
-    const [hw] = await teacher.assignHomework({ studentIds: [anneka.id], activity: { kind: 'verbs', title: 'Verb gym: tener (present)', verbs: ['tener'], tense: 'present' }, instructions: '', dueAt: '2026-11-12T20:00:00.000Z', plan: { week: '2026-11-09', day: 2 } });
+    const [hw] = await teacher.assignHomework({ studentIds: [anneka.id], activity: { kind: 'verbs', title: 'Verb gym: tener (progressive)', verbs: ['tener'], tense: 'progressive' }, instructions: '', dueAt: '2026-11-12T20:00:00.000Z', plan: { week: '2026-11-09', day: 2 } });
     const student = new DemoBackend(anneka, storage.saved, storage, () => Date.UTC(2026, 10, 11, 12));
     await student.submitHomework(hw.id, { completedAt: '2026-11-11T12:00:00.000Z', score: 1, attempts: 10, correct: 10 });
     expect(storage.saved.homework.some((h) => h.plan?.adaptive === 'stretch')).toBe(false);

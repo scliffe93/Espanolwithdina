@@ -18,7 +18,8 @@ const card = (key: string, good = true): SrsCard => ({ key, attempts: 10, correc
 function readyAtA1(): AppState {
   const s = defaultState();
   for (let i = 0; i < 12; i++) { const k = date(NOW - i * 2 * DAY); s.days[k] = { ...emptyDay(k), activeSeconds: 900, exercisesAttempted: 20, exercisesCorrect: 18 }; }
-  for (const v of VERBS.slice(0, 16)) for (let p = 0; p < 6; p++) s.srs[verbKey(v.inf, 'present', p)] = card(verbKey(v.inf, 'present', p));
+  // A1 has two tenses: the present and the present progressive (estoy leyendo).
+  for (const t of ['present', 'progressive'] as const) for (const v of VERBS.slice(0, 16)) for (let p = 0; p < 6; p++) s.srs[verbKey(v.inf, t, p)] = card(verbKey(v.inf, t, p));
   for (let i = 0; i < 45; i++) s.srs[`vocab:w${i}`] = card(`vocab:w${i}`);
   return s;
 }

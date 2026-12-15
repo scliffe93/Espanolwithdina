@@ -1,3 +1,4 @@
+import { TENSE_MIN_LEVEL } from '../supabase/functions/_shared/adapt';
 import { describe, expect, it } from 'vitest';
 import { formUsed } from '../src/data/verbUsage';
 import { conjugateSimple, imperative, patternYo, regularGerund, regularParticiple, regularPresentForms, type ConjugableVerb } from '../src/data/conjugation';
@@ -205,14 +206,17 @@ describe('compound tenses and negative commands', () => {
     expect(personsFor('negative-imperative', 'spain')).not.toContain(0);
     expect(conj(BY_INF['gustar'], 'negative-imperative', 1, 'spain')).toBe('');
   });
-  it('places every tense at the level the curriculum plan gives it', () => {
+  it('places every tense at the level in Dina’s DELE plan', () => {
     const level = Object.fromEntries(ALL_TENSES.map((t) => [t.id, t.minLevel]));
     expect(level).toEqual({
-      present: 'A1',
-      progressive: 'A2', perfect: 'A2', preterite: 'A2', imperfect: 'A2', imperative: 'A2',
-      future: 'B1', conditional: 'B1', subjunctive: 'B1', pluperfect: 'B1', 'negative-imperative': 'B1',
-      'imperfect-subjunctive': 'B2', 'perfect-subjunctive': 'B2', 'pluperfect-subjunctive': 'B2', 'conditional-perfect': 'B2', 'future-perfect': 'B2',
+      present: 'A1', progressive: 'A1',
+      perfect: 'A2', preterite: 'A2', imperfect: 'A2', imperative: 'A2', future: 'A2',
+      conditional: 'B1', subjunctive: 'B1', pluperfect: 'B1', 'negative-imperative': 'B1', 'perfect-subjunctive': 'B1', 'future-perfect': 'B1',
+      'imperfect-subjunctive': 'B2', 'pluperfect-subjunctive': 'B2', 'conditional-perfect': 'B2',
     });
+  });
+  it('the server uses the same levels as the app', () => {
+    expect(TENSE_MIN_LEVEL).toEqual(Object.fromEntries(ALL_TENSES.map((t) => [t.id, t.minLevel])));
   });
   it('every verb has a form in every new tense, and sessions build with sensible wrong answers', () => {
     for (const t of ['pluperfect', 'future-perfect', 'conditional-perfect', 'perfect-subjunctive', 'pluperfect-subjunctive', 'negative-imperative'] as T[]) {

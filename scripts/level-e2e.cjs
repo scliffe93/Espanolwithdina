@@ -34,8 +34,8 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   // As Sam: tenses above A1 are locked; the app picks only A1 verbs; the teacher's homework still opens.
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-sam').click(); await p.waitForTimeout(1800);
   await p.goto(BASE + '#/verbs'); await p.waitForTimeout(1500);
-  ok(await p.getByTestId('tense-perfect').isDisabled() && await p.getByTestId('tense-progressive').isDisabled(), 'progressive and perfect are locked for Sam');
-  ok(!(await p.getByTestId('tense-present').isDisabled()), 'present stays open');
+  ok(await p.getByTestId('tense-perfect').isDisabled() && await p.getByTestId('tense-future').isDisabled(), 'perfect and future (A2) are locked for Sam');
+  ok(!(await p.getByTestId('tense-present').isDisabled()) && !(await p.getByTestId('tense-progressive').isDisabled()), 'present and progressive (A1) stay open');
   ok(/set your level to A1/.test(await p.getByTestId('level-note').innerText()), 'Sam sees why');
   await p.screenshot({ path: OUT + '/level-student-verbs.png', fullPage: false });
   await p.goto(BASE + '#/settings'); await p.waitForTimeout(1200);
@@ -76,7 +76,7 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-sam').click(); await p.waitForTimeout(1800);
   await p.goto(BASE + '#/verbs'); await p.waitForTimeout(1500);
   ok(/start at B1, and nothing above C1 opens/.test(await p.getByTestId('level-note').innerText()), 'Sam is told his practice starts at B1');
-  ok((await p.getByTestId('tense-future').getAttribute('aria-pressed')) === 'true', 'the verb gym opens on a B1 tense (the future)');
+  ok((await p.getByTestId('tense-conditional').getAttribute('aria-pressed')) === 'true', 'the verb gym opens on a B1 tense (the conditional)');
   ok(!(await p.getByTestId('tense-present').isDisabled()), 'lower tenses can still be chosen');
   await p.screenshot({ path: OUT + '/level-range-verbs.png', fullPage: false });
   await p.goto(BASE + '#/review'); await p.waitForTimeout(1500);

@@ -44,7 +44,8 @@ export function workingLevel(s: { maxLevel?: Cefr | null; minLevel?: Cefr | null
 
 /** With a lowest level, the verb gym opens on the first tense of that level (C1 and C2 have none of their own: the first B2 one). */
 export function firstTenseFrom(min: Cefr): Tense {
-  const lv = [...TENSES].reverse().find((t) => levelIdx(t.minLevel) <= levelIdx(min))?.minLevel ?? 'A1';
+  // The highest level that has tenses, at or below `min`; then its first tense in the list's teaching order.
+  const lv = TENSES.map((t) => t.minLevel).filter((l) => levelIdx(l) <= levelIdx(min)).reduce<Cefr>((a, l) => (levelIdx(l) > levelIdx(a) ? l : a), 'A1');
   return TENSES.find((t) => t.minLevel === lv)!.id;
 }
 

@@ -87,8 +87,8 @@ describe('the level a student works at', () => {
     expect(workingLevel({ maxLevel: 'C1', minLevel: 'B1' }, { verbs: 'C2', reading: 'C2' })).toEqual({ level: 'C1', from: 'teacher' });
   });
   it('opens the verb gym on the first tense of the lowest level', () => {
-    expect(firstTenseFrom('A2')).toBe('progressive');
-    expect(firstTenseFrom('B1')).toBe('future');
+    expect(firstTenseFrom('A2')).toBe('perfect');
+    expect(firstTenseFrom('B1')).toBe('conditional');
     expect(firstTenseFrom('B2')).toBe('imperfect-subjunctive');
     expect(firstTenseFrom('C1')).toBe('imperfect-subjunctive');
     expect(firstTenseFrom('A1')).toBe('present');

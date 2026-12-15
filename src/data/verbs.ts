@@ -17,21 +17,21 @@ export type CompoundTense = 'pluperfect' | 'future-perfect' | 'conditional-perfe
 export type Tense = 'present' | 'progressive' | 'perfect' | SimpleTense | CompoundTense | 'negative-imperative';
 export const TENSES: { id: Tense; label: string; es: string; minLevel: VerbLevel }[] = [
   { id: 'present', label: 'Present', es: 'Presente', minLevel: 'A1' },
-  { id: 'progressive', label: 'Present progressive', es: 'Presente continuo', minLevel: 'A2' },
+  { id: 'progressive', label: 'Present progressive', es: 'Presente continuo', minLevel: 'A1' },
   { id: 'perfect', label: 'Present perfect', es: 'Pretérito perfecto', minLevel: 'A2' },
   { id: 'preterite', label: 'Preterite', es: 'Pretérito indefinido', minLevel: 'A2' },
   { id: 'imperfect', label: 'Imperfect', es: 'Pretérito imperfecto', minLevel: 'A2' },
   { id: 'imperative', label: 'Commands', es: 'Imperativo', minLevel: 'A2' },
-  { id: 'future', label: 'Future', es: 'Futuro simple', minLevel: 'B1' },
+  { id: 'future', label: 'Future', es: 'Futuro simple', minLevel: 'A2' },
   { id: 'conditional', label: 'Conditional', es: 'Condicional', minLevel: 'B1' },
   { id: 'subjunctive', label: 'Present subjunctive', es: 'Presente de subjuntivo', minLevel: 'B1' },
   { id: 'pluperfect', label: 'Pluperfect', es: 'Pretérito pluscuamperfecto', minLevel: 'B1' },
   { id: 'negative-imperative', label: 'Negative commands', es: 'Imperativo negativo', minLevel: 'B1' },
+  { id: 'perfect-subjunctive', label: 'Perfect subjunctive', es: 'Pretérito perfecto de subjuntivo', minLevel: 'B1' },
+  { id: 'future-perfect', label: 'Future perfect', es: 'Futuro perfecto', minLevel: 'B1' },
   { id: 'imperfect-subjunctive', label: 'Imperfect subjunctive', es: 'Imperfecto de subjuntivo', minLevel: 'B2' },
-  { id: 'perfect-subjunctive', label: 'Perfect subjunctive', es: 'Pretérito perfecto de subjuntivo', minLevel: 'B2' },
   { id: 'pluperfect-subjunctive', label: 'Pluperfect subjunctive', es: 'Pluscuamperfecto de subjuntivo', minLevel: 'B2' },
   { id: 'conditional-perfect', label: 'Conditional perfect', es: 'Condicional compuesto', minLevel: 'B2' },
-  { id: 'future-perfect', label: 'Future perfect', es: 'Futuro perfecto', minLevel: 'B2' },
 ];
 export const TENSE_BY_ID: Record<Tense, (typeof TENSES)[number]> = Object.fromEntries(TENSES.map((t) => [t.id, t])) as Record<Tense, (typeof TENSES)[number]>;
 

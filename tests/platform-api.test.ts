@@ -115,7 +115,7 @@ describe('teaching platform API', () => {
     expect((await list(anneka.token, 'student')).json.records).toEqual([]);
     expect((await list(dina.token, 'student', sam.id)).json.records).toHaveLength(1);
     // The ceiling stops the automatic stretch task (next tense) but not a re-try.
-    const hw = { activity: { kind: 'verbs', title: 'Verb gym: tener (present)', verbs: ['tener'], tense: 'present' }, instructions: '', assignedAt: at(0), dueAt: at(20), status: 'assigned', plan: { week: '2026-11-09', day: 2 } };
+    const hw = { activity: { kind: 'verbs', title: 'Verb gym: tener (progressive)', verbs: ['tener'], tense: 'progressive' }, instructions: '', assignedAt: at(0), dueAt: at(20), status: 'assigned', plan: { week: '2026-11-09', day: 2 } };
     await put(dina.token, { kind: 'student', id: `student-${sam.id}`, studentId: sam.id, data: { ...row, maxLevel: 'A1' } });
     expect((await put(dina.token, { kind: 'homework', id: 'hw-00000009', studentId: sam.id, data: hw })).status).toBe(200);
     const done = await call('platform/homework/submit', { token: sam.token, body: { id: 'hw-00000009', result: { score: 1 } } });
