@@ -75,6 +75,11 @@ export const WORD_ITEMS: VocabItem[] = [
   { id: 'w-marron', es: 'marrón', mx: 'café', co: 'café', en: 'brown', theme: 'everyday', level: 'A1', pic: '🟤', regionNote: 'Mexico and Colombia: café (like the coffee).' },
   { id: 'w-blanco', es: 'blanco', en: 'white', theme: 'everyday', level: 'A1', pic: '⚪', origin: 'From a Germanic word for "shining" — English "blank" (a white page).' },
   { id: 'w-negro', es: 'negro', en: 'black', theme: 'everyday', level: 'A1', pic: '⚫' },
+  { id: 'w-rosa', es: 'rosa', co: 'rosado', en: 'pink', theme: 'everyday', level: 'A1', pic: '🩷', trick: 'Like naranja, it stays the same with any noun: una falda rosa, unos zapatos rosa.', regionNote: 'Colombia: rosado is more usual.' },
+  { id: 'w-gris', es: 'gris', en: 'grey', theme: 'everyday', level: 'A1', pic: '🩶', trick: 'The same for both genders: un coche gris, una casa gris. Plural: grises.' },
+  { id: 'w-celeste', es: 'celeste', en: 'light blue / sky blue', theme: 'everyday', level: 'A2', pic: '🩵', trick: 'From cielo, the sky. You can also say azul claro.' },
+  { id: 'w-dorado', es: 'dorado', en: 'gold (colour)', theme: 'everyday', level: 'A2', pic: '🥇', trick: 'From el oro, gold.' },
+  { id: 'w-plateado', es: 'plateado', en: 'silver (colour)', theme: 'everyday', level: 'A2', pic: '🥈', trick: 'From la plata, silver.' },
   { id: 'w-arcoiris', es: 'el arcoíris', en: 'the rainbow', theme: 'everyday', level: 'A2', gender: 'm', pic: '🌈', origin: 'Arco (arch, bow) + iris (Iris, the Greek goddess of the rainbow).' },
 
   // Clothes
@@ -87,6 +92,13 @@ export const WORD_ITEMS: VocabItem[] = [
   { id: 'w-sombrero', es: 'el sombrero', en: 'the hat', theme: 'everyday', level: 'A2', gender: 'm', pic: '🎩', origin: 'From sombra, "shade": a hat keeps your face in the shade.' },
   { id: 'w-bufanda', es: 'la bufanda', en: 'the scarf', theme: 'everyday', level: 'A2', gender: 'f', pic: '🧣' },
   { id: 'w-guantes', es: 'los guantes', en: 'the gloves', theme: 'everyday', level: 'A2', gender: 'm', pic: '🧤' },
+  { id: 'w-pantalones-cortos', es: 'los pantalones cortos', en: 'the shorts', theme: 'everyday', level: 'A2', gender: 'm', pic: '🩳', regionNote: 'Mexico, Argentina and Colombia: you will also hear los shorts.' },
+  { id: 'w-zapatillas', es: 'las zapatillas', mx: 'los tenis', co: 'los tenis', en: 'the trainers', theme: 'everyday', level: 'A1', pic: '👟', regionNote: 'Spain and Argentina: zapatillas. Mexico and Colombia: tenis.' },
+  { id: 'w-botas', es: 'las botas', en: 'the boots', theme: 'everyday', level: 'A1', gender: 'f', pic: '🥾' },
+  { id: 'w-sandalias', es: 'las sandalias', en: 'the sandals', theme: 'everyday', level: 'A2', gender: 'f', pic: '👡' },
+  { id: 'w-banador', es: 'el bañador', mx: 'el traje de baño', ar: 'la malla', co: 'el vestido de baño', en: 'the swimsuit', theme: 'everyday', level: 'A2', pic: '🩱', regionNote: 'Spain: bañador. Mexico: traje de baño. Argentina: malla. Colombia: vestido de baño.' },
+  { id: 'w-gorra', es: 'la gorra', en: 'the cap', theme: 'everyday', level: 'A2', gender: 'f', pic: '🧢' },
+  { id: 'w-bolso', es: 'el bolso', mx: 'la bolsa', ar: 'la cartera', en: 'the handbag', theme: 'everyday', level: 'A2', pic: '👜', regionNote: 'Spain and Colombia: bolso. Mexico: bolsa. Argentina: cartera.' },
   { id: 'w-reloj', es: 'el reloj', en: 'the watch / clock', theme: 'everyday', level: 'A1', gender: 'm', pic: '⌚', trick: 'The final j is soft and often barely heard.' },
   { id: 'w-anillo', es: 'el anillo', en: 'the ring', theme: 'everyday', level: 'A2', gender: 'm', pic: '💍' },
 
@@ -231,11 +243,11 @@ export const PICTURE_TOPICS: PictureTopic[] = [
   },
   {
     id: 'colours', title: 'Colours', es: 'Los colores', pic: '🎨', level: 'A1',
-    ids: ['w-rojo', 'w-azul', 'w-amarillo', 'w-verde', 'w-color-naranja', 'w-morado', 'w-marron', 'w-blanco', 'w-negro', 'w-arcoiris'],
+    ids: ['w-rojo', 'w-azul', 'w-amarillo', 'w-verde', 'w-color-naranja', 'w-morado', 'w-rosa', 'w-marron', 'w-gris', 'w-blanco', 'w-negro', 'w-celeste', 'w-dorado', 'w-plateado', 'w-arcoiris'],
   },
   {
     id: 'clothes', title: 'Clothes', es: 'La ropa', pic: '👚', level: 'A1',
-    ids: ['camiseta', 'w-camisa', 'w-pantalones', 'w-vestido', 'w-zapato', 'w-calcetines', 'w-chaqueta', 'w-sombrero', 'w-bufanda', 'w-guantes', 'gafas', 'w-reloj', 'w-anillo'],
+    ids: ['camiseta', 'w-camisa', 'w-pantalones', 'w-pantalones-cortos', 'w-vestido', 'w-zapato', 'w-zapatillas', 'w-botas', 'w-sandalias', 'w-calcetines', 'w-chaqueta', 'w-banador', 'w-sombrero', 'w-gorra', 'w-bufanda', 'w-guantes', 'gafas', 'w-bolso', 'w-reloj', 'w-anillo'],
   },
   {
     id: 'body', title: 'The body', es: 'El cuerpo', pic: '🧍', level: 'A1',

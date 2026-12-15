@@ -44,7 +44,7 @@ function spanishShown(q: WordQuestion): string[] {
 }
 
 describe('picture word bank: data', () => {
-  it('has about twelve topics of 10 to 14 words, each word known and pictured', () => {
+  it('has about twelve topics of 10 to 20 words, each word known and pictured', () => {
     expect(PICTURE_TOPICS.length).toBeGreaterThanOrEqual(10);
     expect(new Set(PICTURE_TOPICS.map((t) => t.id)).size).toBe(PICTURE_TOPICS.length);
     for (const t of PICTURE_TOPICS) {
@@ -52,7 +52,7 @@ describe('picture word bank: data', () => {
       expect(t.title && t.es && t.pic, t.id).toBeTruthy();
       expect(['A1', 'A2'], t.id).toContain(t.level);
       expect(t.ids.length, t.id).toBeGreaterThanOrEqual(10);
-      expect(t.ids.length, t.id).toBeLessThanOrEqual(14);
+      expect(t.ids.length, t.id).toBeLessThanOrEqual(20);
       expect(new Set(t.ids).size, `${t.id} repeats a word`).toBe(t.ids.length);
       for (const id of t.ids) {
         const v = VOCAB_BY_ID[id];
@@ -142,13 +142,13 @@ describe('picture word bank: data', () => {
     }
   });
 
-  it('with the city stories and interest topics loaded, new words repeat only the three known ones', async () => {
+  it('with the city stories and interest topics loaded, new words repeat only the known ones', async () => {
     await import('../src/data/story');
     await import('../src/data/topics');
     expect(VOCAB.length).toBeGreaterThan(BASE.length);
-    // These three new words are also an interest-topic word or a Seville word (a separate card for the same word).
+    // These new words are also an interest-topic word or a Seville word (a separate card for the same word).
     // Interest-topic words already repeat storyline words the same way (el gol, el estadio, la camiseta).
-    const KNOWN = new Set(['w-perro:tp-dogs-1', 'w-bicicleta:tp-cycling-1', 'w-calor:sev-calor']);
+    const KNOWN = new Set(['w-perro:tp-dogs-1', 'w-bicicleta:tp-cycling-1', 'w-calor:sev-calor', 'w-zapatillas:tp-running-2', 'w-botas:tp-hiking-4', 'w-gorra:tp-golf-10']);
     for (const v of WORD_ITEMS) {
       for (const o of VOCAB) {
         if (o.id === v.id || o.es.toLowerCase() !== v.es.toLowerCase()) continue;
