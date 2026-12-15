@@ -26,6 +26,9 @@ export interface MixPair {
   /** The two topics, in the order the sentence uses them. */
   a: string;
   b: string;
+  /** Further topics whose words join a side (a topic split in two, such as clothes and accessories). */
+  aMore?: string[];
+  bMore?: string[];
   title: string;
   es: string;
   /** What the sentences practise, in a few words. */
@@ -100,7 +103,8 @@ export const MIX_PAIRS: MixPair[] = [
     id: 'colours-clothes', a: 'clothes', b: 'colours', title: 'Colours and clothes', es: 'Los colores y la ropa',
     skill: 'The colour comes after the word and matches it: una camiseta roja, unos zapatos rojos.',
     write: { es: '¿Qué llevas hoy? ¿Y tu persona favorita?', en: 'What are you wearing today? And your favourite person?' },
-    aIds: PICTURE_TOPIC_BY_ID.clothes?.ids.filter((id) => !['w-llevar', 'w-ponerse', 'w-quitarse', 'w-reloj', 'w-anillo'].includes(id)),
+    aMore: ['accessories'],
+    aIds: [...(PICTURE_TOPIC_BY_ID.clothes?.ids ?? []), ...(PICTURE_TOPIC_BY_ID.accessories?.ids ?? [])].filter((id) => !['w-llevar', 'w-ponerse', 'w-quitarse', 'w-reloj', 'w-anillo'].includes(id)),
     bIds: PICTURE_TOPIC_BY_ID.colours?.ids.filter((id) => id !== 'w-arcoiris'),
     make: (c, col) => {
       if (!c.article) return null;
@@ -131,6 +135,7 @@ export const MIX_PAIRS: MixPair[] = [
   },
   {
     id: 'weather-clothes', a: 'weather', b: 'clothes', title: 'Weather and clothes', es: 'El tiempo y la ropa',
+    bMore: ['accessories'],
     skill: 'Hace frío, llueve, nieva: what you wear for the weather.',
     write: { es: '¿Qué llevas cuando hace frío? ¿Y cuando hace calor?', en: 'What do you wear when it’s cold? And when it’s hot?' },
     aIds: Object.keys(WEATHER),
@@ -197,9 +202,10 @@ export const MIX_PAIR_BY_ID: Record<string, MixPair> = Object.assign(Object.crea
 
 /** The words of one side of a pair that take part (in the topic's order, each with a picture). */
 export function mixWords(pair: MixPair, side: 'a' | 'b'): VocabItem[] {
-  const topic = PICTURE_TOPIC_BY_ID[pair[side]];
+  const topics = [pair[side], ...((side === 'a' ? pair.aMore : pair.bMore) ?? [])];
   const only = side === 'a' ? pair.aIds : pair.bIds;
-  return (topic?.ids ?? []).filter((id) => !only || only.includes(id)).map((id) => VOCAB_BY_ID[id]).filter((v): v is VocabItem => !!v?.pic);
+  const all = [...new Set(topics.flatMap((t) => PICTURE_TOPIC_BY_ID[t]?.ids ?? []))];
+  return all.filter((id) => !only || only.includes(id)).map((id) => VOCAB_BY_ID[id]).filter((v): v is VocabItem => !!v?.pic);
 }
 
 /** Every sentence the pair can make, in the learner's region. */

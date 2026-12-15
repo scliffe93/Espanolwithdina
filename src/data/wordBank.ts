@@ -251,7 +251,12 @@ export const PICTURE_TOPICS: PictureTopic[] = [
   },
   {
     id: 'clothes', title: 'Clothes', es: 'La ropa', pic: '👚', level: 'A1',
-    ids: ['camiseta', 'w-camisa', 'w-pantalones', 'w-pantalones-cortos', 'w-vestido', 'w-zapato', 'w-zapatillas', 'w-botas', 'w-sandalias', 'w-calcetines', 'w-chaqueta', 'w-banador', 'w-sombrero', 'w-gorra', 'w-bufanda', 'w-guantes', 'gafas', 'w-bolso', 'w-reloj', 'w-anillo', 'w-llevar', 'w-ponerse', 'w-quitarse'],
+    ids: ['camiseta', 'w-camisa', 'w-pantalones', 'w-pantalones-cortos', 'w-vestido', 'w-calcetines', 'w-chaqueta', 'w-banador', 'w-llevar', 'w-ponerse', 'w-quitarse'],
+  },
+  {
+    // Split from Clothes when it passed 20 words (15 Dec 2026).
+    id: 'accessories', title: 'Shoes and accessories', es: 'Zapatos y complementos', pic: '👜', level: 'A1',
+    ids: ['w-zapato', 'w-zapatillas', 'w-botas', 'w-sandalias', 'w-sombrero', 'w-gorra', 'w-bufanda', 'w-guantes', 'gafas', 'w-bolso', 'w-reloj', 'w-anillo'],
   },
   {
     id: 'body', title: 'The body', es: 'El cuerpo', pic: '🧍', level: 'A1',
