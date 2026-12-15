@@ -245,11 +245,13 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
    * A change someone should know about: it goes into their "Updates" (the red dot in the app) and to their phone.
    * An unread update with the same tag is replaced, as the phone replaces a notification with the same tag.
    */
+  /** A record's data as an object: the live database keeps most rows as a JSON string, the local one as an object. */
+  const DATA = "(case when jsonb_typeof(data) = 'string' then (data #>> '{}')::jsonb else data end)";
   async function tell(userIds: string[], message: { title: string; body: string; url: string; tag: string }): Promise<void> {
     const ids = [...new Set(userIds.filter(Boolean))];
     for (const uid of ids) {
       try {
-        await db.query("delete from public.lwd_platform where kind = 'notice' and student_id = $1 and data->>'tag' = $2 and data->>'readAt' is null", [uid, message.tag]);
+        await db.query(`delete from public.lwd_platform where kind = 'notice' and student_id = $1 and ${DATA}->>'tag' = $2 and ${DATA}->>'readAt' is null`, [uid, message.tag]);
         const id = `ntc-${crypto.randomUUID()}`, at = iso(now());
         await db.query("insert into public.lwd_platform (id, kind, teacher_id, student_id, data, updated_at) values ($1, 'notice', null, $2, $3::jsonb, $4)", [id, uid, JSON.stringify({ id, userId: uid, ...message, createdAt: at }), at]);
       } catch (e) { console.error('notice failed', e); } // never let an update break the request
@@ -1049,14 +1051,14 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
 
     // ── the red dot: how many updates and messages are waiting, and marking them seen ──
     const unreadMessages = (sid?: string) => isTeacher
-      ? db.query<{ student_id: string; n: number }>(`select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'student' and data->>'readAt' is null${sid ? ' and student_id = $1' : ''} group by student_id`, sid ? [sid] : [])
+      ? db.query<{ student_id: string; n: number }>(`select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and ${DATA}->>'from' = 'student' and ${DATA}->>'readAt' is null${sid ? ' and student_id = $1' : ''} group by student_id`, sid ? [sid] : [])
       // A change waiting for the student's answer is counted on its own (asks), not as an unread message.
-      : db.query<{ student_id: string; n: number }>("select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and data->>'from' = 'teacher' and data->>'readAt' is null and not (coalesce(data->>'ask', '') = 'true' and data->'answer' is null) and student_id = $1 group by student_id", [user.id]);
+      : db.query<{ student_id: string; n: number }>(`select student_id, count(*)::int as n from public.lwd_platform where kind = 'message' and ${DATA}->>'from' = 'teacher' and ${DATA}->>'readAt' is null and not (coalesce(${DATA}->>'ask', '') = 'true' and ${DATA}->'answer' is null) and student_id = $1 group by student_id`, [user.id]);
     if (path === 'platform/updates' && method === 'GET') {
-      const notices = (await db.query<{ n: number }>("select count(*)::int as n from public.lwd_platform where kind = 'notice' and student_id = $1 and data->>'readAt' is null", [user.id]))[0]?.n ?? 0;
+      const notices = (await db.query<{ n: number }>(`select count(*)::int as n from public.lwd_platform where kind = 'notice' and student_id = $1 and ${DATA}->>'readAt' is null`, [user.id]))[0]?.n ?? 0;
       const per = await unreadMessages();
       const byStudent = Object.fromEntries(per.map((r) => [r.student_id, Number(r.n)]));
-      const asks = isTeacher ? 0 : (await db.query<{ n: number }>("select count(*)::int as n from public.lwd_platform where kind = 'message' and student_id = $1 and data->>'from' = 'teacher' and data->>'ask' = 'true' and data->'answer' is null", [user.id]))[0]?.n ?? 0;
+      const asks = isTeacher ? 0 : (await db.query<{ n: number }>(`select count(*)::int as n from public.lwd_platform where kind = 'message' and student_id = $1 and ${DATA}->>'from' = 'teacher' and ${DATA}->>'ask' = 'true' and ${DATA}->'answer' is null`, [user.id]))[0]?.n ?? 0;
       return { status: 200, json: { notices: Number(notices), messages: per.reduce((t, r) => t + Number(r.n), 0), asks: Number(asks), ...(isTeacher ? { byStudent } : {}) } };
     }
     if (path === 'platform/updates/read' && method === 'POST') {
@@ -1064,14 +1066,14 @@ export function createHandler(db: Db, hasher: Hasher, config: Config) {
       const b = await body(req);
       const at = iso(now());
       if (b.notices === true) {
-        await db.query("update public.lwd_platform set data = jsonb_set(data, '{readAt}', to_jsonb($2::text)) where kind = 'notice' and student_id = $1 and data->>'readAt' is null", [user.id, at]);
+        await db.query(`update public.lwd_platform set data = jsonb_set(${DATA}, '{readAt}', to_jsonb($2::text)) where kind = 'notice' and student_id = $1 and ${DATA}->>'readAt' is null`, [user.id, at]);
         // Old updates go: the list is for what changed recently.
         await db.query(`delete from public.lwd_platform where kind = 'notice' and student_id = $1 and (updated_at < $2 or id in (select id from public.lwd_platform where kind = 'notice' and student_id = $1 order by updated_at desc offset ${NOTICES_KEPT}))`, [user.id, iso(now() - 90 * 24 * 60 * MIN)]);
       }
       if (b.messages === true) {
         const sid = isTeacher ? str(b.studentId) : user.id;
         if (!UUID.test(sid)) throw new HttpError(400, 'invalid', 'Bad student id.');
-        await db.query("update public.lwd_platform set data = jsonb_set(data, '{readAt}', to_jsonb($3::text)) where kind = 'message' and student_id = $1 and data->>'from' = $2 and data->>'readAt' is null", [sid, isTeacher ? 'student' : 'teacher', at]);
+        await db.query(`update public.lwd_platform set data = jsonb_set(${DATA}, '{readAt}', to_jsonb($3::text)) where kind = 'message' and student_id = $1 and ${DATA}->>'from' = $2 and ${DATA}->>'readAt' is null`, [sid, isTeacher ? 'student' : 'teacher', at]);
       }
       return { status: 204 };
     }

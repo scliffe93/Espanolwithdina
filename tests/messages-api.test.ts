@@ -150,3 +150,38 @@ describe('message rules', () => {
     expect(messageNotice({ ...m, answer: { status: 'accepted', at: 'z' } }, 'answered', 'Sam')?.title).toBe('Sam accepted the new time');
   });
 });
+
+// The live database keeps each record's data as a JSON string, not an object (the local one keeps objects). Every
+// query that looks inside a record must work both ways: here every record is turned into a string as soon as it is
+// written, as on the live site.
+describe('when records are kept as text, as in the live database', () => {
+  beforeEach(async () => {
+    const made = await createPgliteDb();
+    const db = { ...made.db, query: async (sql: string, params?: unknown[]) => {
+      const out = await made.db.query(sql as never, params as never);
+      if (/^\s*(insert into|update) public\.lwd_platform/i.test(sql)) await made.db.query("update public.lwd_platform set data = to_jsonb(data::text) where jsonb_typeof(data) = 'object'" as never, [] as never);
+      return out;
+    } } as typeof made.db;
+    clock = Date.UTC(2026, 11, 7, 9, 0);
+    handle = createHandler(db, argon2Hasher(hashwasm), { allowedOrigins: [ORIGIN], now: () => clock, teacherUsernames: ['Dina'], adminUsernames: ['owner'] });
+  });
+  it('counts, reads and clears messages, changes and updates', async () => {
+    const dina = await register('dina', 'Dina'); const sam = await register('sam', 'Sam');
+    await put(dina.token, 'message', 'msg-000000001', sam.id, { body: 'Hola Sam' });
+    expect((await counts(sam.token)).json).toMatchObject({ messages: 1 });
+    await put(sam.token, 'message', 'msg-000000002', sam.id, { body: 'Hola Dina' });
+    expect((await counts(dina.token)).json).toMatchObject({ messages: 1, byStudent: { [sam.id]: 1 } });
+    expect((await call('platform/updates/read', { token: sam.token, body: { messages: true } })).status).toBe(204);
+    expect((await counts(sam.token)).json.messages).toBe(0);
+    // A change Dina asks about counts as an ask until Sam answers it.
+    await put(dina.token, 'message', 'msg-000000003', sam.id, { body: 'Moved', about: { bookingId: 'bk-12345678', change: 'moved', startsAt: '2026-12-09T17:00:00Z', fromStartsAt: '2026-12-08T17:00:00Z' }, ask: true });
+    expect((await counts(sam.token)).json).toMatchObject({ messages: 0, asks: 1 });
+    await put(sam.token, 'message', 'msg-000000003', sam.id, { answer: { status: 'accepted' } });
+    expect((await counts(sam.token)).json.asks).toBe(0);
+    // Sam's answer is an update for Dina; reading it clears it.
+    expect((await counts(dina.token)).json.notices).toBe(1);
+    expect((await call('platform/updates/read', { token: dina.token, body: { notices: true } })).status).toBe(204);
+    expect((await counts(dina.token)).json.notices).toBe(0);
+    expect((await list(dina.token, 'notice')).json.records[0].readAt).toBeTruthy();
+  });
+});
