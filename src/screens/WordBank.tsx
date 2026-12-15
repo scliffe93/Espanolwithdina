@@ -18,6 +18,8 @@ import { useHomeworkCompletion } from '../lib/platform/homework';
 import { answerOf, articleGender, bareWord, buildWordQuiz, mainForm, splitArticle, type PicOption, type WordKind, type WordQuestion } from '../lib/wordQuiz';
 import type { Grade } from '../lib/srs';
 import { TeacherWordsBar } from './WordRequests';
+import { MixList, MixPage } from './TopicMix';
+import { MIX_PAIR_BY_ID } from '../lib/topicMix';
 
 // ───────────────────────────────────────────────────────────────
 // Picture word bank: everyday words by topic, each with a big picture, and practice built on the pictures.
@@ -73,6 +75,8 @@ function AutoSay({ text }: { text: string }) {
 const topicItems = (t: PictureTopic): VocabItem[] => t.ids.map((id) => VOCAB_BY_ID[id]).filter((v): v is VocabItem => !!v && !!v.pic);
 
 export function WordBank({ id }: { id?: string }) {
+  const pair = id?.startsWith('mix-') ? MIX_PAIR_BY_ID[id.slice(4)] : undefined;
+  if (pair) return <MixPage pair={pair} />;
   const topic = id ? PICTURE_TOPIC_BY_ID[id] : undefined;
   if (topic) return <TopicPage topic={topic} />;
   return <TopicList unknown={!!id} />;
@@ -103,6 +107,7 @@ function TopicList({ unknown }: { unknown?: boolean }) {
           );
         })}
       </ul>
+      <MixList />
     </div>
   );
 }

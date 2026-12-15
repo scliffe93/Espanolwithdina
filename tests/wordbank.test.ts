@@ -44,7 +44,7 @@ function spanishShown(q: WordQuestion): string[] {
 }
 
 describe('picture word bank: data', () => {
-  it('has about twelve topics of 10 to 20 words, each word known and pictured', () => {
+  it('has about twelve topics of 10 to 24 words, each word known and pictured', () => {
     expect(PICTURE_TOPICS.length).toBeGreaterThanOrEqual(10);
     expect(new Set(PICTURE_TOPICS.map((t) => t.id)).size).toBe(PICTURE_TOPICS.length);
     for (const t of PICTURE_TOPICS) {
@@ -52,7 +52,7 @@ describe('picture word bank: data', () => {
       expect(t.title && t.es && t.pic, t.id).toBeTruthy();
       expect(['A1', 'A2'], t.id).toContain(t.level);
       expect(t.ids.length, t.id).toBeGreaterThanOrEqual(10);
-      expect(t.ids.length, t.id).toBeLessThanOrEqual(20);
+      expect(t.ids.length, t.id).toBeLessThanOrEqual(24);
       expect(new Set(t.ids).size, `${t.id} repeats a word`).toBe(t.ids.length);
       for (const id of t.ids) {
         const v = VOCAB_BY_ID[id];

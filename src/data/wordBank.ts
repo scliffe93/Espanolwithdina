@@ -99,6 +99,10 @@ export const WORD_ITEMS: VocabItem[] = [
   { id: 'w-banador', es: 'el bañador', mx: 'el traje de baño', ar: 'la malla', co: 'el vestido de baño', en: 'the swimsuit', theme: 'everyday', level: 'A2', pic: '🩱', regionNote: 'Spain: bañador. Mexico: traje de baño. Argentina: malla. Colombia: vestido de baño.' },
   { id: 'w-gorra', es: 'la gorra', en: 'the cap', theme: 'everyday', level: 'A2', gender: 'f', pic: '🧢' },
   { id: 'w-bolso', es: 'el bolso', mx: 'la bolsa', ar: 'la cartera', en: 'the handbag', theme: 'everyday', level: 'A2', pic: '👜', regionNote: 'Spain and Colombia: bolso. Mexico: bolsa. Argentina: cartera.' },
+  // Verbs for talking about clothes (Dina's request, 15 Dec 2026).
+  { id: 'w-llevar', es: 'llevar', en: 'to wear', theme: 'everyday', level: 'A1', pic: '👚', trick: 'Hoy llevo una camiseta azul: today I’m wearing a blue T-shirt. It also means to carry.' },
+  { id: 'w-ponerse', es: 'ponerse', en: 'to put on (clothes)', theme: 'everyday', level: 'A1', pic: '🪞', trick: 'Me pongo el abrigo: I put my coat on. Yo me pongo, tú te pones.', visual: 'Getting dressed in front of the mirror.' },
+  { id: 'w-quitarse', es: 'quitarse', en: 'to take off (clothes)', theme: 'everyday', level: 'A2', pic: '🧺', trick: 'Me quito los zapatos: I take my shoes off.', visual: 'Taking your clothes off and dropping them in the laundry basket.' },
   { id: 'w-reloj', es: 'el reloj', en: 'the watch / clock', theme: 'everyday', level: 'A1', gender: 'm', pic: '⌚', trick: 'The final j is soft and often barely heard.' },
   { id: 'w-anillo', es: 'el anillo', en: 'the ring', theme: 'everyday', level: 'A2', gender: 'm', pic: '💍' },
 
@@ -247,7 +251,7 @@ export const PICTURE_TOPICS: PictureTopic[] = [
   },
   {
     id: 'clothes', title: 'Clothes', es: 'La ropa', pic: '👚', level: 'A1',
-    ids: ['camiseta', 'w-camisa', 'w-pantalones', 'w-pantalones-cortos', 'w-vestido', 'w-zapato', 'w-zapatillas', 'w-botas', 'w-sandalias', 'w-calcetines', 'w-chaqueta', 'w-banador', 'w-sombrero', 'w-gorra', 'w-bufanda', 'w-guantes', 'gafas', 'w-bolso', 'w-reloj', 'w-anillo'],
+    ids: ['camiseta', 'w-camisa', 'w-pantalones', 'w-pantalones-cortos', 'w-vestido', 'w-zapato', 'w-zapatillas', 'w-botas', 'w-sandalias', 'w-calcetines', 'w-chaqueta', 'w-banador', 'w-sombrero', 'w-gorra', 'w-bufanda', 'w-guantes', 'gafas', 'w-bolso', 'w-reloj', 'w-anillo', 'w-llevar', 'w-ponerse', 'w-quitarse'],
   },
   {
     id: 'body', title: 'The body', es: 'El cuerpo', pic: '🧍', level: 'A1',
