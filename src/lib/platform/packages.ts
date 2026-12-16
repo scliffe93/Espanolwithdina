@@ -110,3 +110,34 @@ export function roomOnlyLessons(studentId: string, lessons: LessonPlan[], bookin
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
+
+// ───────────────────────────────────────────────────────────────
+// Invoices made by hand (New invoice, not Sell a package) can pay for
+// lessons too, e.g. "10 lessons". Such an invoice has no credit, so the
+// balance would not move when it is paid. These helpers spot it and turn
+// it into a credit linked to the invoice.
+// ───────────────────────────────────────────────────────────────
+
+const LESSON_WORD = /\b(lessons?|classes?|clases?|sessions?)\b/i;
+
+/** How many lessons an invoice seems to pay for, from its lines that are not single billed lessons (0 if none look like lessons). */
+export function lessonsOnInvoice(inv: Invoice): number {
+  let n = 0;
+  for (const l of inv.lines) {
+    if (l.bookingId || !LESSON_WORD.test(l.description)) continue;
+    const m = l.description.match(/(\d+)\s*(?:×|x)?\s*(?:\d+[- ]?min(?:ute)?s?\s*)?(?:lessons?|classes?|clases?|sessions?)/i);
+    n += (m ? Number(m[1]) : 1) * Math.max(1, Math.round(l.qty || 1));
+  }
+  return n;
+}
+
+/** An invoice that is not void, has lines other than single billed lessons, and has no credit linked to it yet. */
+export function invoiceWithoutCredit(inv: Invoice, credits: Credit[]): boolean {
+  return inv.status !== 'void' && inv.lines.some((l) => !l.bookingId) && !credits.some((c) => c.invoiceId === inv.id);
+}
+
+/** The credit for lessons paid on a hand-made invoice. Counts from the invoice's issue date. */
+export function creditFromInvoice(inv: Invoice, lessons: number, minutesPerLesson: number, id: string): Credit {
+  const name = inv.lines.filter((l) => !l.bookingId).map((l) => l.description).join(' · ').slice(0, 80) || `Invoice ${inv.number}`;
+  return { id, teacherId: inv.teacherId, studentId: inv.studentId, name, lessons, minutesPerLesson, price: inv.total, currency: inv.currency, purchasedAt: inv.issuedAt, invoiceId: inv.id, note: `From invoice ${inv.number}`, createdAt: new Date().toISOString() };
+}

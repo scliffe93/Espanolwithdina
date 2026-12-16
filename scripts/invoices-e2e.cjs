@@ -105,6 +105,34 @@ const HIDE = `[data-testid="demo-pill"], [title*="fictional"] { display: none !i
     const left = (t) => Number((t.match(/^(-?\d+) of/) || [])[1]);
     ok(await p.getByTestId('balance-room-only').count() === 0 && left(label1) === left(label0) - 1, `Count it adds it to the calendar as taught and uses one credit (${label0} → ${label1})`);
   } else ok(todayBooked, 'no lesson-room warning because Sam already has a lesson in the calendar today');
+  // A hand-made invoice for lessons ("10 lessons"), marked paid, adds the lessons to the count (it used to leave the student in the minus).
+  const remaining = async () => { await p.goto(BASE + '#/teach/student/demo-sam?tab=lessons'); await p.waitForTimeout(1500); const t = await p.getByTestId('balance-card').locator('p.font-display').innerText(); const m = t.match(/^(-?\d+) of/) || t.match(/Owes (\d+)/); return t.startsWith('Owes') ? -Number(m[1]) : Number(m[1]); };
+  const handInvoice = async (desc, price) => {
+    await p.goto(BASE + '#/teach/invoices'); await p.waitForTimeout(1500);
+    await p.getByTestId('new-invoice').click(); await p.waitForTimeout(600); await p.locator('#in-student').selectOption('demo-sam'); await p.waitForTimeout(300);
+    await p.getByTestId('add-line').click(); const ls = p.locator('[data-testid="invoice-lines"] li'); const l = ls.nth((await ls.count()) - 1);
+    await l.getByLabel('Description').fill(desc); await l.getByLabel('Unit price').fill(price);
+    await p.getByTestId('save-send').click(); await p.waitForTimeout(1500);
+    return [...(await p.getByTestId('invoice-list').innerText()).matchAll(/LWD-\d{4}-\d{4}/g)].map((m) => m[0]).sort().pop();
+  };
+  { const before = await remaining();
+    const n10 = await handInvoice('10 lessons', '300');
+    await p.getByTestId(`pay-${n10}`).click(); await p.waitForTimeout(300);
+    ok(await p.getByTestId(`pay-lessons-${n10}`).inputValue() === '10', 'Mark paid on a "10 lessons" invoice offers 10 lessons for the count');
+    await p.getByTestId(`confirm-pay-${n10}`).click(); await p.waitForTimeout(1500);
+    const after = await remaining(); ok(after === before + 10, `paying it adds 10 lessons to Sam's count (${before} → ${after})`);
+    // An invoice already paid without counting (as before this fix) shows Add to count; voiding a hand-made one takes them back out.
+    const n4 = await handInvoice('4 lessons', '120');
+    await p.getByTestId(`pay-${n4}`).click(); await p.waitForTimeout(300); await p.getByTestId(`pay-lessons-${n4}`).fill('0'); await p.getByTestId(`confirm-pay-${n4}`).click(); await p.waitForTimeout(1500);
+    ok(await p.getByTestId(`count-${n4}`).isVisible(), 'a paid lessons invoice that is not counted says so, with Add to count');
+    await p.getByTestId(`count-${n4}`).screenshot({ path: OUT + '/t-invoice-count.png' });
+    await p.getByTestId(`count-add-${n4}`).click(); await p.waitForTimeout(1500);
+    ok(await p.getByTestId(`count-${n4}`).count() === 0, 'the note goes once the lessons are added');
+    const after4 = await remaining(); ok(after4 === after + 4, `Add to count adds 4 more (${after} → ${after4})`);
+    await p.goto(BASE + '#/teach/invoices'); await p.waitForTimeout(1500);
+    await p.getByTestId(`pay-${n4}`).count() === 0 && await p.locator('li', { hasText: n4 }).getByRole('button', { name: 'Undo paid' }).click(); await p.waitForTimeout(1200);
+    await p.locator('li', { hasText: n4 }).getByRole('button', { name: 'Void' }).click(); await p.waitForTimeout(1500);
+    const afterVoid = await remaining(); ok(afterVoid === after, `voiding it takes the 4 back out (${after4} → ${afterVoid})`); }
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-sam').click(); await p.waitForTimeout(1500);
   await p.goto(BASE + '#/student'); await p.waitForTimeout(1500);
   ok(await p.getByTestId('balance-card').isVisible(), 'Sam’s home shows his lesson balance');

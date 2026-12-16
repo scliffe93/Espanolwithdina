@@ -9,6 +9,7 @@ import type { Booking, Credit, Invoice, InvoiceLine, Person, TeacherConfig } fro
 import { navigate } from '../../lib/router';
 import { Field, Section, Stat, useAction, useStudents } from './shared';
 import { PackageEditor, SellPackageSheet } from './Packages';
+import { creditFromInvoice, invoiceWithoutCredit, lessonsOnInvoice } from '../../lib/platform/packages';
 
 // ───────────────────────────────────────────────────────────────
 // Invoices: Dina bills the lessons she has taught (or anything else),
@@ -68,7 +69,8 @@ export function Invoices({ params }: { params: URLSearchParams }) {
                         <span className="block truncate text-xs text-ink-mute">{inv.lines.map((l) => l.description).join(' · ')}</span>
                       </button>
                       <span className="font-display text-xl font-semibold tabular-nums">{money(inv.total, inv.currency)}</span>
-                      <InvoiceActions inv={inv} cfg={cfg!} studentName={nameOf(inv.studentId)} teacherName={me?.firstName ?? 'Dina'} onEdit={() => setEditing(inv)} />
+                      <InvoiceActions inv={inv} credits={credits.data ?? []} cfg={cfg!} studentName={nameOf(inv.studentId)} teacherName={me?.firstName ?? 'Dina'} onEdit={() => setEditing(inv)} />
+                      {inv.status === 'paid' && lessonsOnInvoice(inv) > 0 && invoiceWithoutCredit(inv, credits.data ?? []) && <CountLessons inv={inv} name={nameOf(inv.studentId)} />}
                       {inv.status === 'sent' && inv.paymentReported && (
                         <p className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-saffron-50 px-3 py-2 text-xs" data-testid={`reported-${inv.number}`}>
                           <Icon name="info" size={14} className="text-ink-soft" />
@@ -88,17 +90,47 @@ export function Invoices({ params }: { params: URLSearchParams }) {
       {ready && editing && <InvoiceForm key={editing === 'new' ? 'new' : editing.id} invoice={editing === 'new' ? null : editing} cfg={cfg!} people={people} bookings={bookings.data ?? []} invoices={list} credits={credits.data ?? []} teacherId={me!.id} preselect={params.get('student') ?? undefined} onClose={() => { setEditing(null); if (params.get('new') || params.get('student')) navigate('teach/invoices'); }} />}
       {viewing && <Sheet open onClose={() => setViewing(null)} title={viewing.number}>
         <InvoiceView inv={viewing} studentName={nameOf(viewing.studentId)} />
-        <div className="mt-4"><InvoiceActions inv={viewing} cfg={cfg!} studentName={nameOf(viewing.studentId)} teacherName={me?.firstName ?? 'Dina'} onEdit={() => { setViewing(null); setEditing(viewing); }} onDone={() => setViewing(null)} /></div>
+        <div className="mt-4"><InvoiceActions inv={viewing} credits={credits.data ?? []} cfg={cfg!} studentName={nameOf(viewing.studentId)} teacherName={me?.firstName ?? 'Dina'} onEdit={() => { setViewing(null); setEditing(viewing); }} onDone={() => setViewing(null)} /></div>
       </Sheet>}
     </div>
   );
 }
 
 /** Mark paid / send / PDF / email / void / delete, with the small confirmations that matter. */
-function InvoiceActions({ inv, cfg, studentName, teacherName, onEdit, onDone }: { inv: Invoice; cfg: TeacherConfig; studentName: string; teacherName: string; onEdit: () => void; onDone?: () => void }) {
+/** A paid invoice for lessons that is not in the student's lesson count yet: add it with one tap. */
+function CountLessons({ inv, name }: { inv: Invoice; name: string }) {
+  const { backend } = usePlatform();
+  const { run, busy, error } = useAction();
+  const [n, setN] = useState(lessonsOnInvoice(inv));
+  return (
+    <p className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-saffron-50 px-3 py-2 text-xs" data-testid={`count-${inv.number}`}>
+      <Icon name="info" size={14} className="text-ink-soft" />
+      <span><b>Not in {name}'s lesson count yet.</b> Lessons this paid for:</span>
+      <input aria-label="Lessons this invoice paid for" type="number" min={1} className="input !w-16 !py-1 text-xs" value={n} onChange={(e) => setN(Math.max(0, Math.round(Number(e.target.value) || 0)))} />
+      <button type="button" className="btn-dark !py-1 !text-xs" disabled={busy || n < 1} onClick={() => run(async () => { await backend!.saveCredit(creditFromInvoice(inv, n, 60, uid())); })} data-testid={`count-add-${inv.number}`}>Add to count</button>
+      {error && <span className="text-terracotta-dark">{error}</span>}
+    </p>
+  );
+}
+
+function InvoiceActions({ inv, credits, cfg, studentName, teacherName, onEdit, onDone }: { inv: Invoice; credits: Credit[]; cfg: TeacherConfig; studentName: string; teacherName: string; onEdit: () => void; onDone?: () => void }) {
   const { backend } = usePlatform();
   const { run, busy, error } = useAction();
   const [paying, setPaying] = useState(false);
+  const uncounted = invoiceWithoutCredit(inv, credits);
+  const [lessons, setLessons] = useState(lessonsOnInvoice(inv));
+  /** Mark paid, and put the lessons it paid for into the student's count. */
+  const pay = () => run(async () => {
+    await backend!.saveInvoice({ ...inv, status: 'paid', paidAt, paymentMethod: method });
+    if (uncounted && lessons > 0) await backend!.saveCredit(creditFromInvoice({ ...inv, status: 'paid' }, lessons, 60, uid()));
+    onDone?.();
+  });
+  /** Voiding a hand-made invoice takes its lessons back out of the count (a sold package's lessons stay; change those under Packages). */
+  const voidIt = () => run(async () => {
+    await backend!.saveInvoice({ ...inv, status: 'void' });
+    for (const c of credits.filter((c) => c.invoiceId === inv.id && !c.packageId)) await backend!.deleteCredit(c.id);
+    onDone?.();
+  });
   const [paidAt, setPaidAt] = useState(inv.paymentReported?.at.slice(0, 10) ?? today());
   const [method, setMethod] = useState(inv.paymentReported?.method?.toLowerCase() ?? 'bank transfer'); // start from what the student said
   const save = (patch: Partial<Invoice>) => run(async () => { await backend!.saveInvoice({ ...inv, ...patch }); onDone?.(); });
@@ -108,13 +140,13 @@ function InvoiceActions({ inv, cfg, studentName, teacherName, onEdit, onDone }: 
     <div className="flex flex-wrap items-center gap-1.5">
       {inv.status === 'draft' && <button type="button" className="btn-primary !py-1.5 !text-xs" disabled={busy} onClick={() => save({ status: 'sent' })} data-testid={`send-${inv.number}`}><Icon name="send" size={12} /> Mark as sent</button>}
       {(inv.status === 'sent') && !paying && <button type="button" className="btn-primary !py-1.5 !text-xs" onClick={() => setPaying(true)} data-testid={`pay-${inv.number}`}><Icon name="check" size={12} /> Mark paid</button>}
-      {paying && <span className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white p-1.5"><input aria-label="Paid on" type="date" className="input !w-36 !py-1 text-xs" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} /><input aria-label="Payment method" className="input !w-32 !py-1 text-xs" value={method} onChange={(e) => setMethod(e.target.value)} /><button type="button" className="btn-dark !py-1 !text-xs" disabled={busy} onClick={() => save({ status: 'paid', paidAt, paymentMethod: method })} data-testid={`confirm-pay-${inv.number}`}>Confirm</button><button type="button" className="ctrl !py-1 !text-xs" onClick={() => setPaying(false)}>Cancel</button></span>}
+      {paying && <span className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white p-1.5"><input aria-label="Paid on" type="date" className="input !w-36 !py-1 text-xs" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} /><input aria-label="Payment method" className="input !w-32 !py-1 text-xs" value={method} onChange={(e) => setMethod(e.target.value)} />{uncounted && <label className="inline-flex items-center gap-1 text-xs">Lessons it pays for <input aria-label="Lessons it pays for" type="number" min={0} className="input !w-14 !py-1 text-xs" value={lessons} onChange={(e) => setLessons(Math.max(0, Math.round(Number(e.target.value) || 0)))} data-testid={`pay-lessons-${inv.number}`} /></label>}<button type="button" className="btn-dark !py-1 !text-xs" disabled={busy} onClick={pay} data-testid={`confirm-pay-${inv.number}`}>Confirm</button><button type="button" className="ctrl !py-1 !text-xs" onClick={() => setPaying(false)}>Cancel</button></span>}
       {inv.status !== 'void' && <button type="button" className="ctrl !py-1.5 !text-xs" onClick={pdf} data-testid={`pdf-${inv.number}`}><Icon name="download" size={12} /> PDF</button>}
       {inv.status !== 'void' && inv.status !== 'draft' && <a className="ctrl !py-1.5 !text-xs" href={mail}><Icon name="mail" size={12} /> Email</a>}
       {inv.status !== 'paid' && inv.status !== 'void' && <button type="button" className="ctrl !py-1.5 !text-xs" onClick={onEdit}><Icon name="edit" size={12} /> Edit</button>}
       {inv.status === 'paid' && <button type="button" className="ctrl !py-1.5 !text-xs" disabled={busy} onClick={() => save({ status: 'sent', paidAt: undefined, paymentMethod: undefined })}>Undo paid</button>}
       {inv.status === 'draft' && <button type="button" className="ctrl !py-1.5 !text-xs text-terracotta-dark" disabled={busy} onClick={() => run(async () => { await backend!.deleteInvoice(inv.id); onDone?.(); })}><Icon name="trash" size={12} /> Delete</button>}
-      {inv.status === 'sent' && <button type="button" className="ctrl !py-1.5 !text-xs text-terracotta-dark" disabled={busy} onClick={() => save({ status: 'void' })}>Void</button>}
+      {inv.status === 'sent' && <button type="button" className="ctrl !py-1.5 !text-xs text-terracotta-dark" disabled={busy} onClick={voidIt}>Void</button>}
       {error && <span className="text-xs text-terracotta-dark">{error}</span>}
     </div>
   );

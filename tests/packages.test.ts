@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { unbilledLessons } from '../src/lib/platform/invoicing';
-import { balanceFor, balanceLabel, creditFromPackage, isLow, pricePerLesson } from '../src/lib/platform/packages';
-import type { Booking, Credit, LessonPackage } from '../src/lib/platform/types';
+import { balanceFor, balanceLabel, creditFromInvoice, creditFromPackage, invoiceWithoutCredit, isLow, lessonsOnInvoice, pricePerLesson } from '../src/lib/platform/packages';
+import type { Booking, Credit, Invoice, LessonPackage } from '../src/lib/platform/types';
 
 const NOW = Date.UTC(2026, 10, 20, 12);
 const b = (id: string, day: string, status: Booking['status'] = 'scheduled'): Booking => ({ id, teacherId: 't', studentId: 's', startsAt: `${day}T10:00:00Z`, durationMin: 60, tz: 'Europe/London', format: 'online', location: '', topic: 'Lesson', prepNotes: '', status, createdAt: '', updatedAt: '' });
@@ -68,5 +68,32 @@ describe('checking a lesson balance', () => {
     const found = roomOnlyLessons('s', lessons, [b('l1', '2026-11-03')], [credit()], NOW);
     expect(found.map((r) => [r.plan.id, r.day])).toEqual([['room', '2026-11-05']]);
     expect(roomOnlyLessons('s', lessons, [], [], NOW)).toEqual([]);
+  });
+});
+
+describe('invoices made by hand that pay for lessons', () => {
+  const inv = (lines: { description: string; qty?: number; bookingId?: string }[], over: Partial<Invoice> = {}): Invoice => ({ id: 'i1', teacherId: 't', studentId: 's', number: 'LWD-2026-0009', issuedAt: '2026-11-10', dueAt: '2026-11-24', currency: 'GBP', lines: lines.map((l) => ({ qty: 1, unitPrice: 30, ...l })), discount: 0, total: 300, status: 'sent', createdAt: '', updatedAt: '' , ...over });
+  it('reads how many lessons the lines pay for', () => {
+    expect(lessonsOnInvoice(inv([{ description: '10 lessons' }]))).toBe(10);
+    expect(lessonsOnInvoice(inv([{ description: 'Pack: 5 × 60-minute lessons' }]))).toBe(5);
+    expect(lessonsOnInvoice(inv([{ description: 'Spanish lesson', qty: 4 }]))).toBe(4);
+    expect(lessonsOnInvoice(inv([{ description: '8 clases de español' }]))).toBe(8);
+    expect(lessonsOnInvoice(inv([{ description: 'Workbook: Ser y estar' }]))).toBe(0);
+    expect(lessonsOnInvoice(inv([{ description: '12 Nov · 60 min lesson', bookingId: 'b1' }]))).toBe(0);
+  });
+  it('knows when an invoice has no credit yet', () => {
+    const i = inv([{ description: '10 lessons' }]);
+    expect(invoiceWithoutCredit(i, [])).toBe(true);
+    expect(invoiceWithoutCredit(i, [credit({ invoiceId: 'i1' })])).toBe(false);
+    expect(invoiceWithoutCredit({ ...i, status: 'void' }, [])).toBe(false);
+    expect(invoiceWithoutCredit(inv([{ description: 'lesson', bookingId: 'b1' }]), [])).toBe(false);
+  });
+  it('paying one turns a minus balance back into lessons left', () => {
+    const bookings = ['2026-11-02', '2026-11-05', '2026-11-08'].map((d, i) => b(`b${i}`, d));
+    const old = credit({ lessons: 1 });
+    expect(balanceFor('s', bookings, [], [old], NOW).remaining).toBe(-2);
+    const c = creditFromInvoice({ ...inv([{ description: '10 lessons' }]), status: 'paid' }, 10, 60, 'c2');
+    expect(c).toMatchObject({ studentId: 's', lessons: 10, invoiceId: 'i1', purchasedAt: '2026-11-10', price: 300 });
+    expect(balanceFor('s', bookings, [], [old, c], NOW).remaining).toBe(8);
   });
 });
