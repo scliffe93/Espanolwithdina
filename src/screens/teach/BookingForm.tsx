@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Icon } from '../../components/Icon';
+import { RoomButton } from './RoomButton';
 import { Segmented, Sheet } from '../../components/ui';
 import { validateBooking } from '../../lib/platform/backend';
 import { usePlatform } from '../../lib/platform/context';
@@ -227,6 +228,7 @@ export function BookingForm({ open, onClose, people, booking, prefill, viewZone,
         <ErrorText error={error} />
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? 'Saving…' : booking ? (moved ? 'Reschedule lesson' : 'Save changes') : 'Book lesson'}</button>
+          {booking && <RoomButton b={booking} name={studentName} className="btn-ghost" />}
           {booking?.status === 'scheduled' && <button type="button" className="btn-ghost" disabled={busy} onClick={() => setStatus('completed', 'Lesson marked as completed')}><Icon name="check" size={16} /> Mark completed</button>}
           {booking?.status === 'scheduled' && <ConfirmButton confirmLabel="Yes, cancel lesson" disabled={busy} onConfirm={() => setStatus('cancelled', 'Lesson cancelled')}><Icon name="x" size={14} /> Cancel lesson</ConfirmButton>}
           {booking?.status === 'cancelled' && <button type="button" className="btn-ghost" disabled={busy} onClick={() => setStatus('scheduled', 'Lesson restored')}><Icon name="refresh" size={16} /> Restore lesson</button>}

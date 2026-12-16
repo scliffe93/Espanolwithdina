@@ -382,6 +382,14 @@ These extras travel with the lesson as blocks with reserved ids (`sys-…`, see 
 
 Tested by `tests/lesson-extras.test.ts`, `scripts/extras-e2e.cjs` (two logged-in devices) and `scripts/release-e2e.cjs`.
 
+### Every booked lesson has a lesson room
+
+**Lesson room** on a booked lesson (Today, the lesson's card and the booking sheet) opens that lesson's own room (`src/lib/platform/bookingRoom.ts`). If the teacher planned a lesson for that student on that day, the room is that lesson. Otherwise a blank one is made the first time, with the id `lesson-bk-<booking id>`, so it is the same room every time. A room with nothing planned opens on Present with the whiteboard on screen. The student lists a whiteboard-only lesson with their notes once its board is published.
+
+**Marking words for the word bank.** Under the whiteboard, select words in the text box and tap **Word bank**: they are wrapped in `[[ ]]` and show highlighted on the board (tap again to unmark). `[[la playa = the beach]]` carries its meaning. When the lesson ends, the marked words and the "word = meaning" lines start ticked in "Words and verbs to release".
+
+**The next morning.** `npx tsx scripts/lesson-words.ts` lists lessons from the last three days with words written down for the student that are not in their bank yet: marked words and "word = meaning" lines on the whiteboard and in the teacher's notes, plus banked words with no meaning. The nightly check writes an English meaning where none was given and adds them with `--add <lesson id> '<json>'` (only words the lesson offers are taken). Verbs the app knows go to the verb bank. Meanings written this way need the teacher's proofread. Tests: `tests/bookingRoom.test.ts`, `scripts/booking-room-e2e.cjs`.
+
 ### Ending a lesson: the summary and the whiteboard go to Feedback
 
 "End the lesson" asks what the student gets afterwards: a summary (drafted from what the lesson covered, the words and verbs, and for one student how many answers were right; the teacher edits it; prompts she leaves unfilled are not sent) and the whiteboard. Whatever she ticks is published with the lesson. The student finds it in Feedback, under "From your lessons", with a button to open the lesson, and the summary also sits at the top of the lesson itself. "End without publishing" ends the lesson and sends nothing.

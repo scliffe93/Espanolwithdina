@@ -81,8 +81,8 @@ export function withBank(blocks: LessonBlock[], bank: { words: BankItem[]; verbs
  * `notes` is the teacher's notes and, when she has them, the student's. Nothing is released until she ticks it.
  */
 export function bankCandidates(blocks: LessonBlock[], notes: string[] = []): { words: BankItem[]; verbs: BankItem[] } {
-  const written = [boardOf(blocks).text, ...notes].filter(Boolean).join('\n');
-  const fromWriting = written.split('\n').map((l) => l.replace(/^\s*[•\-*]\s*/, '').match(/^\s*(.{1,48}?)\s*(?:=|→|–|—)\s*(.{1,70})\s*$/)).filter(Boolean).map((m) => ({ es: m![1].trim(), en: m![2].trim() }));
+  const written = unmark([boardOf(blocks).text, ...notes].filter(Boolean).join('\n'));
+  const fromWriting = [...meaningLines(written), ...marked([boardOf(blocks).text, ...notes].join('\n'))];
   const fromParts = partsOf(blocks).filter((b) => b.type === 'vocab').flatMap((b) => b.pairs ?? []).filter((p) => p.es.trim() && p.en.trim());
   const all = [...fromParts, ...fromWriting].filter((p, i, a) => a.findIndex((x) => x.es.toLowerCase() === p.es.toLowerCase()) === i);
   const bare = (s: string) => s.toLowerCase().replace(/^(el|la|los|las|un|una)\s+/, '').replace(/[¿?¡!.,;:…]/g, '').trim();
@@ -129,7 +129,7 @@ export function draftSummary(blocks: LessonBlock[], answers?: Record<string, { c
   const answered = marked.filter((b) => answers?.[b.id]);
   const right = answered.filter((b) => answers?.[b.id]?.correct === true).length;
   const lines = [
-    stages.length ? `Today we worked through: ${stages.join(', ')}.` : `Today we worked through ${parts.length} part${parts.length === 1 ? '' : 's'}.`,
+    stages.length ? `Today we worked through: ${stages.join(', ')}.` : parts.length ? `Today we worked through ${parts.length} part${parts.length === 1 ? '' : 's'}.` : boardOf(blocks).text.trim() ? 'Today we worked on the whiteboard: it is below to look back at.' : '',
     words.length ? `Words and phrases: ${words.join(', ')}.` : '',
     bank.verbs.length ? `Verbs to keep: ${bank.verbs.map((v) => v.es).join(', ')}.` : '',
     answers && answered.length ? `You answered ${answered.length} task${answered.length === 1 ? '' : 's'} and got ${right} right.` : '',
@@ -182,4 +182,70 @@ export function deckKeysFor(words: BankItem[]): string[] {
     out.push(vocabKey(v.id));
   }
   return out;
+}
+
+// ───────────────────────────────────────────────────────────────
+// Words marked on the whiteboard. The teacher selects a word and taps
+// "Word bank" (or types [[ ]] round it): it shows highlighted on the board
+// and is offered for the student's bank. "[[la playa = the beach]]" carries
+// its meaning; "[[la playa]]" alone gets one added the next morning.
+// ───────────────────────────────────────────────────────────────
+
+const MARK = /\[\[([^[\]\n]{1,80})\]\]/g;
+const SPLIT = /^\s*(.{1,48}?)\s*(?:=|→|–|—)\s*(.{1,70})\s*$/;
+/** The board text in pieces, with the marked words flagged, for showing them highlighted. */
+export function markedPieces(text: string): { text: string; marked: boolean }[] {
+  const out: { text: string; marked: boolean }[] = []; let at = 0;
+  for (const m of text.matchAll(MARK)) { if (m.index! > at) out.push({ text: text.slice(at, m.index), marked: false }); out.push({ text: m[1], marked: true }); at = m.index! + m[0].length; }
+  if (at < text.length) out.push({ text: text.slice(at), marked: false });
+  return out;
+}
+/** The text without the [[ ]] marks. */
+export const unmark = (text: string) => text.replace(MARK, '$1');
+/** Wraps the chosen part of the text in [[ ]] (or takes the marks off if it is already marked). Returns the new text. */
+export function toggleMark(text: string, start: number, end: number): string {
+  const inner = text.slice(start, end);
+  if (text.slice(start - 2, start) === '[[' && text.slice(end, end + 2) === ']]') return text.slice(0, start - 2) + inner + text.slice(end + 2);
+  const m = inner.match(/^\[\[([\s\S]*)\]\]$/); if (m) return text.slice(0, start) + m[1] + text.slice(end);
+  const word = inner.trim(); if (!word || word.includes('\n')) return text;
+  const lead = inner.length - inner.trimStart().length, trail = inner.length - inner.trimEnd().length;
+  return `${text.slice(0, start + lead)}[[${word}]]${text.slice(end - trail)}`;
+}
+/** "word = meaning" lines (also with →, – or —). */
+function meaningLines(text: string): BankItem[] {
+  return text.split('\n').map((l) => l.replace(/^\s*[•\-*]\s*/, '').match(SPLIT)).filter(Boolean).map((m) => ({ es: m![1].trim(), en: m![2].trim() }));
+}
+/** The marked words, with their meaning when it was written inside the marks. */
+function marked(text: string): BankItem[] {
+  return [...text.matchAll(MARK)].map((m) => { const s = m[1].match(SPLIT); return s ? { es: s[1].trim(), en: s[2].trim() } : { es: m[1].trim(), en: '' }; }).filter((x) => x.es);
+}
+const bareWord = (s: string) => s.toLowerCase().replace(/^(el|la|los|las|un|una)\s+/, '').replace(/[¿?¡!.,;:…]/g, '').trim();
+
+/**
+ * The words written down for the student in a lesson that are not in their bank yet: the marked words and the
+ * "word = meaning" lines on the whiteboard and in the teacher's notes. Verbs the app knows go to the verb bank.
+ * Used by the morning check, which adds them (with a meaning where none was written).
+ */
+export function wordsToBank(blocks: LessonBlock[], teacherNotes = ''): { words: BankItem[]; verbs: BankItem[] } {
+  const text = [boardOf(blocks).text, teacherNotes].filter(Boolean).join('\n');
+  const all = [...marked(text), ...meaningLines(unmark(text))];
+  const have = bankOf(blocks);
+  // A word banked without its meaning is still waiting: the morning check adds the meaning.
+  const inBank = new Set([...have.words, ...have.verbs].filter((x) => x.en.trim()).map((x) => bareWord(x.es)));
+  all.push(...have.words.filter((x) => !x.en.trim()));
+  const seen = new Set<string>(); const words: BankItem[] = [], verbs: BankItem[] = [];
+  for (const x of all) {
+    const k = bareWord(x.es); if (!k || inBank.has(k)) continue;
+    if (seen.has(k)) { const prev = [...words, ...verbs].find((y) => bareWord(y.es) === k); if (prev && !prev.en && x.en) prev.en = x.en; continue; }
+    seen.add(k);
+    if (VERB_BY_INF[k]) verbs.push({ es: k, en: x.en || VERB_BY_INF[k].en.split(' (')[0] }); else words.push({ es: x.es, en: x.en });
+  }
+  return { words, verbs };
+}
+/** The lesson with these words and verbs added to what is already banked. */
+export function addToBank(blocks: LessonBlock[], add: { words: BankItem[]; verbs: BankItem[] }): LessonBlock[] {
+  const have = bankOf(blocks);
+  // A word already banked without a meaning takes the one given.
+  const fill = (list: BankItem[], more: BankItem[]) => list.map((x) => (x.en.trim() ? x : { ...x, en: more.find((y) => bareWord(y.es) === bareWord(x.es))?.en ?? x.en }));
+  return withBank(blocks, { words: [...fill(have.words, add.words), ...add.words], verbs: [...fill(have.verbs, add.verbs), ...add.verbs] });
 }

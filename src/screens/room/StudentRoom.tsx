@@ -59,6 +59,7 @@ export function StudentRoom({ id }: { id: string }) {
   const board = boardOf(plan.blocks);
   const bank = bankOf(plan.blocks);
   const canNote = plan.blocks.some((b) => b.id === SYS.notes);
+  const boardShown = board.open && (!!board.text || board.strokes.length > 0);
   return (
     <div className="mx-auto max-w-3xl" data-testid="student-room">
       <button type="button" className="ctrl mb-4" onClick={() => navigate('student')}><Icon name="arrowLeft" size={14} /> My lessons</button>
@@ -67,7 +68,7 @@ export function StudentRoom({ id }: { id: string }) {
         <div className="min-w-0 flex-1">
           <p className="eyebrow">Clase con Dina · Lesson with Dina</p>
           <h1 className="font-display text-3xl font-semibold leading-tight">{plan.title}</h1>
-          <p className={`mt-1 inline-flex items-center gap-1.5 text-sm font-semibold ${plan.live.on ? 'text-olive' : 'text-ink-mute'}`} data-testid="room-status"><span className={`h-2 w-2 rounded-full ${plan.live.on ? 'bg-olive' : 'bg-ink/25'}`} /> {plan.live.on ? 'The lesson is on. Your screen follows Dina.' : parts.length ? 'The lesson is over. These are your notes from it.' : 'Dina has not started yet. Keep this page open.'}</p>
+          <p className={`mt-1 inline-flex items-center gap-1.5 text-sm font-semibold ${plan.live.on ? 'text-olive' : 'text-ink-mute'}`} data-testid="room-status"><span className={`h-2 w-2 rounded-full ${plan.live.on ? 'bg-olive' : 'bg-ink/25'}`} /> {plan.live.on ? 'The lesson is on. Your screen follows Dina.' : parts.length || boardShown ? 'The lesson is over. These are your notes from it.' : 'Dina has not started yet. Keep this page open.'}</p>
         </div>
       </div>
       {error && <p className="mt-3 rounded-xl bg-saffron-50 px-3 py-2 text-sm" role="status">Reconnecting… ({error})</p>}
@@ -79,11 +80,11 @@ export function StudentRoom({ id }: { id: string }) {
       )}
       {parts.length > 0 && <div className="sticky top-2 z-10 mt-4 rounded-3xl bg-white/95 p-3 shadow-soft ring-1 ring-ink/5 backdrop-blur"><LessonTrail blocks={parts} answers={work?.answers} current={plan.live.on ? current : null} />{plan.live.on && plan.live.startedAt && <div className="mt-2"><LessonClock startedAt={plan.live.startedAt} blocks={parts} current={current} compact /></div>}</div>}
       <div className="mt-5 grid gap-4">
-        {parts.length === 0 ? (
+        {parts.length === 0 ? (boardShown ? null :
           <div className="card p-8 text-center text-ink-soft" data-testid="room-waiting">{plan.live.on ? 'Dina will put the first part on your screen in a moment.' : 'When Dina starts the lesson, it appears here by itself.'}</div>
         ) : parts.map((b) => <BlockView key={b.id} block={b} mode="student" answer={work?.answers[b.id]} onAnswer={plan.live.on || true ? (v) => void answer(b.id, v) : undefined} current={plan.live.on && b.id === current} wording={wording} />)}
       </div>
-      {(board.open && (board.text || board.strokes.length > 0)) && (
+      {boardShown && (
         <section className="mt-5" data-testid="student-board">
           <p className="eyebrow mb-2">Pizarra · The whiteboard from this lesson</p>
           <Whiteboard board={board} />
@@ -117,7 +118,9 @@ export function RoomCard() {
   useEffect(() => { const iv = setInterval(() => { if (document.visibilityState === 'visible') reload.current(); }, 5000); return () => clearInterval(iv); }, []);
   const lessons = q.data ?? [];
   const live = lessons.find((l) => l.live.on);
-  const all = lessons.filter((l) => !l.live.on && partsOf(l.blocks).length > 0);
+  // A lesson with only a whiteboard (a booked lesson with nothing planned) is listed too, once its board is shared.
+  const hasBoard = (l: (typeof lessons)[number]) => { const bd = boardOf(l.blocks); return !!bd.text.trim() || bd.strokes.length > 0; };
+  const all = lessons.filter((l) => !l.live.on && (partsOf(l.blocks).length > 0 || hasBoard(l)));
   // Everything the teacher has banked for this student, across their lessons.
   const [showBank, setShowBank] = useState(false);
   const banked = lessons.map((l) => bankOf(l.blocks));

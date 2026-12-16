@@ -18,6 +18,7 @@ import { useStore } from '../../lib/store';
 import { BookingForm, type BookingPrefill } from './BookingForm';
 import { HomeworkAssignForm } from './HomeworkAssignForm';
 import { HomeworkReview } from './HomeworkReview';
+import { RoomButton } from './RoomButton';
 import { dayRangeUtc, placeInZone, shiftDate, todayIn } from './calendarMath';
 import { studentInsight, studyAgo } from './insights';
 import { ActivityList, Avatar, ConfirmButton, DemoChip, ErrorText, HomeworkRow, byHandedIn, useLessonLabel, LessonCard, LessonRow, Loading, Section, nameOf, openStudent, toneFor, useAction, useStudents, useViewZone } from './shared';
@@ -85,7 +86,7 @@ export function Today() {
   const lessonActions = (b: Booking) => (
     <>
       <button type="button" className="ctrl" onClick={() => openStudent(b.studentId)}><Icon name="user" size={14} /> Open student</button>
-      {b.status === 'scheduled' && <button type="button" className="ctrl" onClick={() => navigate('teach/room')}><Icon name="video" size={14} /> Lesson room</button>}
+      <RoomButton b={b} name={nameOf(people, b.studentId)} />
       {b.status === 'scheduled' && placeInZone(b.startsAt, zone).date <= today && <button type="button" className="ctrl" disabled={busy} onClick={() => setStatus(b, 'completed', 'Lesson marked as completed')}><Icon name="check" size={14} /> Mark completed</button>}
       {b.status === 'scheduled' && <ConfirmButton confirmLabel="Yes, cancel" disabled={busy} onConfirm={() => setStatus(b, 'cancelled', 'Lesson cancelled')}><Icon name="x" size={14} /> Cancel</ConfirmButton>}
     </>

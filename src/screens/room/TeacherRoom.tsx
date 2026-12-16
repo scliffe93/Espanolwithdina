@@ -18,7 +18,7 @@ import { ErrorText, Loading, useStudents } from '../teach/shared';
 import { BLOCK_THEME, BlockView, LessonClock, LessonTrail } from './Blocks';
 import { useGroupWork, useLesson } from './useLesson';
 import { Whiteboard } from './Whiteboard';
-import { SYS, bankCandidates, bankOf, releaseVerbsTo, boardOf, draftSummary, isSystem, partsOf, summaryOf, withBank, withBoard, withNotes, withSummary, type BankItem } from '../../lib/platform/lessonExtras';
+import { SYS, bankCandidates, bankOf, releaseVerbsTo, boardOf, draftSummary, isSystem, partsOf, summaryOf, withBank, withBoard, withNotes, withSummary, wordsToBank, type BankItem } from '../../lib/platform/lessonExtras';
 import { VERB_BY_INF } from '../../data/verbs';
 import { sfx } from '../../lib/fx';
 
@@ -590,8 +590,10 @@ function LessonBank({ blocks, name, notes = [], embedded = false, onSave, onChan
   const saved = bankOf(blocks);
   const offer = bankCandidates(blocks, notes);
   const [open, setOpen] = useState(embedded);
-  const [words, setWords] = useState<BankItem[]>(saved.words);
-  const [verbs, setVerbs] = useState<BankItem[]>(saved.verbs);
+  // When the lesson ends, the words she marked or wrote as "word = meaning" on the whiteboard start ticked.
+  const meant = embedded ? wordsToBank(blocks) : { words: [], verbs: [] };
+  const [words, setWords] = useState<BankItem[]>([...saved.words, ...meant.words]);
+  const [verbs, setVerbs] = useState<BankItem[]>([...saved.verbs, ...meant.verbs]);
   const [extra, setExtra] = useState('');
   const tell = useRef(onChange); tell.current = onChange;
   useEffect(() => { tell.current?.({ words, verbs }); }, [words, verbs]);
@@ -696,7 +698,8 @@ export function TeacherRoom({ id }: { id: string }) {
   const timer = useRef<number>();
   const latest = useRef<LessonPlan | null>(null);
   // The teacher's copy is the one that counts: it is loaded once and then only she changes it.
-  useEffect(() => { if (remote && !plan) { setPlan(remote); latest.current = remote; if (remote.live.on) setTab('present'); } }, [remote, plan]);
+  // A room with nothing planned (a booked lesson's blank room) opens straight on the whiteboard.
+  useEffect(() => { if (remote && !plan) { setPlan(remote); latest.current = remote; const bare = partsOf(remote.blocks).length === 0; if (remote.live.on || bare) setTab('present'); if (bare) setScreen('board'); } }, [remote, plan]);
 
   // Group lessons: the other students' copies, and their answers.
   const groupsQ = usePlatformQuery((b) => b.lessonGroups(), []);
