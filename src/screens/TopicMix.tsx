@@ -1,3 +1,4 @@
+import { Pic } from '../components/WordPic';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Bar } from '../components/ui';
@@ -93,7 +94,7 @@ function Pictures({ s }: { s: MixSentence }) {
   return (
     <div className="flex flex-col items-center gap-2 text-center">
       <div className="flex items-center gap-3 text-7xl leading-none" data-testid="mix-pics">
-        <span role="img" aria-label={s.a.en}>{s.a.pic}</span><span className="text-3xl text-ink-mute" aria-hidden>+</span><span role="img" aria-label={s.b.en}>{s.b.pic}</span>
+        <Pic pic={s.a.pic!} en={s.a.en} className="" /><span className="text-3xl text-ink-mute" aria-hidden>+</span><Pic pic={s.b.pic!} en={s.b.en} className="" />
       </div>
       <p className="text-sm text-ink-soft" data-testid="mix-en">{s.en}</p>
     </div>
@@ -230,7 +231,7 @@ function Write({ pair }: { pair: MixPair }) {
       <p className="text-sm text-ink-soft">{pair.write.en} Write two or three sentences with words from both topics.</p>
       {example && <p className="mt-2 rounded-xl bg-olive-50 px-3 py-2 text-sm">For example: <b lang="es">{example.es}</b></p>}
       <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Words you can use" lang="es">
-        {words.map((v) => <li key={v.id}><button type="button" className="rounded-full bg-white px-2.5 py-1 text-sm ring-1 ring-ink/10" onClick={() => void say(speakable(vocabForm(v, region)))}><span aria-hidden>{v.pic}</span> {vocabForm(v, region)}</button></li>)}
+        {words.map((v) => <li key={v.id}><button type="button" className="rounded-full bg-white px-2.5 py-1 text-sm ring-1 ring-ink/10" onClick={() => void say(speakable(vocabForm(v, region)))}><Pic pic={v.pic!} en={v.en} className="align-[-0.15em]" decorative /> {vocabForm(v, region)}</button></li>)}
       </ul>
       <textarea className="input mt-3 min-h-[140px] text-lg" lang="es" value={text} onChange={(e) => { setText(e.target.value); setChecked(false); }} placeholder={example?.es ?? ''} data-testid="mix-text" aria-label="Your sentences" />
       <div className="mt-3 flex flex-wrap gap-2">

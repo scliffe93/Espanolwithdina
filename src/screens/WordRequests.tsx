@@ -1,3 +1,4 @@
+import { Pic } from '../components/WordPic';
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Sheet } from '../components/ui';
@@ -125,7 +126,7 @@ function RequestSheet({ what, topic, onClose, onSaved }: { what: RequestWhat | n
           <fieldset className="grid gap-1 text-sm">
             <legend className="mb-1 font-semibold">Which words should come out?</legend>
             <div className="grid grid-cols-2 gap-1 sm:grid-cols-3">
-              {t.ids.map((id) => { const v = VOCAB_BY_ID[id]; return v ? <label key={id} className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5 ring-1 ring-ink/10"><input type="checkbox" checked={wordIds.includes(id)} onChange={() => setWordIds(toggle(wordIds, id))} data-testid="request-word" /><span aria-hidden>{v.pic}</span> <span lang="es">{v.es}</span></label> : null; })}
+              {t.ids.map((id) => { const v = VOCAB_BY_ID[id]; return v ? <label key={id} className="flex items-center gap-2 rounded-lg bg-white px-2 py-1.5 ring-1 ring-ink/10"><input type="checkbox" checked={wordIds.includes(id)} onChange={() => setWordIds(toggle(wordIds, id))} data-testid="request-word" /><Pic pic={v.pic ?? ''} en={v.en} className="text-xl" decorative /> <span lang="es">{v.es}</span></label> : null; })}
             </div>
           </fieldset>
         )}

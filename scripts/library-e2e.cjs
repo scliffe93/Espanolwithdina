@@ -13,17 +13,17 @@ const PLAN = ['# Spanish A1 — Lesson 3: Food and Drink', '', 'CEFR Level:\tA1\
   await as('dina');
   await p.goto(BASE + '#/teach/room'); await p.waitForTimeout(1500);
    await p.waitForTimeout(600);
-  ok((await p.getByTestId('room-tabs').innerText()).includes('A1') && (await p.getByTestId('student-tab').filter({ hasText: 'Sam' }).count()) === 1, 'the folders are the levels, with a tab for each student beneath');
+  { const tabs = await p.getByTestId('room-tabs').innerText(); ok(/My plans/.test(tabs) && !/\b(A1|A2|B1|B2|C1|C2)\b/.test(tabs) && (await p.getByTestId('student-tab').filter({ hasText: 'Sam' }).count()) === 1, 'the folders are My plans and a folder for each student: no level folders'); }
   ok(await p.getByTestId('library-none').count() === 1, 'the library starts empty');
   await p.getByTestId('room-file').setInputFiles({ name: 'A1 Food and Drink.txt', mimeType: 'text/plain', buffer: Buffer.from(PLAN, 'utf8') });
   await p.getByTestId('import-review').waitFor({ timeout: 15000 });
-  ok((await p.getByTestId('review-level').inputValue()) === 'A1' && /25 minutes · 3 stages/.test(await p.getByTestId('review-facts').innerText()), 'the review opens with the plan’s level and timings in a table at the top');
+  ok((await p.getByTestId('review-level').count()) === 0 && /25 minutes · 3 stages/.test(await p.getByTestId('review-facts').innerText()), 'the review opens with the timings in a table at the top, and no level to file it under');
   ok((await p.getByTestId('review-stages').locator('li').count()) === 3 && /Presentation/.test(await p.getByTestId('review-stages').innerText()), 'the stages are set out with their minutes');
   ok(/Every gap and choice has its answer/.test(await p.getByTestId('review-missing').innerText()), 'every answer was found');
   ok((await p.getByTestId('review-adapted').locator('li').count()) >= 4, 'it lists what was built from the plan');
   const bodies = () => p.getByTestId('block-body').evaluateAll((els) => els.map((e) => e.value));
   ok((await p.getByTestId('review-wording').inputValue()) === 'both' && (await bodies()).some((x) => x === '¿Qué quieres?\nEmpieza con: · Start with: Quiero...'), 'the wording starts in both languages, not set by the level, and a speaking turn has the words to start the answer');
-  ok(/belongs to no student/.test(await p.getByTestId('review-for').innerText()), 'the plan belongs to no student');
+  ok(/Choose who it is for/.test(await p.getByTestId('review-for').innerText()), 'who it is for is chosen when it is taught');
   ok((await bodies()).every((x) => !/Board Setup|Agua takes el/.test(x)), 'nothing written for the teacher is in the lesson');
   await p.getByTestId('review-wording').selectOption('es'); await p.waitForTimeout(300);
   ok((await bodies()).some((x) => x === '¿Qué quieres?\nEmpieza con: Quiero...'), 'changing the wording rewrites the instructions in Spanish');
@@ -32,10 +32,7 @@ const PLAN = ['# Spanish A1 — Lesson 3: Food and Drink', '', 'CEFR Level:\tA1\
   await p.screenshot({ path: OUT + '/library-review.png', fullPage: true });
   await p.getByTestId('review-cancel').click(); await p.getByTestId('room-list').waitFor(); await p.waitForTimeout(800);
   ok((await p.getByTestId('library-plan').count()) === 1 && (await p.getByTestId('library-plan').getAttribute('data-status')) === 'review' && /1 to review/.test(await p.getByTestId('library-waiting').innerText()), 'the plan is filed in the library as “To review”');
-  await p.getByTestId('library-B1').click(); await p.waitForTimeout(200);
-  ok(await p.getByTestId('library-plan').count() === 0, 'it is filed by level: nothing under B1');
-  await p.getByTestId('library-A1').click(); await p.waitForTimeout(200);
-  ok(await p.getByTestId('library-plan').count() === 1, 'and it is under A1');
+  ok(await p.locator('[data-testid^="folder-"]').count() === 0 && await p.getByTestId('library-plan').count() === 1, 'it sits in My plans, not in a level folder');
   await p.getByTestId('library-review').click(); await p.getByTestId('import-review').waitFor();
   await p.getByTestId('review-ready').click(); await p.waitForTimeout(900);
   await p.getByTestId('review-cancel').isVisible(); await p.getByText('Close without saving').click(); await p.waitForTimeout(600);
@@ -71,6 +68,14 @@ const PLAN = ['# Spanish A1 — Lesson 3: Food and Drink', '', 'CEFR Level:\tA1\
   await p.getByTestId('student-tab').filter({ hasText: 'Anneka' }).click(); await p.waitForTimeout(600);
   ok((await p.getByTestId('room-open').count()) === 1, 'and Anneka’s tab shows hers');
   await p.screenshot({ path: OUT + '/library-student-tab.png', fullPage: true });
+  // A plan made from a student's own folder is ready to teach to that student.
+  await p.getByTestId('student-tab').filter({ hasText: 'Sam' }).click(); await p.waitForTimeout(400);
+  ok(await p.getByTestId('student-level').count() === 0 && await p.getByTestId('student-upload').isVisible() && await p.getByTestId('student-new').isVisible(), 'a student’s folder has Upload a plan and New plan for them, and no level');
+  await p.getByTestId('student-new').click(); await p.getByTestId('import-review').waitFor({ timeout: 10000 }); await p.waitForTimeout(400);
+  await p.getByTestId('review-create').click(); await p.getByTestId('teach-sheet').waitFor(); await p.waitForTimeout(300);
+  ok(/Sam/.test(await p.getByTestId('room-class-summary').innerText()) && !(await p.getByTestId('teach-go').isDisabled()), 'teaching it, Sam is already chosen');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await p.goto(BASE + '#/teach/room'); await p.waitForTimeout(1200);
   await p.setViewportSize({ width: 820, height: 1100 }); await p.waitForTimeout(300);
   await p.screenshot({ path: OUT + '/library-student.png' });
   ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors[0] : ''}`);

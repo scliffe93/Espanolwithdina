@@ -46,7 +46,6 @@ function PartChips({ blocks: every }: { blocks: LessonBlock[] }) {
   );
 }
 
-const LEVELS: Cefr[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 /** The topic of a plan, read from its title: "Spanish A1 — Lesson 1: Greetings & Introductions" → "Greetings & Introductions". */
 export const topicFrom = (title: string): string => { const t = title.split(/[:—–]\s+/).pop()?.trim() ?? ''; return t && t !== title.trim() && t.length <= 40 ? t : ''; };
 /** The level a student is working at, as the teacher sees it: the same as the student sees (see workingLevel). */
@@ -90,7 +89,7 @@ function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy
           <div className="min-w-0 flex-1 basis-72">
             <p className="eyebrow !text-saffron-light">Revisa tu clase · {d.status === 'ready' ? 'Ready to teach' : 'To review'}</p>
             <h1 className="mt-1 font-display text-3xl font-semibold leading-tight sm:text-4xl">{d.title || 'Lesson plan'}</h1>
-            <p className="mt-2 max-w-2xl text-cream/80">{sourceName ? <>Made from <b className="text-cream">{sourceName}</b> and filed in your plans under {d.level}. </> : null}Check it, change anything, then mark it ready. It can be taught to any student or group, as often as you like.</p>
+            <p className="mt-2 max-w-2xl text-cream/80">{sourceName ? <>Made from <b className="text-cream">{sourceName}</b> and kept in My plans. </> : null}Check it, change anything, then mark it ready. It can be taught to any student or group, as often as you like.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="rounded-full bg-cream/10 px-5 py-3 font-semibold text-cream ring-1 ring-cream/20 hover:bg-cream/15" disabled={busy} onClick={() => onSave({ ...d, status: 'review' }, 'close')} data-testid="review-cancel">Save, review later</button>
@@ -103,13 +102,12 @@ function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy
       <div className="mt-4" data-testid="review-facts">
         <PlanFacts rows={[
           ['Topic', <input key="t" className="input !py-1.5" list="plan-topics" value={d.topic ?? ''} onChange={(e) => setD((x) => ({ ...x, topic: e.target.value }))} placeholder="Greetings, food, the past…" maxLength={40} data-testid="review-topic" />],
-          ['Filed under level', <select key="l" className="input !w-28 !py-1.5" value={d.level} onChange={(e) => setD((x) => ({ ...x, level: e.target.value as Cefr }))} data-testid="review-level">{LEVELS.map((l) => <option key={l}>{l}</option>)}</select>],
           ['Instructions written in', <select key="w" className="input !py-1.5" value={d.wording} onChange={(e) => { const to = e.target.value as Wording; setD((x) => ({ ...x, wording: to, blocks: reword(x.blocks, to) })); }} data-testid="review-wording">{(['en', 'both', 'es'] as Wording[]).map((w) => <option key={w} value={w}>{WORDING_LABEL[w]}</option>)}</select>],
           ['Planned time', d.minutes ? `${d.minutes} minutes · ${stages.length} stage${stages.length === 1 ? '' : 's'}` : 'No timings in the plan'],
         ]} />
         <datalist id="plan-topics">{topics.map((t) => <option key={t} value={t} />)}</datalist>
         <p className="mt-2 text-sm text-ink-soft"><b data-testid="review-summary">{describeImport({ title: d.title, blocks, counts, needAnswers: missing })}</b></p>
-        <p className="mt-2 text-sm text-ink-soft" data-testid="review-for">This plan belongs to no student. The level is only the folder it is filed in, and the wording is yours to choose: it is not set by anyone’s level.</p>
+        <p className="mt-2 text-sm text-ink-soft" data-testid="review-for">Choose who it is for when you teach it, and the wording that suits them.</p>
         {theirs && <p className="mt-2 rounded-2xl bg-azul-50 px-4 py-2.5 text-sm ring-1 ring-azul/20" data-testid="review-theirs">This plan was saved on another account. You can teach it and change it: saving keeps your own copy, and the original stays as it is.</p>}
       </div>
 
@@ -261,10 +259,10 @@ export function RoomList() {
   const [preselect, setPreselect] = useState<string[]>([]);
   const groupTagsOf = (sid: string) => (classes.data ?? []).filter((g) => g.studentIds.includes(sid)).map((g) => g.name);
 
-  // What is on show: a level folder of plans, or one student's lessons.
-  const [view, setView] = useState<{ kind: 'level'; level: Cefr | 'all' } | { kind: 'student'; id: string }>({ kind: 'level', level: 'all' });
+  // What is on show: all of the teacher's plans, or one student's lessons. Plans are not sorted into levels:
+  // each is made for the students in front of her (a curriculum by level can come later).
+  const [view, setView] = useState<{ kind: 'plans' } | { kind: 'student'; id: string }>({ kind: 'plans' });
   const [topic, setTopic] = useState('');
-  const settings = usePlatformQuery((b) => (view.kind === 'student' ? b.studentSettings(view.id) : Promise.resolve(null)), [view.kind === 'student' ? view.id : '']);
 
   /** One lesson, or the same lesson for each student in the class (same parts, same ids) kept together as a group. */
   const makeLesson = async (ids: string[], input: { title: string; notes: string; blocks: LessonBlock[] }) => {
@@ -279,7 +277,7 @@ export function RoomList() {
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState('');
   const [review, setReview] = useState<{ plan: Draft; source?: string; name?: string; adapted: string[] } | null>(null);
-  const folder: Cefr = view.kind === 'level' && view.level !== 'all' ? view.level : 'A1';
+  const folder: Cefr = 'A1'; // plans still carry a level for later; it is not shown
   const file = async (text: string, name: string, fallback: string) => {
     if (!backend) return;
     const made = adaptPlan(text, fallback);
@@ -371,8 +369,7 @@ export function RoomList() {
   const all = lessons.data ?? [];
   const running = all.filter((l) => l.live.on);
   const plans = library.data ?? [];
-  const level = view.kind === 'level' ? view.level : 'all';
-  const shown = plans.filter((p) => (level === 'all' || p.level === level) && (!topic || (p.topic ?? '') === topic));
+  const shown = plans.filter((p) => !topic || (p.topic ?? '') === topic);
   const allTopics = [...new Set(plans.map((p) => p.topic ?? '').filter(Boolean))].sort();
   const waiting = plans.filter((p) => p.status === 'review').length;
   const isMemberCopy = (l: LessonPlan) => (groups.data ?? []).some((g) => g.members.slice(1).some((m) => m.lessonId === l.id));
@@ -382,7 +379,7 @@ export function RoomList() {
   const PlanCard = ({ p }: { p: LibraryPlan }) => (
     <li className={`rounded-3xl bg-white p-4 ring-1 ${p.status === 'review' ? 'ring-2 ring-saffron/70' : 'ring-ink/10'}`} data-testid="library-plan" data-status={p.status} data-theirs={theirs(p) || undefined}>
       <div className="flex items-start gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-azul-50 font-display text-lg font-semibold text-azul">{p.level}</span>
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-azul-50 text-azul"><Icon name="book" size={20} /></span>
         <div className="min-w-0 flex-1">
           <b className="block truncate text-[16px]">{p.title}</b>
           <span className="block text-sm text-ink-mute">{p.topic ? <span className="mr-1 rounded-full bg-cream-100 px-2 py-0.5 text-xs font-semibold text-ink-soft">{p.topic}</span> : null}{p.minutes ? `${p.minutes} min · ` : ''}{p.blocks.length} parts{p.source ? ` · from ${p.source}` : ''}{theirs(p) ? ' · saved on another account' : ''}</span>
@@ -411,7 +408,7 @@ export function RoomList() {
           </div>
         </div>
         <ol className="relative mt-5 grid gap-2 sm:grid-cols-3">
-          {[['Plan a lesson', 'Upload one, paste one, or write a new one. It is filed under its level.'], ['Teach it', 'Press “Teach this lesson” on a plan and choose who it is for: one student, several, or a named group.'], ['Use it again', 'The plan stays here. Teach it to someone else whenever you like.']].map(([t, dsc], i) => (
+          {[['Plan a lesson', 'Upload one, paste one, or write a new one, from My plans or from a student’s own folder.'], ['Teach it', 'Press “Teach this lesson” on a plan and choose who it is for: one student, several, or a named group.'], ['Use it again', 'The plan stays here. Teach it to someone else whenever you like.']].map(([t, dsc], i) => (
             <li key={t} className="flex items-start gap-3 rounded-2xl bg-cream/10 p-3 ring-1 ring-cream/10"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-saffron text-sm font-bold text-ink">{i + 1}</span><span><b className="block">{t}</b><span className="text-sm text-cream/75">{dsc}</span></span></li>
           ))}
         </ol>
@@ -426,24 +423,22 @@ export function RoomList() {
         </button>
       )}
 
-      {/* The folders: levels across the top, the students beneath. */}
+      {/* The folders: the teacher's plans, then a folder for each student. */}
       <nav className="mt-6 rounded-3xl bg-white p-3 shadow-soft ring-1 ring-ink/5" aria-label="Plans and students" data-testid="room-tabs">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 w-20 text-xs font-bold uppercase tracking-[0.12em] text-ink-mute">Levels</span>
-          {(['all', ...LEVELS] as (Cefr | 'all')[]).map((l) => { const n = l === 'all' ? plans.length : plans.filter((p) => p.level === l).length; const on = view.kind === 'level' && view.level === l; return <button key={l} type="button" className="chip !py-1.5 text-sm" aria-pressed={on} onClick={() => setView({ kind: 'level', level: l })} data-testid={`library-${l}`}>{l === 'all' ? 'All levels' : l} <span className="opacity-60">{n}</span></button>; })}
+          <button type="button" className="chip !py-1.5 text-sm" aria-pressed={view.kind === 'plans'} onClick={() => setView({ kind: 'plans' })} data-testid="library-all"><Icon name="book" size={14} /> My plans <span className="opacity-60">{plans.length}</span></button>
+          <span className="mx-1 h-6 w-px bg-ink/10" aria-hidden />
+          <span className="mr-1 text-xs font-bold uppercase tracking-[0.12em] text-ink-mute">Students</span>
+          {people.length === 0 ? <span className="text-sm text-ink-mute">None yet</span> : people.map((p) => { const n = all.filter((l) => l.studentId === p.id).length; const on = view.kind === 'student' && view.id === p.id; return <button key={p.id} type="button" className="chip !py-1.5 text-sm" aria-pressed={on} onClick={() => setView({ kind: 'student', id: p.id })} data-testid="student-tab">{p.firstName} <span className="opacity-60">{n}</span>{groupTagsOf(p.id).length ? <span className="ml-1 text-xs opacity-60">· {groupTagsOf(p.id).join(', ')}</span> : null}</button>; })}
           {waiting > 0 && <span className="ml-auto rounded-full bg-saffron px-2.5 py-1 text-xs font-bold text-ink" data-testid="library-waiting">{waiting} to review</span>}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-ink/5 pt-2">
-          <span className="mr-1 w-20 text-xs font-bold uppercase tracking-[0.12em] text-ink-mute">Students</span>
-          {people.length === 0 ? <span className="text-sm text-ink-mute">None yet</span> : people.map((p) => { const n = all.filter((l) => l.studentId === p.id).length; const on = view.kind === 'student' && view.id === p.id; return <button key={p.id} type="button" className="chip !py-1.5 text-sm" aria-pressed={on} onClick={() => setView({ kind: 'student', id: p.id })} data-testid="student-tab">{p.firstName} <span className="opacity-60">{n}</span>{groupTagsOf(p.id).length ? <span className="ml-1 text-xs opacity-60">· {groupTagsOf(p.id).join(', ')}</span> : null}</button>; })}
-        </div>
       </nav>
+      <input ref={fileRef} type="file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} data-testid="room-file" />
 
-      {view.kind === 'level' ? (
+      {view.kind === 'plans' ? (
         <section className="mt-5" data-testid="room-library">
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h2 className="mr-auto text-2xl font-semibold">{level === 'all' ? 'All my lesson plans' : `${level} lesson plans`}</h2>
-            <input ref={fileRef} type="file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} data-testid="room-file" />
+            <h2 className="mr-auto text-2xl font-semibold">My lesson plans</h2>
             <button type="button" className="btn-primary !py-2.5" disabled={busy} onClick={() => fileRef.current?.click()} data-testid="room-upload"><Icon name="upload" size={16} /> {busy ? 'Working…' : 'Upload a plan'}</button>
             <button type="button" className="btn-ghost !py-2.5" disabled={busy} onClick={() => setPasting(!pasting)} data-testid="room-paste-toggle"><Icon name="copy" size={16} /> Paste</button>
             <button type="button" className="btn-ghost !py-2.5" disabled={busy} onClick={() => void newPlan('blank')} data-testid="room-blank"><Icon name="plus" size={16} /> New plan</button>
@@ -465,14 +460,7 @@ export function RoomList() {
             </div>
           )}
           {!library.data ? <Loading /> : shown.length === 0 ? (
-            <p className="card p-6 text-center text-ink-soft" data-testid="library-none">{plans.length === 0 ? 'No plans yet. Upload one you already have, start a new one, or add the example. Each is filed under its level and can be taught to any student.' : 'No plans here yet for that level and topic.'}</p>
-          ) : level === 'all' ? (
-            LEVELS.filter((l) => shown.some((p) => p.level === l)).map((l) => (
-              <div key={l} className="mb-5" data-testid={`folder-${l}`}>
-                <p className="mb-2 flex items-center gap-2"><span className="rounded-xl bg-azul px-2.5 py-1 text-sm font-bold text-white">{l}</span><span className="text-sm text-ink-mute">{shown.filter((p) => p.level === l).length} plan{shown.filter((p) => p.level === l).length === 1 ? '' : 's'}</span></p>
-                <ul className="grid gap-3 sm:grid-cols-2">{shown.filter((p) => p.level === l).map((p) => <PlanCard key={p.id} p={p} />)}</ul>
-              </div>
-            ))
+            <p className="card p-6 text-center text-ink-soft" data-testid="library-none">{plans.length === 0 ? 'No plans yet. Upload one you already have, start a new one, or add the example. Teach it to whichever students it suits.' : 'No plans here yet for that topic.'}</p>
           ) : <ul className="grid gap-3 sm:grid-cols-2">{shown.map((p) => <PlanCard key={p.id} p={p} />)}</ul>}
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <a href={`${import.meta.env.BASE_URL}guides/lesson-plan-template.docx`} download className="flex items-center gap-3 rounded-2xl bg-azul-50 px-4 py-3 text-sm ring-1 ring-azul/20 transition hover:ring-azul/50" data-testid="room-template">
@@ -495,17 +483,18 @@ export function RoomList() {
         </section>
       ) : (() => {
         const sid = view.id; const mine = all.filter((l) => l.studentId === sid);
-        const lv = levelOf(settings.data, students.data?.progress[sid]);
         return (
           <section className="mt-5" data-testid="student-folder">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className="mr-auto text-2xl font-semibold">{nameOf(sid)} <span className="ml-1 rounded-xl bg-azul px-2.5 py-1 align-middle text-sm font-bold text-white" data-testid="student-level">{lv}</span>{groupTagsOf(sid).map((g) => <span key={g} className="ml-1.5 rounded-xl bg-olive-50 px-2.5 py-1 align-middle text-sm font-bold text-olive" data-testid="student-group-tag">{g}</span>)}</h2>
+              <h2 className="mr-auto text-2xl font-semibold">{nameOf(sid)}{groupTagsOf(sid).map((g) => <span key={g} className="ml-1.5 rounded-xl bg-olive-50 px-2.5 py-1 align-middle text-sm font-bold text-olive" data-testid="student-group-tag">{g}</span>)}</h2>
               <button type="button" className="btn-primary !py-2.5" disabled={busy} onClick={() => void draftFor(sid)} data-testid="room-draft"><Icon name="sparkle" size={16} /> Draft a lesson from their week</button>
-              <button type="button" className="btn-ghost !py-2.5" onClick={() => { setPreselect([sid]); setView({ kind: 'level', level: lv }); }} data-testid="student-plans"><Icon name="book" size={16} /> Teach them a {lv} plan</button>
+              <button type="button" className="btn-ghost !py-2.5" disabled={busy} onClick={() => { setPreselect([sid]); fileRef.current?.click(); }} data-testid="student-upload"><Icon name="upload" size={16} /> Upload a plan for them</button>
+              <button type="button" className="btn-ghost !py-2.5" disabled={busy} onClick={() => { setPreselect([sid]); void newPlan('blank'); }} data-testid="student-new"><Icon name="plus" size={16} /> New plan for them</button>
+              <button type="button" className="btn-ghost !py-2.5" onClick={() => { setPreselect([sid]); setView({ kind: 'plans' }); }} data-testid="student-plans"><Icon name="book" size={16} /> Teach them one of my plans</button>
               <button type="button" className="btn-ghost !py-2.5" onClick={() => navigate(`teach/student/${sid}`)}><Icon name="user" size={16} /> Their profile</button>
             </div>
             <p className="mb-3 text-sm text-ink-soft">What {nameOf(sid)} has worked on with you: {mine.length} lesson{mine.length === 1 ? '' : 's'}. Open one to see the parts and their answers, or to teach it again.</p>
-            {!lessons.data ? <Loading /> : mine.length === 0 ? <p className="card p-6 text-center text-ink-soft" data-testid="room-none">No lessons with {nameOf(sid)} yet. Draft one from their week, or teach them a plan from the {lv} folder.</p> : (
+            {!lessons.data ? <Loading /> : mine.length === 0 ? <p className="card p-6 text-center text-ink-soft" data-testid="room-none">No lessons with {nameOf(sid)} yet. Draft one from their week, plan a new one for them, or teach them one of your plans. A booked lesson also opens its own room from the calendar.</p> : (
               <ul className="grid gap-3 sm:grid-cols-2">
                 {mine.map((l) => { const g = groupOf(l); const lead = g?.members[0]?.lessonId ?? l.id; return (
                   <li key={l.id}>

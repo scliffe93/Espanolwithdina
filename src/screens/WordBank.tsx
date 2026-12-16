@@ -1,3 +1,4 @@
+import { Pic } from '../components/WordPic';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
@@ -53,10 +54,6 @@ export function GenderWord({ form, className = '' }: { form: string; className?:
 }
 
 /** A word's picture, named for screen readers by its English meaning. */
-function Pic({ pic, en, className = 'text-6xl' }: { pic: string; en: string; className?: string }) {
-  return <span role="img" aria-label={en} className={`inline-block select-none leading-none ${className}`}>{pic}</span>;
-}
-
 function GenderKey() {
   return (
     <p className="mt-3 text-sm text-ink-soft" data-testid="gender-key">
@@ -407,7 +404,7 @@ function QuestionView({ q, qKey, locked, onAnswer, context }: { q: WordQuestion;
       const pick = (id: string) => {
         setPicked(id);
         const o = q.options.find((x) => x.id === id);
-        onAnswer(id === q.id ? right(q.word) : wrong(o ? `${o.pic} ${o.en}` : id));
+        onAnswer(id === q.id ? right(q.word) : wrong(o ? (o.pic.startsWith('art:') ? o.en : `${o.pic} ${o.en}`) : id));
       };
       return (
         <div>
@@ -495,7 +492,7 @@ function PicOptions({ options, answer, locked, picked, onPick }: { options: PicO
         const st: OptionState = !locked ? 'idle' : o.id === answer ? 'right' : o.id === picked ? 'wrong' : 'dim';
         return (
           <button key={o.id} type="button" disabled={locked} onClick={() => onPick(o.id)} aria-label={o.en} data-testid="wb-option" data-id={o.id} data-right={o.id === answer ? 'true' : undefined} className={`flex min-h-[112px] flex-col items-center justify-center gap-1 rounded-2xl p-2 ring-1 transition ${optionTone(st)}`}>
-            <span className="text-6xl leading-none" aria-hidden>{o.pic}</span>
+            <Pic pic={o.pic} en={o.en} className="text-6xl" decorative />
             {locked && <span className="text-xs text-ink-soft" aria-hidden>{o.en}</span>}
             <Mark st={st} />
           </button>
@@ -652,7 +649,7 @@ function MatchView({ q, locked, onAnswer, context }: { q: Extract<WordQuestion, 
             const done = matched.includes(p.id);
             return (
               <button key={p.id} type="button" disabled={locked || done} onClick={() => { setSel(p.id); setWrongFor(null); }} aria-pressed={sel === p.id} aria-label={done ? `${p.en}, matched` : p.en} data-testid="wb-match-pic" data-id={p.id} className={`relative flex h-20 items-center justify-center rounded-2xl ring-1 transition ${done ? 'bg-olive-50 ring-olive/40' : sel === p.id ? 'bg-ink/5 ring-[3px] ring-ink' : 'bg-white ring-ink/10 hover:ring-ink/30'}`}>
-                <span className="text-5xl leading-none" aria-hidden>{p.pic}</span>
+                <Pic pic={p.pic} en={p.en} className="text-5xl" decorative />
                 {done && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-olive text-xs font-bold text-white" aria-hidden>{badge(p.id)}</span>}
               </button>
             );

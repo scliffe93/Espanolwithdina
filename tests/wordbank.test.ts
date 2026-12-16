@@ -148,7 +148,7 @@ describe('picture word bank: data', () => {
     expect(VOCAB.length).toBeGreaterThan(BASE.length);
     // These new words are also an interest-topic word or a Seville word (a separate card for the same word).
     // Interest-topic words already repeat storyline words the same way (el gol, el estadio, la camiseta).
-    const KNOWN = new Set(['w-perro:tp-dogs-1', 'w-bicicleta:tp-cycling-1', 'w-calor:sev-calor', 'w-zapatillas:tp-running-2', 'w-botas:tp-hiking-4', 'w-gorra:tp-golf-10']);
+    const KNOWN = new Set(['w-perro:tp-dogs-1', 'w-bicicleta:tp-cycling-1', 'w-calor:sev-calor', 'w-zapatillas:tp-running-2', 'w-botas:tp-hiking-4', 'w-gorra:tp-golf-10', 'w-mochila:tp-hiking-3']);
     for (const v of WORD_ITEMS) {
       for (const o of VOCAB) {
         if (o.id === v.id || o.es.toLowerCase() !== v.es.toLowerCase()) continue;
@@ -346,9 +346,13 @@ describe('picture word bank: practice questions', () => {
     expectShown('transport', 'mexico', ['el carro', 'el camión']);
     expectShown('transport', 'argentina', ['el auto', 'el colectivo']);
     expectShown('transport', 'colombia', ['el carro']);
-    expectShown('clothes', 'spain', ['la chaqueta']);
-    expectShown('clothes', 'mexico', ['la chamarra']);
-    expectShown('clothes', 'argentina', ['la campera']);
+    expectShown('outerwear', 'spain', ['la chaqueta']);
+    expectShown('outerwear', 'mexico', ['la chamarra']);
+    expectShown('outerwear', 'argentina', ['la campera']);
+    expectShown('clothes', 'spain', ['el jersey', 'los vaqueros']);
+    expectShown('clothes', 'mexico', ['el suéter', 'los jeans']);
+    expectShown('footwear', 'mexico', ['los tenis', 'las pantuflas']);
+    expectShown('accessories', 'mexico', ['los aretes']);
     expectShown('accessories', 'spain', ['las gafas']);
     expectShown('accessories', 'mexico', ['los lentes']);
     expectShown('accessories', 'argentina', ['los anteojos']);

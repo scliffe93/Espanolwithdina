@@ -1,3 +1,4 @@
+import { Pic } from '../components/WordPic';
 import { AnimatePresence, motion } from 'motion/react';
 import { ReadAloud, useSupport } from '../lib/support';
 import { SpellingDiff } from '../components/SpellingDiff';
@@ -144,7 +145,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
         <motion.div key={`${i}-${phase === 'learn'}`} initial={{ opacity: 0, rotateY: -8 }} animate={{ opacity: 1, rotateY: 0 }} className="card p-6">
           {phase === 'learn' ? (
             <>
-              {it.pic && <p className="mb-3 text-7xl leading-none" role="img" aria-label={it.memory.en} data-testid="review-pic">{it.pic}</p>}
+              {it.pic && <p className="mb-3"><Pic pic={it.pic} en={it.memory.en} className="text-7xl" testid="review-pic" /></p>}
               <p className="eyebrow">New word</p>
               <h2 className="mt-2 font-display text-4xl font-semibold" lang="es">{it.display}</h2>
               <p className="mt-1 text-lg text-ink-soft">{it.prompt}</p>
@@ -159,7 +160,7 @@ function ReviewSession({ items, onDone }: { items: Item[]; onDone: () => void })
             </>
           ) : (
             <>
-              {it.pic && <p className="mb-3 text-7xl leading-none" role="img" aria-label={it.memory.en} data-testid="review-pic">{it.pic}</p>}
+              {it.pic && <p className="mb-3"><Pic pic={it.pic} en={it.memory.en} className="text-7xl" testid="review-pic" /></p>}
               <p className="eyebrow">{it.sub}</p>
               <h2 className="mt-2 font-display text-3xl font-semibold" lang={it.verb ? 'es' : 'en'}>{it.prompt}</h2>
               {/* A verb card's prompt ("yo · hablar") is Spanish, so it is read in the Spanish voice; a word card's is English. */}

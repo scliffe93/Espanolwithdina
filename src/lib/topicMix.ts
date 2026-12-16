@@ -86,13 +86,13 @@ const NATURAL_COLOURS: Record<string, string[]> = {
 };
 /** Weather (and seasons) as the start of a sentence, and the clothes that make sense with it. */
 const WEATHER: Record<string, { es: string; en: string; wear: string[] }> = {
-  'w-frio': { es: 'Cuando hace frío', en: 'When it’s cold', wear: ids('w-bufanda', 'w-guantes', 'w-chaqueta', 'w-botas') },
-  'w-nieve': { es: 'Cuando nieva', en: 'When it snows', wear: ids('w-bufanda', 'w-guantes', 'w-chaqueta', 'w-botas') },
-  'w-invierno': { es: 'En invierno', en: 'In winter', wear: ids('w-bufanda', 'w-guantes', 'w-chaqueta', 'w-botas') },
-  'w-lluvia': { es: 'Cuando llueve', en: 'When it rains', wear: ids('w-chaqueta', 'w-botas') },
-  'w-calor': { es: 'Cuando hace calor', en: 'When it’s hot', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-banador', 'camiseta', 'w-gorra', 'w-sombrero') },
-  'w-sol': { es: 'Cuando hace sol', en: 'When it’s sunny', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-gorra', 'w-sombrero', 'camiseta') },
-  'w-verano': { es: 'En verano', en: 'In summer', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-banador', 'camiseta', 'w-gorra') },
+  'w-frio': { es: 'Cuando hace frío', en: 'When it’s cold', wear: ids('w-abrigo', 'w-bufanda', 'w-guantes', 'w-gorro', 'w-jersey', 'w-chaqueta', 'w-botas') },
+  'w-nieve': { es: 'Cuando nieva', en: 'When it snows', wear: ids('w-abrigo', 'w-bufanda', 'w-guantes', 'w-gorro', 'w-chaqueta', 'w-botas') },
+  'w-invierno': { es: 'En invierno', en: 'In winter', wear: ids('w-abrigo', 'w-bufanda', 'w-guantes', 'w-gorro', 'w-jersey', 'w-chaqueta', 'w-botas') },
+  'w-lluvia': { es: 'Cuando llueve', en: 'When it rains', wear: ids('w-impermeable', 'w-chaqueta', 'w-botas') },
+  'w-calor': { es: 'Cuando hace calor', en: 'When it’s hot', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-chanclas', 'w-banador', 'w-bikini', 'camiseta', 'w-gorra', 'w-sombrero') },
+  'w-sol': { es: 'Cuando hace sol', en: 'When it’s sunny', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-gorra', 'w-sombrero', 'w-gafas-sol', 'camiseta') },
+  'w-verano': { es: 'En verano', en: 'In summer', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-chanclas', 'w-banador', 'w-bikini', 'camiseta', 'w-gorra') },
 };
 /** Places at home where food can be, with the English preposition. */
 const AT_HOME: Record<string, string> = { 'w-casa': 'at', 'w-cama': 'on', 'p-sofa': 'on', 'w-silla': 'on', 'w-bano': 'in' };
@@ -103,8 +103,8 @@ export const MIX_PAIRS: MixPair[] = [
     id: 'colours-clothes', a: 'clothes', b: 'colours', title: 'Colours and clothes', es: 'Los colores y la ropa',
     skill: 'The colour comes after the word and matches it: una camiseta roja, unos zapatos rojos.',
     write: { es: '¿Qué llevas hoy? ¿Y tu persona favorita?', en: 'What are you wearing today? And your favourite person?' },
-    aMore: ['accessories'],
-    aIds: [...(PICTURE_TOPIC_BY_ID.clothes?.ids ?? []), ...(PICTURE_TOPIC_BY_ID.accessories?.ids ?? [])].filter((id) => !['w-llevar', 'w-ponerse', 'w-quitarse', 'w-reloj', 'w-anillo'].includes(id)),
+    aMore: ['outerwear', 'footwear', 'accessories'],
+    aIds: ['clothes', 'outerwear', 'footwear', 'accessories'].flatMap((t) => PICTURE_TOPIC_BY_ID[t]?.ids ?? []).filter((id) => !['w-llevar', 'w-ponerse', 'w-quitarse', 'w-probarse', 'w-reloj', 'w-anillo', 'w-paraguas', 'w-calzoncillos', 'w-mochila', 'w-monedero'].includes(id)),
     bIds: PICTURE_TOPIC_BY_ID.colours?.ids.filter((id) => id !== 'w-arcoiris'),
     make: (c, col) => {
       if (!c.article) return null;
@@ -135,7 +135,7 @@ export const MIX_PAIRS: MixPair[] = [
   },
   {
     id: 'weather-clothes', a: 'weather', b: 'clothes', title: 'Weather and clothes', es: 'El tiempo y la ropa',
-    bMore: ['accessories'],
+    bMore: ['outerwear', 'footwear', 'accessories'],
     skill: 'Hace frío, llueve, nieva: what you wear for the weather.',
     write: { es: '¿Qué llevas cuando hace frío? ¿Y cuando hace calor?', en: 'What do you wear when it’s cold? And when it’s hot?' },
     aIds: Object.keys(WEATHER),
