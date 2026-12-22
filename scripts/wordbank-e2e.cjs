@@ -282,6 +282,12 @@ async function playSet(p, { plan = () => false, before = async () => {}, each = 
   ok(good(learnPic) || good(askPic), `a word card in Memoria shows its picture, named in English (${JSON.stringify(learnPic || askPic)})`);
   if (learnPic) ok(good(askPic), 'the picture shows when learning a new word and again when asked for it');
 
+  // ── Dina's useful phrases under the clothes pictures ──
+  await p.goto(BASE + '#/words/clothes'); await p.waitForTimeout(900);
+  const phr = await p.getByTestId('wb-phrases').innerText().catch(() => '');
+  ok(/Frases útiles/.test(phr) && /¿Qué talla usas\?/.test(phr) && await p.getByTestId('wb-phrase').count() === 4, 'the clothes topic shows Dina\'s four useful phrases');
+  await p.getByTestId('wb-phrases').screenshot({ path: OUT + '/wb-phrases.png' });
+
   // ── The More menu lists the word bank ──
   await p.goto(BASE + '#/world'); await p.waitForTimeout(800);
   await p.getByTestId('tab-more').click(); await p.waitForTimeout(400);

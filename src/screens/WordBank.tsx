@@ -170,6 +170,17 @@ function TopicPage({ topic }: { topic: PictureTopic }) {
           );
         })}
       </ul>
+      {topic.phrases && topic.phrases.length > 0 && (
+        <section className="card mt-5 p-4" data-testid="wb-phrases">
+          <h2 className="font-display text-xl font-semibold"><span lang="es">Frases útiles</span> <span className="text-base font-normal text-ink-soft">· Useful phrases</span></h2>
+          <ul className="mt-2 grid gap-1.5">{topic.phrases.map((ph) => (
+            <li key={ph.es}><button type="button" className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-ink/5" onClick={() => void say(speakable(ph.es))} data-testid="wb-phrase">
+              <Icon name="volume" size={16} className="shrink-0 text-ink-mute" />
+              <span><b lang="es" className="block">{ph.es}</b><span className="text-sm text-ink-soft">{ph.en}</span></span>
+            </button></li>
+          ))}</ul>
+        </section>
+      )}
     </div>
   );
 }

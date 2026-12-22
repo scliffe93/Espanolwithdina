@@ -26,6 +26,8 @@ export interface PictureTopic {
   level: Cefr;
   /** VocabItem ids, in teaching order. */
   ids: string[];
+  /** Useful phrases shown under the pictures (tap to hear). */
+  phrases?: { es: string; en: string }[];
 }
 
 export const WORD_ITEMS: VocabItem[] = [
@@ -279,6 +281,13 @@ export const PICTURE_TOPICS: PictureTopic[] = [
   {
     id: 'clothes', title: 'Everyday clothes', es: 'La ropa de diario', pic: '👚', level: 'A1',
     ids: ['w-camisa', 'camiseta', 'w-blusa', 'w-jersey', 'w-sudadera', 'w-pantalones', 'w-vaqueros', 'w-pantalones-cortos', 'w-falda', 'w-vestido', 'w-chaleco', 'w-llevar', 'w-ponerse', 'w-quitarse', 'w-probarse'],
+    // Dina's "Frases útiles" from her clothes cards.
+    phrases: [
+      { es: '¿Qué talla usas?', en: 'What size do you wear?' },
+      { es: 'Me queda bien.', en: 'It fits me well.' },
+      { es: 'Me queda grande. / Me queda pequeño.', en: 'It’s too big for me. / It’s too small for me.' },
+      { es: 'Hoy llevo una camiseta azul.', en: 'Today I’m wearing a blue T-shirt.' },
+    ],
   },
   {
     id: 'outerwear', title: 'Coats, nightwear and swimwear', es: 'Abrigo, pijama y baño', pic: '🧥', level: 'A1',
