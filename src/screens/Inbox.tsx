@@ -7,6 +7,8 @@ import { browserZone, fmtDateTime, relative } from '../lib/platform/time';
 import { unreadChanged, useUnread, dotLabel } from '../lib/platform/unread';
 import { MESSAGE_MAX } from '../../supabase/functions/_shared/messages';
 import { navigate } from '../lib/router';
+import { ColourText, RichEditor } from '../components/ColourText';
+import { unmark } from '../lib/textColour';
 import { useStore } from '../lib/store';
 
 // ───────────────────────────────────────────────────────────────
@@ -68,7 +70,7 @@ function Updates() {
             <span className="relative mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-cream-100 text-terracotta"><Icon name="bell" size={18} />{!n.readAt && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-600" aria-label="New" />}</span>
             <span className="min-w-0 flex-1">
               <span className="block font-semibold leading-snug">{n.title}</span>
-              {n.body && <span className="block text-sm text-ink-soft">{n.body}</span>}
+              {n.body && <span className="block text-sm text-ink-soft">{unmark(n.body)}</span>}
               <span className="block text-xs text-ink-mute">{relative(n.createdAt)}</span>
             </span>
             {n.url && <Icon name="arrowRight" size={16} className="mt-2 shrink-0 text-ink-mute" />}
@@ -103,7 +105,7 @@ function Conversations({ byStudent }: { byStudent: Record<string, number> }) {
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cream-100 font-semibold text-terracotta">{p.firstName.slice(0, 1).toUpperCase()}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{p.firstName}</span>
-                <span className="block truncate text-sm text-ink-soft">{m ? `${m.from === 'teacher' ? 'You: ' : ''}${m.body}` : 'No messages yet'}</span>
+                <span className="block truncate text-sm text-ink-soft">{m ? `${m.from === 'teacher' ? 'You: ' : ''}${unmark(m.body)}` : 'No messages yet'}</span>
               </span>
               {n > 0 && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white" aria-label={`${n} new`}>{dotLabel(n)}</span>}
               {m && <span className="hidden text-xs text-ink-mute sm:block">{relative(m.createdAt)}</span>}
@@ -168,9 +170,9 @@ function Thread({ studentId, teacher }: { studentId: string; teacher: boolean })
       </ul>
       <div ref={end} />
       <form onSubmit={send} className="grid gap-2 rounded-2xl bg-white/70 p-2 ring-1 ring-ink/10">
-        <label htmlFor="msg-text" className="sr-only">Message to {name}</label>
-        <textarea id="msg-text" className="input min-h-[72px]" placeholder={`Write to ${name}…`} value={text} onChange={(e) => setText(e.target.value)} maxLength={MESSAGE_MAX} data-testid="message-text"
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(e as unknown as FormEvent); } }} />
+                <div onKeyDownCapture={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); void send(e as unknown as FormEvent); } }}>
+          <RichEditor value={text} onChange={setText} placeholder={`Write to ${name}…`} label={`Message to ${name}`} maxLength={MESSAGE_MAX} minHeight={72} testid="message-text" />
+        </div>
         {error && <p className="text-sm text-terracotta-dark" role="alert">{error}</p>}
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-ink-mute">{teacher ? `${name} is told on their phone if notifications are on.` : 'Dina is told on her phone.'}</span>
@@ -200,7 +202,7 @@ function Bubble({ m, mine, teacher, name, me, onAnswer }: { m: Message; mine: bo
             {a.tz && a.tz !== zone && <p className="text-xs text-ink-mute">Times in your time zone ({zone.split('/').pop()?.replace(/_/g, ' ')}).</p>}
           </div>
         )}
-        <p className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+        <p className="whitespace-pre-wrap break-words leading-relaxed"><ColourText text={m.body} /></p>
         <p className="mt-1 text-[11px] text-ink-mute">{mine ? 'You' : name} · {relative(m.createdAt)}{mine && m.readAt ? ' · Seen' : ''}</p>
         {m.ask && m.answer && (
           <p className={`mt-2 rounded-xl px-3 py-2 text-sm font-semibold ${m.answer.status === 'accepted' ? 'bg-olive-50 text-ink' : 'bg-terracotta-50 text-terracotta-dark'}`} data-testid="change-answer">

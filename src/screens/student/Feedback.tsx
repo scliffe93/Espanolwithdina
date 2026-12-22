@@ -9,6 +9,7 @@ import { usePlatformQuery } from '../../lib/platform/context';
 import { boardOf, summaryOf } from '../../lib/platform/lessonExtras';
 import { Whiteboard } from '../room/Whiteboard';
 import { DemoChip, ErrorCard, FEEDBACK_META, FeedbackItem, Loading, Section, StudentNav, useStudentData } from './shared';
+import { ColourText } from '../../components/ColourText';
 
 // ───────────────────────────────────────────────────────────────
 // Everything Dina has written to the student: general feedback by
@@ -46,7 +47,7 @@ export function FeedbackPage() {
                       <p className="font-semibold">{l.title}</p>
                       <p className="text-xs text-ink-mute">{new Date(`${l.date || l.createdAt.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
                     </div>
-                    {summary && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-olive-50 px-3 py-2 leading-relaxed" data-testid="feedback-summary">{summary}</p>}
+                    {summary && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-olive-50 px-3 py-2 leading-relaxed" data-testid="feedback-summary"><ColourText text={summary} /></p>}
                     {board.open && (board.text || board.strokes.length > 0) && <div className="mt-3"><p className="eyebrow mb-1.5">Pizarra · The whiteboard</p><Whiteboard board={board} /></div>}
                     <button className="ctrl mt-3" onClick={() => navigate(`student/room/${l.id}`)}><Icon name="eye" size={14} /> Open the lesson, with your answers and notes</button>
                   </li>

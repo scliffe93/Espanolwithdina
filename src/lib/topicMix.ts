@@ -94,8 +94,28 @@ const WEATHER: Record<string, { es: string; en: string; wear: string[] }> = {
   'w-sol': { es: 'Cuando hace sol', en: 'When it’s sunny', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-gorra', 'w-sombrero', 'w-gafas-sol', 'camiseta') },
   'w-verano': { es: 'En verano', en: 'In summer', wear: ids('w-pantalones-cortos', 'w-sandalias', 'w-chanclas', 'w-banador', 'w-bikini', 'camiseta', 'w-gorra') },
 };
-/** Places at home where food can be, with the English preposition. */
-const AT_HOME: Record<string, string> = { 'w-casa': 'at', 'w-cama': 'on', 'p-sofa': 'on', 'w-silla': 'on', 'w-bano': 'in' };
+/** Where food is really kept at home (the English preposition, and the foods that go there). Nothing on a chair. */
+const AT_HOME: Record<string, { en: string; foods: string[] }> = {
+  'p-nevera': { en: 'in', foods: ids('p-leche', 'p-queso', 'p-pollo', 'p-pescado', 'w-carne', 'zumo') },
+  'w-mesa': { en: 'on', foods: ids('p-pan', 'w-cafe', 'w-te', 'zumo', 'p-sal', 'p-leche') },
+  cocina: { en: 'in', foods: ids('p-arroz', 'p-sal', 'p-pan', 'w-cafe', 'w-te', 'w-chocolate') },
+};
+/** Where people really go, and how they get there. */
+const TRIPS: Record<string, string[]> = {
+  coche: ids('w-supermercado', 'w-hospital', 'w-escuela', 'w-cine', 'w-restaurante', 'w-hotel', 'w-iglesia', 'w-tienda'),
+  autobus: ids('w-escuela', 'w-hospital', 'w-cine', 'museo', 'w-supermercado', 'w-biblioteca', 'parque', 'w-banco', 'w-hotel'),
+  taxi: ids('w-hotel', 'w-hospital', 'w-restaurante', 'w-cine', 'museo'),
+  'w-tren': ids('w-hotel', 'museo'),
+  'w-metro': ids('museo', 'w-cine', 'w-hospital', 'w-escuela', 'w-banco', 'w-biblioteca', 'w-hotel', 'w-restaurante', 'parque', 'w-tienda'),
+  'w-bicicleta': ids('parque', 'w-panaderia', 'w-escuela', 'w-biblioteca', 'w-tienda', 'w-supermercado', 'farmacia', 'w-cine'),
+  'w-moto': ids('w-supermercado', 'w-escuela', 'w-cine', 'w-restaurante', 'w-banco', 'w-tienda', 'farmacia'),
+};
+/** Pets for everyone; farm animals only for the grandparents (who might well live on a farm). */
+const PETS = ids('w-perro', 'w-gato', 'w-pajaro', 'w-pez', 'w-conejo', 'w-tortuga');
+const FARM = ids('w-caballo', 'w-gallina', 'w-vaca', 'w-cerdo', 'w-oveja');
+/** Gold and silver are for jewellery, shoes and bags, not for jeans. */
+const SHINY = ids('w-dorado', 'w-plateado');
+const SHINY_THINGS = ids('w-collar', 'w-pulsera', 'w-pendientes', 'w-cinturon', 'w-tacones', 'w-sandalias', 'w-bolso', 'w-zapato', 'w-vestido');
 
 /** The ready-made pairs, most useful first. */
 export const MIX_PAIRS: MixPair[] = [
@@ -106,6 +126,7 @@ export const MIX_PAIRS: MixPair[] = [
     aMore: ['outerwear', 'footwear', 'accessories'],
     aIds: ['clothes', 'outerwear', 'footwear', 'accessories'].flatMap((t) => PICTURE_TOPIC_BY_ID[t]?.ids ?? []).filter((id) => !['w-llevar', 'w-ponerse', 'w-quitarse', 'w-probarse', 'w-reloj', 'w-anillo', 'w-paraguas', 'w-calzoncillos', 'w-mochila', 'w-monedero'].includes(id)),
     bIds: PICTURE_TOPIC_BY_ID.colours?.ids.filter((id) => id !== 'w-arcoiris'),
+    fits: (c, col) => !SHINY.includes(col.id) || SHINY_THINGS.includes(c.id),
     make: (c, col) => {
       if (!c.article) return null;
       const colour = agreeColour(col.word, c.g, c.pl), bad = wrongColour(col.word, c.g, c.pl);
@@ -118,18 +139,19 @@ export const MIX_PAIRS: MixPair[] = [
   },
   {
     id: 'food-home', a: 'food', b: 'home', title: 'Food at home', es: 'La comida en casa',
-    skill: 'Where something is uses estar: el pan está en la cocina.',
-    write: { es: '¿Qué hay en tu casa? ¿Dónde está?', en: 'What food is in your home? Where is it?' },
+    skill: 'Where something is uses estar: la leche está en la nevera.',
+    write: { es: '¿Qué hay en tu nevera? ¿Y en la mesa del desayuno?', en: 'What’s in your fridge? And on the breakfast table?' },
     bIds: Object.keys(AT_HOME),
+    fits: (food, place) => !!AT_HOME[place.id]?.foods.includes(food.id),
     make: (food, place) => {
       if (!food.article || !place.article) return null;
-      const where = place.item.id === 'w-casa' ? 'en casa' : `en ${place.article} ${place.word}`;
-      const enWhere = place.item.id === 'w-casa' ? 'at home' : `${AT_HOME[place.item.id] ?? 'in'} the ${place.en}`;
+      const where = `en ${place.article} ${place.word}`;
+      const enWhere = `${AT_HOME[place.item.id]?.en ?? 'in'} the ${place.en}`;
       const verb = food.pl ? 'están' : 'está', ser = food.pl ? 'son' : 'es';
       const es = `${cap(food.article)} ${food.word} ${verb} ${where}.`;
       return {
         es, en: `The ${food.en} ${food.pl ? 'are' : 'is'} ${enWhere}.`,
-        wrong: uniq(es, [`${cap(food.article)} ${food.word} ${ser} ${where}.`, `${cap(SWAP[food.article])} ${food.word} ${verb} ${where}.`, place.item.id === 'w-casa' ? `${cap(food.article)} ${food.word} ${verb} en el casa.` : `${cap(food.article)} ${food.word} ${verb} en ${SWAP[place.article]} ${place.word}.`]),
+        wrong: uniq(es, [`${cap(food.article)} ${food.word} ${ser} ${where}.`, `${cap(SWAP[food.article])} ${food.word} ${verb} ${where}.`, `${cap(food.article)} ${food.word} ${verb} en ${SWAP[place.article]} ${place.word}.`]),
       };
     },
   },
@@ -137,16 +159,17 @@ export const MIX_PAIRS: MixPair[] = [
     id: 'weather-clothes', a: 'weather', b: 'clothes', title: 'Weather and clothes', es: 'El tiempo y la ropa',
     bMore: ['outerwear', 'footwear', 'accessories'],
     skill: 'Hace frío, llueve, nieva: what you wear for the weather.',
-    write: { es: '¿Qué llevas cuando hace frío? ¿Y cuando hace calor?', en: 'What do you wear when it’s cold? And when it’s hot?' },
+    write: { es: '¿Qué te pones cuando hace frío? ¿Y cuando hace calor?', en: 'What do you put on when it’s cold? And when it’s hot?' },
     aIds: Object.keys(WEATHER),
     fits: (w, c) => !!WEATHER[w.id]?.wear.includes(c.id),
     make: (w, c) => {
       const when = WEATHER[w.item.id];
       if (!when || !c.article) return null;
-      const es = `${when.es}, llevo ${indef(c)} ${c.word}.`;
+      // How people say it: "me pongo el abrigo" (I put my coat on), with el / la, not "llevo un abrigo".
+      const es = `${when.es}, me pongo ${c.article} ${c.word}.`;
       return {
-        es, en: `${when.en}, I wear ${c.pl ? '' : `${aOrAn(c.en)} `}${c.en}.`,
-        wrong: uniq(es, [`${when.es}, llevo ${INDEF[SWAP[c.article]]} ${c.word}.`, `${when.es}, llevas ${indef(c)} ${c.word}.`, `${when.es.replace('hace', 'es')}, llevo ${indef(c)} ${c.word}.`]),
+        es, en: `${when.en}, I put my ${c.en} on.`,
+        wrong: uniq(es, [`${when.es}, me pongo ${SWAP[c.article]} ${c.word}.`, `${when.es}, te pongo ${c.article} ${c.word}.`, `${when.es}, pongo ${c.article} ${c.word}.`, `${when.es.replace('hace', 'es')}, me pongo ${c.article} ${c.word}.`]).slice(0, 3),
       };
     },
   },
@@ -172,7 +195,8 @@ export const MIX_PAIRS: MixPair[] = [
     skill: 'Mi + family, tener + un / una: mi abuela tiene un gato.',
     write: { es: '¿Tienes animales? ¿Y tu familia?', en: 'Do you have any animals? And your family?' },
     aIds: ['w-familia', 'w-padre', 'w-madre', 'w-abuelo', 'w-abuela'],
-    bIds: ['w-perro', 'w-gato', 'w-pajaro', 'w-pez', 'w-caballo', 'w-conejo', 'w-tortuga', 'w-raton', 'w-gallina', 'w-vaca', 'w-cerdo', 'w-oveja'],
+    bIds: [...PETS, ...FARM],
+    fits: (who, pet) => PETS.includes(pet.id) || ['w-abuelo', 'w-abuela'].includes(who.id),
     make: (who, pet) => {
       if (!pet.article || who.pl) return null;
       const es = `Mi ${who.word} tiene ${indef(pet)} ${pet.word}.`;
@@ -186,7 +210,8 @@ export const MIX_PAIRS: MixPair[] = [
     id: 'town-transport', a: 'town', b: 'transport', title: 'Getting around town', es: 'Por la ciudad',
     skill: 'Ir a + place (a + el = al) and en + transport: voy al cine en autobús.',
     write: { es: '¿Adónde vas esta semana? ¿Cómo vas?', en: 'Where are you going this week? How do you get there?' },
-    bIds: ['coche', 'autobus', 'taxi', 'w-tren', 'w-metro', 'w-bicicleta', 'w-moto'],
+    bIds: Object.keys(TRIPS),
+    fits: (place, how) => !!TRIPS[how.id]?.includes(place.id),
     make: (place, how) => {
       if (!place.article || place.pl) return null;
       const to = place.article === 'el' ? `al ${place.word}` : `a la ${place.word}`;

@@ -1,6 +1,6 @@
 import type { Cefr, Interest, Region } from '../types';
 import { PACK_ITEMS } from './vocabPacks';
-import { PICS, WORD_ITEMS } from './wordBank';
+import { PICS, REGIONAL, WORD_ITEMS } from './wordBank';
 
 // Vocabulary bank. `mx` gives the Mexican Spanish form where it differs.
 // Memory aids: `origin` is real etymology; `trick`, `visual` and `story`
@@ -146,6 +146,12 @@ for (const v of WORD_ITEMS) {
   if (VOCAB_BY_ID[v.id]) continue;
   VOCAB.push(v);
   VOCAB_BY_ID[v.id] = v;
+}
+for (const [id, forms] of Object.entries(REGIONAL)) {
+  const v = VOCAB_BY_ID[id]; if (!v) continue;
+  Object.assign(v, forms);
+  const g = new Set([v.es, forms.mx, forms.ar, forms.co].filter(Boolean).map((f) => (/^(el|los)\s/i.test(f!) ? 'm' : /^(la|las)\s/i.test(f!) ? 'f' : '')));
+  if (g.size > 1) delete v.gender;
 }
 for (const [id, pic] of Object.entries(PICS)) {
   const v = VOCAB_BY_ID[id];

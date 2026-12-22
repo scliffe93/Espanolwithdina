@@ -154,6 +154,7 @@ export const WORD_ITEMS: VocabItem[] = [
   { id: 'w-puerta', es: 'la puerta', en: 'the door', theme: 'home', level: 'A1', gender: 'f', pic: '🚪', origin: 'From Latin porta — English "portal", "porch".' },
   { id: 'w-cama', es: 'la cama', en: 'the bed', theme: 'home', level: 'A1', gender: 'f', pic: '🛏️', visual: 'A CAMel fast asleep in your bed: CAMa.' },
   { id: 'w-silla', es: 'la silla', en: 'the chair', theme: 'home', level: 'A1', gender: 'f', pic: '🪑' },
+  { id: 'w-mesa', es: 'la mesa', en: 'the table', theme: 'home', level: 'A1', gender: 'f', pic: '🍽️', trick: 'Poner la mesa: to lay the table.' },
   { id: 'w-espejo', es: 'el espejo', en: 'the mirror', theme: 'home', level: 'A2', gender: 'm', pic: '🪞' },
   { id: 'w-television', es: 'la televisión', en: 'the television', theme: 'home', level: 'A1', gender: 'f', pic: '📺', trick: 'Usually just la tele.' },
   { id: 'w-bano', es: 'el baño', en: 'the bathroom / the toilet', theme: 'home', level: 'A1', gender: 'm', pic: '🚽' },
@@ -220,6 +221,12 @@ export const WORD_ITEMS: VocabItem[] = [
   { id: 'w-trofeo', es: 'el trofeo', en: 'the trophy', theme: 'fitness', level: 'A2', gender: 'm', pic: '🏆' },
 ];
 
+/** The everyday word in each country for words the bank already had (from the word packs, which have only Spain's).
+ *  A word whose countries disagree on el / la loses its single gender. */
+export const REGIONAL: Record<string, Pick<VocabItem, 'mx' | 'ar' | 'co' | 'regionNote'>> = {
+  'p-nevera': { mx: 'el refri', ar: 'la heladera', co: 'la nevera', regionNote: 'Spain and Colombia: la nevera (in Spain also el frigorífico). Mexico: el refri, short for el refrigerador. Argentina: la heladera.' },
+};
+
 /** Pictures for words the bank already had (vocab.ts and the word packs), reused in the topics below. */
 export const PICS: Record<string, string> = {
   // Food and drink
@@ -239,6 +246,8 @@ export const PICS: Record<string, string> = {
   camiseta: '👕',
   gafas: '👓',
   // At home
+  cocina: '🍳',
+  'p-nevera': 'art:fridge',
   llave: '🔑',
   ventana: '🪟',
   'p-sofa': '🛋️',
@@ -307,7 +316,7 @@ export const PICTURE_TOPICS: PictureTopic[] = [
   },
   {
     id: 'home', title: 'At home', es: 'En casa', pic: '🏡', level: 'A1',
-    ids: ['w-casa', 'w-puerta', 'ventana', 'llave', 'w-cama', 'p-sofa', 'w-silla', 'w-espejo', 'w-television', 'cuadro', 'w-bano', 'w-jabon'],
+    ids: ['w-casa', 'cocina', 'p-nevera', 'w-mesa', 'w-puerta', 'ventana', 'llave', 'w-cama', 'p-sofa', 'w-silla', 'w-espejo', 'w-television', 'cuadro', 'w-bano', 'w-jabon'],
   },
   {
     id: 'town', title: 'In town', es: 'En la ciudad', pic: '🏙️', level: 'A1',

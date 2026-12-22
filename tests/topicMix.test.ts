@@ -25,15 +25,33 @@ describe('mixing two picture topics', () => {
     expect(has('colours-clothes', 'Llevo unas botas negras.')).toBe(true);
     expect(has('colours-clothes', 'Llevo unos zapatos rosa.')).toBe(false); // zapato is singular in the bank
     expect(has('colours-clothes', 'Llevo un zapato rosa.')).toBe(true);
-    expect(has('food-home', 'El pan está en la cama.')).toBe(true);
-    expect(has('food-home', 'La leche está en casa.')).toBe(true);
-    expect(has('weather-clothes', 'Cuando hace frío, llevo una bufanda.')).toBe(true);
-    expect(has('weather-clothes', 'Cuando hace calor, llevo una bufanda.')).toBe(false); // only what fits the weather
+    expect(has('food-home', 'La leche está en la nevera.')).toBe(true);
+    expect(has('food-home', 'El pan está en la mesa.')).toBe(true);
+    expect(has('food-home', 'El arroz está en la cocina.')).toBe(true);
+    // Only where food really is: never on the chair, in the bed or on the sofa.
+    expect(has('food-home', 'El café está en la silla.')).toBe(false);
+    expect(has('food-home', 'El pan está en la cama.')).toBe(false);
+    expect(has('food-home', 'El pollo está en la mesa.')).toBe(false);
+    expect(has('weather-clothes', 'Cuando hace frío, me pongo la bufanda.')).toBe(true);
+    expect(has('weather-clothes', 'Cuando hace calor, me pongo la bufanda.')).toBe(false); // only what fits the weather
+    expect(has('colours-clothes', 'Llevo unos vaqueros dorados.')).toBe(false); // gold and silver for jewellery, shoes and bags
+    expect(has('colours-clothes', 'Llevo un collar dorado.')).toBe(true);
+    expect(has('family-animals', 'Mi madre tiene una vaca.')).toBe(false);
+    expect(has('family-animals', 'Mi abuelo tiene un caballo.')).toBe(true);
+    expect(has('town-transport', 'Voy a la panadería en tren.')).toBe(false);
     expect(has('fruit-colours', 'La fresa es roja.')).toBe(true);
     expect(has('fruit-colours', 'El plátano es amarillo.')).toBe(true);
     expect(has('family-animals', 'Mi abuela tiene un gato.')).toBe(true);
     expect(has('town-transport', 'Voy al museo en autobús.')).toBe(true);
     expect(has('town-transport', 'Voy a la farmacia en bicicleta.')).toBe(true);
+  });
+
+  it('uses each country’s everyday word', () => {
+    const say = (id: string, r: Parameters<typeof allSentences>[1]) => allSentences(MIX_PAIR_BY_ID[id], r).map((x) => x.es);
+    expect(say('food-home', 'mexico')).toContain('La leche está en el refri.');
+    expect(say('food-home', 'argentina')).toContain('La leche está en la heladera.');
+    expect(say('food-home', 'mexico')).toContain('El jugo está en la mesa.');
+    expect(say('town-transport', 'argentina')).toContain('Voy al museo en colectivo.');
   });
 
   it('every pair has plenty of sentences in every region, each with at least two different wrong answers', () => {

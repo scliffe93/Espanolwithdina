@@ -18,6 +18,7 @@ import { ErrorText, Loading, useStudents } from '../teach/shared';
 import { BLOCK_THEME, BlockView, LessonClock, LessonTrail } from './Blocks';
 import { useGroupWork, useLesson } from './useLesson';
 import { Whiteboard } from './Whiteboard';
+import { RichEditor } from '../../components/ColourText';
 import { SYS, bankCandidates, bankOf, releaseVerbsTo, boardOf, draftSummary, isSystem, partsOf, summaryOf, withBank, withBoard, withNotes, withSummary, wordsToBank, type BankItem } from '../../lib/platform/lessonExtras';
 import { VERB_BY_INF } from '../../data/verbs';
 import { sfx } from '../../lib/fx';
@@ -143,7 +144,7 @@ function PlanReview({ plan, source, sourceName, adapted, teachWith, topics, busy
           )}
           <details className="card mb-3 p-4" data-testid="review-notes">
             <summary className="cursor-pointer font-semibold">Your own notes <span className="font-normal text-ink-mute">· timings, board work and pronunciation points, only you see these</span></summary>
-            <textarea className="input mt-3 min-h-[180px] w-full text-sm" value={d.notes} onChange={(e) => setD((x) => ({ ...x, notes: e.target.value }))} maxLength={6000} />
+            <RichEditor className="mt-3 text-sm" value={d.notes} onChange={(notes) => setD((x) => ({ ...x, notes }))} minHeight={180} testid="review-notes-text" label="Your own notes" />
           </details>
           <ol className="grid gap-3">
             {blocks.map((b, i) => (
@@ -801,8 +802,8 @@ export function TeacherRoom({ id }: { id: string }) {
       <Sheet open={ending} onClose={() => setEnding(false)} title="End the lesson" wide>
         <div data-testid="end-sheet">
           <p className="text-ink-soft">Choose what {isGroup ? 'the group gets' : `${name} gets`} afterwards. It appears in their <b>Feedback</b> and under the lesson in their notes.</p>
-          <label className="mt-4 flex items-start gap-3 rounded-2xl bg-white p-3 ring-1 ring-ink/10"><input type="checkbox" className="mt-1" checked={pubSummary} onChange={(e) => setPubSummary(e.target.checked)} data-testid="end-pub-summary" /><span className="min-w-0 flex-1"><b className="block">A summary of the lesson</b><span className="text-sm text-ink-mute">A first draft is written for you from what the lesson covered. Change it as you like.</span>
-            <textarea className="input mt-2 min-h-[170px] w-full" value={summary} onChange={(e) => setSummary(e.target.value)} disabled={!pubSummary} maxLength={3900} data-testid="end-summary" /></span></label>
+          <div className="mt-4 flex items-start gap-3 rounded-2xl bg-white p-3 ring-1 ring-ink/10"><input id="end-pub-summary" type="checkbox" className="mt-1" checked={pubSummary} onChange={(e) => setPubSummary(e.target.checked)} data-testid="end-pub-summary" /><span className="min-w-0 flex-1"><label htmlFor="end-pub-summary" className="block font-bold">A summary of the lesson</label><span className="text-sm text-ink-mute">A first draft is written for you from what the lesson covered. Change it as you like: choose words to make them bold, italic, underlined or coloured.</span>
+            <RichEditor className="mt-2" value={summary} onChange={setSummary} disabled={!pubSummary} maxLength={3900} minHeight={170} testid="end-summary" label="Summary of the lesson" /></span></div>
           <label className={`mt-3 flex items-start gap-3 rounded-2xl bg-white p-3 ring-1 ring-ink/10 ${hasBoard ? '' : 'opacity-60'}`}><input type="checkbox" className="mt-1" checked={pubBoard && hasBoard} disabled={!hasBoard} onChange={(e) => setPubBoard(e.target.checked)} data-testid="end-pub-board" /><span><b className="block">The whiteboard</b><span className="text-sm text-ink-mute">{hasBoard ? 'As you left it: the text and the drawing.' : 'Nothing was put on the whiteboard in this lesson.'}</span></span></label>
           <div className="mt-3 rounded-2xl bg-white p-3 ring-1 ring-ink/10">
             <b className="block">Words and verbs to release</b>
@@ -835,7 +836,7 @@ export function TeacherRoom({ id }: { id: string }) {
           <section className="card grid gap-3 p-5 sm:grid-cols-[1fr_auto]">
             <label className="grid gap-1 text-sm font-medium">Title<input className="input text-lg" value={plan.title} onChange={(e) => change((p) => ({ ...p, title: e.target.value }))} data-testid="room-title" /></label>
             <label className="grid gap-1 text-sm font-medium">Day<input type="date" className="input" value={plan.date ?? ''} onChange={(e) => change((p) => ({ ...p, date: e.target.value }))} /></label>
-            <label className="grid gap-1 text-sm font-medium sm:col-span-2">Your own notes <span className="font-normal text-ink-mute">(only you see these: they are never sent to {name}, and they stay hidden on the Present screen unless you open them)</span><textarea className="input min-h-[70px]" value={plan.notes ?? ''} onChange={(e) => change((p) => ({ ...p, notes: e.target.value }))} data-testid="room-notes" /></label>
+            <div className="grid gap-1 text-sm font-medium sm:col-span-2"><span>Your own notes <span className="font-normal text-ink-mute">(only you see these: they are never sent to {name}, and they stay hidden on the Present screen unless you open them)</span></span><RichEditor value={plan.notes ?? ''} onChange={(notes) => change((p) => ({ ...p, notes }))} minHeight={70} testid="room-notes" label="Your own notes" className="font-normal" /></div>
           </section>
           <ol className="grid gap-3">
             {parts.map((b, i) => (
@@ -968,7 +969,7 @@ export function TeacherRoom({ id }: { id: string }) {
           </section>
           <details className="card p-4 lg:col-start-2" data-testid="present-notes">
             <summary className="cursor-pointer font-semibold">My notes <span className="font-normal text-ink-mute">· only you see these. They are not on the whiteboard and are never sent to {isGroup ? 'the group' : name}.</span></summary>
-            <textarea className="input mt-3 min-h-[110px] w-full" value={plan.notes ?? ''} onChange={(e) => change((p) => ({ ...p, notes: e.target.value }))} maxLength={6000} placeholder="Things to remember, what to come back to next time…" data-testid="present-notes-text" />
+            <RichEditor className="mt-3" value={plan.notes ?? ''} onChange={(notes) => change((p) => ({ ...p, notes }))} minHeight={110} placeholder="Things to remember, what to come back to next time…" testid="present-notes-text" label="My notes" />
             <p className="mt-1 text-xs text-ink-mute">If you are sharing your whole screen, keep this closed while you share.</p>
           </details>
         </div>

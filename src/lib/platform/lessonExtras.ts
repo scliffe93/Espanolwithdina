@@ -2,6 +2,8 @@
 // teacher banks for the student afterwards. They are kept as blocks of the lesson with reserved ids ("sys-…"), so
 // they are saved, shared and shown with it, and need nothing new on the server. They are never listed as parts.
 import type { LessonBlock } from './types';
+import { MARK, uncolour, unmark } from '../textColour';
+export { TEXT_COLOURS, formatRange, markedPieces, toRich, fromRich, uncolour, unmark, type TextColour, type TextPiece } from '../textColour';
 import { VERB_BY_INF } from '../../data/verbs';
 import { AMBIGUOUS_FORMS, formIndex } from '../material';
 import { VOCAB, acceptedAnswers, vocabKey } from '../../data/vocab';
@@ -191,58 +193,7 @@ export function deckKeysFor(words: BankItem[]): string[] {
 // its meaning; "[[la playa]]" alone gets one added the next morning.
 // ───────────────────────────────────────────────────────────────
 
-const MARK = /\[\[([^[\]\n]{1,80})\]\]/g;
 const SPLIT = /^\s*(.{1,48}?)\s*(?:=|→|–|—)\s*(.{1,70})\s*$/;
-// ── Coloured words: {{red|word}}, like changing the font colour in Word. Works inside or around [[ ]] marks. ──
-export const TEXT_COLOURS = ['red', 'yellow', 'green', 'blue', 'purple'] as const;
-export type TextColour = (typeof TEXT_COLOURS)[number];
-const COLOUR = /\{\{(red|yellow|green|blue|purple)\|([^{}\n]{1,300}?)\}\}/g;
-/** The text without the colour marks. */
-export const uncolour = (text: string) => { let t = text, prev; do { prev = t; t = t.replace(COLOUR, '$2'); } while (t !== prev); return t; };
-/** One run of board text: its words, whether they are marked for the word bank, and their colour. */
-export interface TextPiece { text: string; marked: boolean; colour?: TextColour }
-/** The board text in pieces, with the marked words and coloured words flagged, for showing them. */
-export function markedPieces(text: string): TextPiece[] {
-  const out: TextPiece[] = []; let buf = '', marked = false; const colours: TextColour[] = [];
-  const flush = () => { if (buf) { const colour = colours[colours.length - 1]; out.push({ text: buf, marked, ...(colour ? { colour } : {}) }); } buf = ''; };
-  const lineRest = (i: number) => text.slice(i, (text.indexOf('\n', i) + 1 || text.length + 1) - 1);
-  for (let i = 0; i < text.length;) {
-    const c = text.slice(i).match(/^\{\{(red|yellow|green|blue|purple)\|/);
-    if (c && lineRest(i + c[0].length).includes('}}')) { flush(); colours.push(c[1] as TextColour); i += c[0].length; continue; }
-    if (text.startsWith('}}', i) && colours.length) { flush(); colours.pop(); i += 2; continue; }
-    if (text.startsWith('[[', i) && !marked && lineRest(i + 2).includes(']]')) { flush(); marked = true; i += 2; continue; }
-    if (text.startsWith(']]', i) && marked) { flush(); marked = false; i += 2; continue; }
-    if (text[i] === '\n') { flush(); marked = false; colours.length = 0; buf = '\n'; flush(); i++; continue; }
-    buf += text[i]; i++;
-  }
-  flush();
-  return out;
-}
-/** Colours the chosen part of the text (or takes the colour off with `null`). Any mark or colour the choice cuts
- *  through is taken in whole, so the marks always stay paired. Returns the new text and the new choice. */
-export function colourText(text: string, start: number, end: number, colour: TextColour | null): { text: string; start: number; end: number } {
-  if (end <= start) return { text, start, end };
-  let s = start, e = end, grew = true;
-  while (grew) {
-    grew = false;
-    for (const re of [COLOUR, MARK]) for (const m of text.matchAll(new RegExp(re.source, 'g'))) {
-      const a = m.index!, b = a + m[0].length;
-      if (a < e && b > s && (a < s || b > e)) { s = Math.min(s, a); e = Math.max(e, b); grew = true; }
-    }
-    // A choice that is exactly the words inside a colour takes in the colour around them.
-    const wrap = text.slice(0, s).match(/\{\{(red|yellow|green|blue|purple)\|$/);
-    if (wrap && text.startsWith('}}', e)) { s -= wrap[0].length; e += 2; grew = true; }
-  }
-  const bare = uncolour(text.slice(s, e));
-  const lead = bare.length - bare.trimStart().length, trail = bare.length - bare.trimEnd().length;
-  const word = bare.trim();
-  if (!word) return { text, start, end };
-  const put = colour ? `{{${colour}|${word}}}` : word;
-  const before = text.slice(0, s) + bare.slice(0, lead);
-  return { text: before + put + bare.slice(bare.length - trail) + text.slice(e), start: before.length, end: before.length + put.length };
-}
-/** The text without the [[ ]] marks or colours. */
-export const unmark = (text: string) => uncolour(text).replace(MARK, '$1');
 /** Wraps the chosen part of the text in [[ ]] (or takes the marks off if it is already marked). Returns the new text. */
 export function toggleMark(text: string, start: number, end: number): string {
   const inner = text.slice(start, end);

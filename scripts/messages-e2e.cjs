@@ -68,7 +68,17 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   ok(/Friday instead/.test(await conv.innerText()) && await conv.locator('[aria-label$="new"]').count() === 1, 'Sam’s conversation is at the top with an unread count');
   await conv.click(); await p.waitForTimeout(1200);
   ok(/Sam can’t make the change/.test(await p.getByTestId('change-answer').innerText()), 'Dina sees Sam declined');
-  await p.getByTestId('message-text').fill('Friday at 6 works. I’ll move it.'); await p.getByTestId('message-send').click(); await p.waitForTimeout(900);
+  // Like Word: type, choose "Friday", tap Bold and red, then send. The message shows formatted, with no codes.
+  await p.getByTestId('message-text').click(); await p.keyboard.type('Friday at 6 works. I’ll move it.');
+  await p.getByTestId('message-text').evaluate((root) => { const n = root.firstChild; const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 6); getSelection().removeAllRanges(); getSelection().addRange(r); });
+  await p.getByTestId('message-text-bold').click(); await p.getByTestId('message-text-colour-red').click(); await p.waitForTimeout(300);
+  ok(await p.getByTestId('message-text').getAttribute('data-value') === '{{red|{{b|Friday}}}} at 6 works. I’ll move it.', 'Bold and a colour format the chosen word in a message');
+  await p.getByTestId('message-text-editor').screenshot({ path: path.join(OUT, 'messages-format.png') });
+  await p.getByTestId('message-send').click(); await p.waitForTimeout(900);
+  const sent = p.getByTestId('messages').locator('li').last();
+  const look = await sent.locator('[data-colour="red"]').evaluate((e) => [e.textContent, getComputedStyle(e).fontWeight]).catch(() => null);
+  ok(look && look[0] === 'Friday' && Number(look[1]) >= 700 && !/[{}]/.test(await sent.innerText()), `the sent message shows "Friday" bold and red, with no codes (${look})`);
+  ok((await p.getByTestId('message-text').innerText()).trim() === '', 'the box is empty again after sending');
   ok(await p.getByTestId('bell-dot').count() === 0, 'reading it clears Dina’s red dot');
   await p.screenshot({ path: path.join(OUT, 'messages-3-dina.png') });
 

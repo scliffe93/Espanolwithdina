@@ -14,6 +14,7 @@ import { useStore } from '../../lib/store';
 import { addToDeck } from '../../lib/state';
 import { topicsOf, topicWordId } from '../../data/topics';
 import { vocabKey } from '../../data/vocab';
+import { ColourText } from '../../components/ColourText';
 
 /** The student's side of a lesson: what the teacher has opened, following the part she is on, with their answers. */
 export function StudentRoom({ id }: { id: string }) {
@@ -75,7 +76,7 @@ export function StudentRoom({ id }: { id: string }) {
       {summaryOf(plan.blocks) && (
         <section className="mt-4 rounded-3xl bg-olive-50 p-5 ring-1 ring-olive/30" data-testid="student-summary">
           <p className="eyebrow !text-olive">Resumen · Dina’s summary of this lesson</p>
-          <p className="mt-1 whitespace-pre-wrap text-[17px] leading-relaxed">{summaryOf(plan.blocks)}</p>
+          <p className="mt-1 whitespace-pre-wrap text-[17px] leading-relaxed"><ColourText text={summaryOf(plan.blocks)} /></p>
         </section>
       )}
       {parts.length > 0 && <div className="sticky top-2 z-10 mt-4 rounded-3xl bg-white/95 p-3 shadow-soft ring-1 ring-ink/5 backdrop-blur"><LessonTrail blocks={parts} answers={work?.answers} current={plan.live.on ? current : null} />{plan.live.on && plan.live.startedAt && <div className="mt-2"><LessonClock startedAt={plan.live.startedAt} blocks={parts} current={current} compact /></div>}</div>}

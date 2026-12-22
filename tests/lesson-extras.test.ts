@@ -130,34 +130,46 @@ describe('releasing to a student with nothing released yet', () => {
   });
 });
 
-import { colourText as _colourText, markedPieces as _pieces, unmark as _unmark, wordsToBank as _wtb, toggleMark as _toggle } from '../src/lib/platform/lessonExtras';
-describe('coloured words on the whiteboard', () => {
-  const pick = (t: string, w: string) => [t.indexOf(w), t.indexOf(w) + w.length] as const;
-  it('colours the chosen words and changes or takes the colour off again', () => {
+import { formatRange as _fmt, markedPieces as _pieces, unmark as _unmark, wordsToBank as _wtb, toRich as _rich, fromRich as _from } from '../src/lib/platform/lessonExtras';
+describe('formatted text: colour, bold, italic, underline', () => {
+  const at = (t: string, w: string) => { const p = _unmark(t); return [p.indexOf(w), p.indexOf(w) + w.length] as const; };
+  it('colours the chosen words, changes the colour and takes it off', () => {
     const t = 'Hoy llevo una camiseta azul';
-    const a = _colourText(t, ...pick(t, 'azul'), 'blue');
-    expect(a.text).toBe('Hoy llevo una camiseta {{blue|azul}}');
-    const b = _colourText(a.text, a.start, a.end, 'red');
-    expect(b.text).toBe('Hoy llevo una camiseta {{red|azul}}');
-    const inner = _colourText(b.text, ...pick(b.text, 'azul'), 'green');
-    expect(inner.text).toBe('Hoy llevo una camiseta {{green|azul}}');
-    expect(_colourText(inner.text, ...pick(inner.text, 'azul'), null).text).toBe(t);
+    const a = _fmt(t, ...at(t, 'azul'), { colour: 'blue' });
+    expect(a).toBe('Hoy llevo una camiseta {{blue|azul}}');
+    const b = _fmt(a, ...at(a, 'azul'), { colour: 'red' });
+    expect(b).toBe('Hoy llevo una camiseta {{red|azul}}');
+    expect(_fmt(b, ...at(b, 'azul'), { colour: null })).toBe(t);
   });
-  it('takes in a mark or colour it cuts through, so the marks stay paired', () => {
-    const t = 'la [[camiseta]] azul';
-    expect(_colourText(t, t.indexOf('mis'), t.indexOf(' azul') - 2, 'red').text).toBe('la {{red|[[camiseta]]}} azul');
-    const u = 'una {{blue|camiseta azul}} hoy';
-    expect(_colourText(u, u.indexOf('azul'), u.indexOf(' hoy') + 4, 'red').text).toBe('una {{red|camiseta azul hoy}}');
+  it('turns bold, italic and underline on and off, and combines them', () => {
+    const t = 'la camiseta azul';
+    const b = _fmt(t, ...at(t, 'camiseta'), { toggle: 'b' });
+    expect(b).toBe('la {{b|camiseta}} azul');
+    const bi = _fmt(b, ...at(b, 'camiseta azul'), { toggle: 'i' });
+    expect(bi).toBe('la {{b|{{i|camiseta}}}}{{i| azul}}');
+    const all = _fmt(_fmt(bi, ...at(bi, 'camiseta'), { toggle: 'u' }), ...at(bi, 'camiseta'), { colour: 'green' });
+    expect(_pieces(all)[1]).toEqual({ text: 'camiseta', marked: false, colour: 'green', b: true, i: true, u: true });
+    // A second tap takes bold off again.
+    expect(_unmark(_fmt(b, ...at(b, 'camiseta'), { toggle: 'b' }))).toBe(t);
+    expect(_fmt(b, ...at(b, 'camiseta'), { toggle: 'b' })).toBe(t);
   });
-  it('shows coloured and marked words, either way round', () => {
-    expect(_pieces('a {{red|[[la playa]]}} b')).toEqual([{ text: 'a ', marked: false }, { text: 'la playa', marked: true, colour: 'red' }, { text: ' b', marked: false }]);
-    expect(_pieces('[[{{blue|el sol}}]]')).toEqual([{ text: 'el sol', marked: true, colour: 'blue' }]);
+  it('marks words for the word bank, with formatting inside, and unmarks them', () => {
+    const t = '{{red|Hoy}} vamos a la playa';
+    const m = _fmt(t, ...at(t, 'la playa'), { toggle: 'marked' });
+    expect(m).toBe('{{red|Hoy}} vamos a [[la playa]]');
+    const c = _fmt(m, ...at(m, 'playa'), { colour: 'blue' });
+    expect(c).toBe('{{red|Hoy}} vamos a [[la {{blue|playa}}]]');
+    expect(_fmt(c, ...at(c, 'la playa'), { toggle: 'marked' })).toBe('{{red|Hoy}} vamos a la {{blue|playa}}');
+  });
+  it('reads older text and keeps letters and lines the same', () => {
+    const old = 'a {{red|[[la playa]]}} b\n[[{{blue|el sol}}]] = the sun';
+    const r = _rich(old);
+    expect(r.text).toBe('a la playa b\nel sol = the sun');
+    expect(_unmark(_from(r.text, r.fmt))).toBe(r.text);
     expect(_pieces('{{pink|x}} {{red|open')).toEqual([{ text: '{{pink|x}} {{red|open', marked: false }]);
   });
-  it('keeps colours out of the words that go to the word bank', () => {
-    const t = _toggle('{{red|la playa}} = the beach', 0, 16);
-    expect(_unmark(t)).toBe('la playa = the beach');
-    const blocks = [{ id: 'sys-board', type: 'text', title: 'Pizarra', body: '{{red|[[el sol]]}}\n{{blue|la luna}} = the moon' }] as never;
+  it('keeps the formatting out of the words that go to the word bank', () => {
+    const blocks = [{ id: 'sys-board', type: 'text', title: 'Pizarra', body: '[[{{red|{{b|el sol}}}}]]\n{{i|la luna}} = the moon' }] as never;
     const got = _wtb(blocks).words.map((w) => `${w.es}|${w.en}`);
     expect(got).toEqual(expect.arrayContaining(['el sol|', 'la luna|the moon']));
   });

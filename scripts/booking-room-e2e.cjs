@@ -5,6 +5,16 @@ const path = require('path'); const { execSync } = require('child_process');
 const { chromium } = require(path.join(execSync('npm root -g').toString().trim(), 'playwright'));
 const BASE = 'http://localhost:4173/'; const OUT = process.argv[2];
 const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCode = 1; };
+// Chooses words in a Word-style text box (as a person would, by dragging over them).
+const choose = (p, testid, words) => p.getByTestId(testid).evaluate((root, w) => {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const nodes = []; let all = '';
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push([n, all.length]); all += n.data; }
+  const from = all.indexOf(w), to = from + w.length;
+  const at = (k) => { for (let i = nodes.length - 1; i >= 0; i--) if (nodes[i][1] <= k) return [nodes[i][0], k - nodes[i][1]]; };
+  const [a, ao] = at(from), [b, bo] = at(to);
+  root.focus(); const rg = document.createRange(); rg.setStart(a, ao); rg.setEnd(b, bo); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+}, words);
+const stored = (p) => p.getByTestId('board-type').getAttribute('data-value');
 (async () => {
   const b = await chromium.launch(); const errors = [];
   const p = await (await b.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); p.on('pageerror', (e) => errors.push(String(e)));
@@ -20,25 +30,31 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   const first = await openSams();
   ok(/^teach\/room\/lesson-bk-/.test(first), `the booked lesson opens its own lesson room (${first})`);
   ok(await p.getByTestId('whiteboard').isVisible() && await p.getByTestId('board-type').isVisible(), 'with nothing planned, it opens straight on the whiteboard');
-  await p.getByTestId('board-type').fill('Hoy vamos a la playa\nel sol = the sun');
-  await p.getByTestId('board-type').evaluate((t) => { const i = t.value.indexOf('la playa'); t.focus(); t.setSelectionRange(i, i + 8); });
+  await p.getByTestId('board-type').click(); await p.keyboard.type('Hoy vamos a la playa'); await p.keyboard.press('Enter'); await p.keyboard.type('el sol = the sun');
+  ok(!(await p.getByTestId('board-type').innerText()).includes('{{') && await stored(p) === 'Hoy vamos a la playa\nel sol = the sun', 'typing in the box (with a new line) puts the text on the board');
+  await choose(p, 'board-type', 'la playa');
   await p.getByTestId('board-mark').click(); await p.waitForTimeout(800);
-  ok((await p.getByTestId('board-type').inputValue()).includes('[[la playa]]'), 'Word bank marks the chosen words');
-  ok(await p.getByTestId('board-marked').innerText() === 'la playa', 'the marked words show highlighted on the board, without the brackets');
-  // Colour: choose "Hoy", tap red; then the marked words, tap blue.
-  await p.getByTestId('board-type').evaluate((t) => { t.focus(); t.setSelectionRange(0, 3); });
-  await p.getByTestId('board-colour-red').click(); await p.waitForTimeout(400);
-  await p.getByTestId('board-type').evaluate((t) => { const i = t.value.indexOf('la playa'); t.focus(); t.setSelectionRange(i, i + 8); });
-  await p.getByTestId('board-colour-blue').click(); await p.waitForTimeout(600);
-  const typed = await p.getByTestId('board-type').inputValue();
-  ok(typed.startsWith('{{red|Hoy}}') && typed.includes('{{blue|[[la playa]]}}'), `a colour button colours the chosen words (${typed.split('\n')[0]})`);
-  const red = await p.locator('[data-testid="board-coloured"][data-colour="red"]').innerText().catch(() => '');
-  const blueMark = await p.getByTestId('board-marked').evaluate((e) => getComputedStyle(e).color);
-  ok(red === 'Hoy' && /rgb\(29, 78, 216\)|oklch/.test(blueMark) && await p.getByTestId('board-marked').innerText() === 'la playa', `the board shows the coloured words, without the colour marks (${red}, ${blueMark})`);
+  ok((await stored(p)).includes('[[la playa]]'), 'Word bank marks the chosen words');
+  ok(await p.locator('[data-testid="board-text"] [data-testid="board-marked"]').innerText() === 'la playa', 'the marked words show highlighted on the board, without the brackets');
+  // Like Word: choose words, tap a colour or B / I / U. The box shows them formatted, with no codes.
+  await choose(p, 'board-type', 'Hoy'); await p.getByTestId('board-type-colour-red').click(); await p.waitForTimeout(300);
+  await choose(p, 'board-type', 'Hoy'); await p.getByTestId('board-type-bold').click(); await p.waitForTimeout(300);
+  ok(await p.getByTestId('board-type-bold').getAttribute('aria-pressed') === 'true', 'with bold words chosen, the B button shows pressed');
+  await choose(p, 'board-type', 'la playa'); await p.getByTestId('board-type-colour-blue').click(); await p.waitForTimeout(300);
+  await choose(p, 'board-type', 'vamos'); await p.keyboard.press('Control+i'); await p.waitForTimeout(300);
+  await choose(p, 'board-type', 'the sun'); await p.getByTestId('board-type-underline').click(); await p.waitForTimeout(600);
+  const typed = await stored(p);
+  ok(typed.startsWith('{{red|{{b|Hoy}}}} {{i|vamos}} a [[{{blue|la playa}}]]') && typed.endsWith('{{u|the sun}}'), `colour, bold, italic (Ctrl+I) and underline are kept (${typed.replace(/\n/g, ' / ')})`);
+  const boxText = await p.getByTestId('board-type').innerText();
+  const boxRed = await p.locator('[data-testid="board-type"] [data-colour="red"]').evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).fontWeight]).catch(() => null);
+  ok(!/[{}[\]]/.test(boxText) && boxRed && boxRed[0] === 'rgb(185, 28, 28)' && Number(boxRed[1]) >= 700, `the text box itself shows the words red and bold, with no codes (${boxText.replace(/\n/g, ' / ')}; ${boxRed})`);
+  const board = await p.getByTestId('board-text').evaluate((root) => ({ text: root.innerText, red: root.querySelector('[data-colour="red"]')?.textContent, italic: [...root.querySelectorAll('span')].find((e) => getComputedStyle(e).fontStyle === 'italic')?.textContent, under: [...root.querySelectorAll('span')].find((e) => getComputedStyle(e).textDecorationLine.includes('underline'))?.textContent }));
+  ok(board.red === 'Hoy' && board.italic === 'vamos' && board.under === 'the sun' && !/[{}]/.test(board.text), `the board shows them the same way (${JSON.stringify(board)})`);
+  await p.getByTestId('board-type-editor').screenshot({ path: OUT + '/booking-room-editor.png' });
   await p.getByTestId('whiteboard').screenshot({ path: OUT + '/booking-room-board.png' });
   await p.waitForTimeout(1500); // saved
   ok(await openSams() === first, 'opening the same booking again opens the same room');
-  ok((await p.getByTestId('board-type').inputValue()).includes('el sol = the sun'), 'with the notes still on the whiteboard');
+  ok((await stored(p)).includes('el sol = {{u|the sun}}') && (await stored(p)).includes('{{red|{{b|Hoy}}}}'), 'with the notes and their formatting still on the whiteboard');
   // End the lesson: the marked word and the "word = meaning" line start ticked for Sam's bank.
   if (await p.getByTestId('start-lesson').isVisible().catch(() => false)) { await p.getByTestId('start-lesson').click(); await p.waitForTimeout(1200); }
   await p.getByTestId('end-lesson').click(); await p.waitForTimeout(800);

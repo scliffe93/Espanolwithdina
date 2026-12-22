@@ -55,7 +55,7 @@ async function login(p, user) {
   ok((await s.getByTestId('student-notes-text').inputValue()) === `Me gusta la palabra playa ${tag}`, 'the student’s own notes are saved with the lesson');
   // Ending the lesson publishes the whiteboard to the student.
   await t.getByTestId('end-lesson').click(); await t.getByTestId('end-sheet').waitFor();
-  const draft = await t.getByTestId('end-summary').inputValue();
+  const draft = await t.getByTestId('end-summary').getAttribute('data-value');
   ok(/Words and phrases: la playa, comer/.test(draft) && await t.getByTestId('end-pub-board').isChecked() && await t.getByTestId('end-pub-summary').isChecked(), 'ending the lesson offers a drafted summary and the whiteboard to publish');
   await t.getByTestId('end-summary').fill(`${draft}\nMuy bien hoy ${tag}.`);
   // The review offers the words and verbs used in the lesson, on the whiteboard and in both sets of notes. None ticked.

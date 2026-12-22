@@ -6,6 +6,8 @@ import { usePlatform } from '../lib/platform/context';
 import { browserZone, fmtDateTime, relative } from '../lib/platform/time';
 import { dotLabel, unreadChanged, useUnread } from '../lib/platform/unread';
 import { navigate } from '../lib/router';
+import { ColourText, RichEditor } from './ColourText';
+import { unmark } from '../lib/textColour';
 import { useStore } from '../lib/store';
 
 // ───────────────────────────────────────────────────────────────
@@ -163,7 +165,7 @@ function ChangeCard({ m, onDone }: { m: Message; onDone: () => void }) {
         </dl>
       )}
       {a?.tz && a.tz !== zone && <p className="mt-1 text-xs text-ink-mute">Times in your time zone ({zone.split('/').pop()?.replace(/_/g, ' ')}).</p>}
-      <p className="mt-3 whitespace-pre-wrap rounded-xl bg-cream-100 px-3 py-2 text-sm"><b>Dina:</b> {m.body}</p>
+      <p className="mt-3 whitespace-pre-wrap rounded-xl bg-cream-100 px-3 py-2 text-sm"><b>Dina:</b> <ColourText text={m.body} /></p>
       {error && <p className="mt-2 text-sm text-terracotta-dark" role="alert">{error}</p>}
       {mode === null && (
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -208,7 +210,7 @@ function MessageCard({ m, teacher, onOpen }: { m: Message; teacher: boolean; onO
     <article className="rounded-2xl bg-white p-3 ring-1 ring-terracotta/30" data-testid="notif-message">
       <p className="flex items-center gap-2 text-sm"><span className="h-2 w-2 rounded-full bg-red-600" aria-label="New" /><b>{a ? `${who} changed a lesson` : `Message from ${who}`}</b><span className="ml-auto text-xs text-ink-mute">{relative(m.createdAt)}</span></p>
       {a && <p className="mt-1 text-sm">{a.change === 'cancelled' ? <><b>Cancelled:</b> <s>{fmtDateTime(a.startsAt, browserZone())}</s></> : <>{a.fromStartsAt && <><s className="text-ink-mute">{fmtDateTime(a.fromStartsAt, browserZone())}</s> → </>}<b>{fmtDateTime(a.startsAt, browserZone())}</b></>}</p>}
-      <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-sm">{m.body}</p>
+      <p className="mt-1 line-clamp-4 whitespace-pre-wrap text-sm"><ColourText text={m.body} /></p>
       {reply === null ? (
         <div className="mt-2 flex gap-2">
           <button className="ctrl" onClick={() => setReply('')} data-testid="notif-reply"><Icon name="mail" size={14} /> Reply</button>
@@ -216,8 +218,7 @@ function MessageCard({ m, teacher, onOpen }: { m: Message; teacher: boolean; onO
         </div>
       ) : (
         <div className="mt-2 grid gap-2">
-          <label htmlFor={`rp-${m.id}`} className="sr-only">Reply to {who}</label>
-          <textarea id={`rp-${m.id}`} className="input min-h-[64px]" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={`Write to ${who}…`} maxLength={2000} autoFocus data-testid="notif-reply-text" />
+          <RichEditor value={reply} onChange={setReply} placeholder={`Write to ${who}…`} label={`Reply to ${who}`} maxLength={2000} minHeight={64} testid="notif-reply-text" />
           <div className="flex gap-2"><button className="btn-primary !py-2" disabled={busy || !reply.trim()} onClick={send} data-testid="notif-reply-send">Send</button><button className="btn-ghost !py-2" onClick={() => setReply(null)}>Cancel</button></div>
         </div>
       )}
@@ -231,7 +232,7 @@ function NoticeRow({ n, fresh, onOpen }: { n: Notice; fresh?: boolean; onOpen: (
       <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${fresh ? 'bg-red-600' : 'bg-ink/15'}`} aria-label={fresh ? 'New' : undefined} />
       <span className="min-w-0 flex-1">
         <span className={`block leading-snug ${fresh ? 'font-semibold' : 'text-ink-soft'}`}>{n.title}</span>
-        {n.body && <span className="block text-sm text-ink-soft">{n.body}</span>}
+        {n.body && <span className="block text-sm text-ink-soft">{unmark(n.body)}</span>}
         <span className="block text-xs text-ink-mute">{relative(n.createdAt)}</span>
       </span>
       {n.url && <Icon name="arrowRight" size={16} className="mt-1 shrink-0 text-ink-mute" />}

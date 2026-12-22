@@ -185,3 +185,10 @@ describe('when records are kept as text, as in the live database', () => {
     expect((await list(dina.token, 'notice')).json.records[0].readAt).toBeTruthy();
   });
 });
+
+describe('formatted messages', () => {
+  it('phone notifications show the words without the formatting marks', () => {
+    const m = { id: 'm1', teacherId: 't', studentId: 's', from: 'teacher', body: 'Hola, mañana {{red|{{b|no}}}} hay clase. Repasa [[la playa]].', createdAt: '2026-12-22T10:00:00Z' } as Message;
+    expect(messageNotice(m, 'sent', 'Dina')?.body).toBe('Hola, mañana no hay clase. Repasa la playa.');
+  });
+});

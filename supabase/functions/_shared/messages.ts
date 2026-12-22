@@ -96,7 +96,9 @@ export function messageWrite(prev: Message | null, input: Record<string, unknown
   return { error: 'A message can’t be changed once it has been sent.' };
 }
 
-const clip = (v: unknown, n = 90) => { const t = str(v).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+/** Text without the formatting marks the app's text boxes store ({{red|…}}, {{b|…}}, [[…]]), for phone notifications. */
+export const plainText = (t: string) => { let s = t, prev; do { prev = s; s = s.replace(/\{\{(red|yellow|green|blue|purple|b|i|u)\|([^{}\n]*?)\}\}/g, '$2'); } while (s !== prev); return s.replace(/\[\[([^[\]\n]{1,80})\]\]/g, '$1'); };
+const clip = (v: unknown, n = 90) => { const t = plainText(str(v)).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
 
 /** The notice the other person gets for a message event; null when none is due (marking read). */
 export function messageNotice(m: Message, event: 'sent' | 'read' | 'answered', fromName: string): NoticeText | null {
