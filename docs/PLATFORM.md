@@ -388,6 +388,8 @@ Tested by `tests/lesson-extras.test.ts`, `scripts/extras-e2e.cjs` (two logged-in
 
 **Marking words for the word bank.** Under the whiteboard, select words in the text box and tap **Word bank**: they are wrapped in `[[ ]]` and show highlighted on the board (tap again to unmark). `[[la playa = the beach]]` carries its meaning. When the lesson ends, the marked words and the "word = meaning" lines start ticked in "Words and verbs to release".
 
+**Coloured words.** Next to **Word bank** are five colours (red, amber, green, blue, purple, the same as homework marking) and **A** to take a colour off. Select words in the text box and tap a colour: they are wrapped in `{{red|…}}` and show bold in that colour on the board, like changing the font colour in Word. A choice that cuts through a mark or colour takes it in whole, so the marks stay paired. Colours are left out of the words that go to the word bank (`uncolour`, `colourText` and `markedPieces` in `lessonExtras.ts`).
+
 **The next morning.** `npx tsx scripts/lesson-words.ts` lists lessons from the last three days with words written down for the student that are not in their bank yet: marked words and "word = meaning" lines on the whiteboard and in the teacher's notes, plus banked words with no meaning. The nightly check writes an English meaning where none was given and adds them with `--add <lesson id> '<json>'` (only words the lesson offers are taken). Verbs the app knows go to the verb bank. Meanings written this way need the teacher's proofread. Tests: `tests/bookingRoom.test.ts`, `scripts/booking-room-e2e.cjs`.
 
 ### Ending a lesson: the summary and the whiteboard go to Feedback

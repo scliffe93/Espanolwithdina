@@ -25,6 +25,16 @@ const ok = (c, l) => { console.log(c ? '✓' : '✗', l); if (!c) process.exitCo
   await p.getByTestId('board-mark').click(); await p.waitForTimeout(800);
   ok((await p.getByTestId('board-type').inputValue()).includes('[[la playa]]'), 'Word bank marks the chosen words');
   ok(await p.getByTestId('board-marked').innerText() === 'la playa', 'the marked words show highlighted on the board, without the brackets');
+  // Colour: choose "Hoy", tap red; then the marked words, tap blue.
+  await p.getByTestId('board-type').evaluate((t) => { t.focus(); t.setSelectionRange(0, 3); });
+  await p.getByTestId('board-colour-red').click(); await p.waitForTimeout(400);
+  await p.getByTestId('board-type').evaluate((t) => { const i = t.value.indexOf('la playa'); t.focus(); t.setSelectionRange(i, i + 8); });
+  await p.getByTestId('board-colour-blue').click(); await p.waitForTimeout(600);
+  const typed = await p.getByTestId('board-type').inputValue();
+  ok(typed.startsWith('{{red|Hoy}}') && typed.includes('{{blue|[[la playa]]}}'), `a colour button colours the chosen words (${typed.split('\n')[0]})`);
+  const red = await p.locator('[data-testid="board-coloured"][data-colour="red"]').innerText().catch(() => '');
+  const blueMark = await p.getByTestId('board-marked').evaluate((e) => getComputedStyle(e).color);
+  ok(red === 'Hoy' && /rgb\(29, 78, 216\)|oklch/.test(blueMark) && await p.getByTestId('board-marked').innerText() === 'la playa', `the board shows the coloured words, without the colour marks (${red}, ${blueMark})`);
   await p.getByTestId('whiteboard').screenshot({ path: OUT + '/booking-room-board.png' });
   await p.waitForTimeout(1500); // saved
   ok(await openSams() === first, 'opening the same booking again opens the same room');
