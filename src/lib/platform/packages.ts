@@ -133,7 +133,7 @@ export function lessonsOnInvoice(inv: Invoice): number {
 
 /** An invoice that is not void, has lines other than single billed lessons, and has no credit linked to it yet. */
 export function invoiceWithoutCredit(inv: Invoice, credits: Credit[]): boolean {
-  return inv.status !== 'void' && inv.lines.some((l) => !l.bookingId) && !credits.some((c) => c.invoiceId === inv.id);
+  return inv.status !== 'void' && !inv.noLessons && inv.lines.some((l) => !l.bookingId) && !credits.some((c) => c.invoiceId === inv.id);
 }
 
 /** The credit for lessons paid on a hand-made invoice. Counts from the invoice's issue date. */

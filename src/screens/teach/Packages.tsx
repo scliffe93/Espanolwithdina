@@ -111,7 +111,29 @@ export function BalanceChip({ balance, size = 'sm' }: { balance: Balance | null;
 }
 
 /** Full balance card: packages bought, lessons used, what is left. */
-export function BalanceCard({ balance, currency, onSell, roomOnly = [], onCount, busy }: { balance: Balance; currency: string; onSell?: () => void; roomOnly?: RoomOnly; onCount?: (r: RoomOnly[number]) => void; busy?: boolean }) {
+/** A credit the teacher added by hand on the lesson count card (lessons paid some other way). */
+export const HAND_ADDED = 'Added by hand';
+export const isHandAdded = (c: Credit) => !c.packageId && !c.invoiceId && (c.note ?? '').startsWith(HAND_ADDED);
+
+/** Lessons paid for that the app does not know about (paid in cash, on an old invoice…): add them to the count. */
+function AddLessons({ onAdd, busy }: { onAdd: (lessons: number, day: string, note: string) => Promise<void>; busy?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [n, setN] = useState(1);
+  const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+  const [note, setNote] = useState('');
+  if (!open) return <button type="button" className="ctrl !py-2" onClick={() => setOpen(true)} data-testid="add-lessons"><Icon name="plus" size={14} /> Add lessons</button>;
+  return (
+    <form className="mt-3 grid w-full gap-2 rounded-2xl bg-cream-100 p-3 text-sm sm:grid-cols-[auto_auto_1fr_auto]" onSubmit={(e) => { e.preventDefault(); if (n > 0) void onAdd(n, day, note.trim()).then(() => { setOpen(false); setNote(''); setN(1); }); }} data-testid="add-lessons-form">
+      <label className="grid gap-1"><span className="text-xs font-semibold text-ink-soft">Lessons paid for</span><input type="number" min={1} max={100} className="input !w-24 !py-1.5" value={n} onChange={(e) => setN(Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))))} data-testid="add-lessons-n" /></label>
+      <label className="grid gap-1"><span className="text-xs font-semibold text-ink-soft">Paid on</span><input type="date" className="input !py-1.5" value={day} onChange={(e) => setDay(e.target.value)} data-testid="add-lessons-day" /></label>
+      <label className="grid gap-1"><span className="text-xs font-semibold text-ink-soft">Note (optional)</span><input className="input !py-1.5" value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} placeholder="e.g. paid by bank transfer" data-testid="add-lessons-note" /></label>
+      <span className="flex items-end gap-2"><button type="submit" className="btn-dark !py-2" disabled={busy || n < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} data-testid="add-lessons-go">Add</button><button type="button" className="ctrl !py-2" onClick={() => setOpen(false)}>Cancel</button></span>
+      <p className="text-xs text-ink-mute sm:col-span-4">For lessons paid some other way. No invoice is made. Lessons taught from the date paid onwards use them.</p>
+    </form>
+  );
+}
+
+export function BalanceCard({ balance, currency, onSell, roomOnly = [], onCount, busy, onAdd, onRemove }: { balance: Balance; currency: string; onSell?: () => void; roomOnly?: RoomOnly; onCount?: (r: RoomOnly[number]) => void; busy?: boolean; onAdd?: (lessons: number, day: string, note: string) => Promise<void>; onRemove?: (c: Credit) => void }) {
   const used = balance.covered.length;
   const pct = balance.credits ? Math.min(100, Math.round((used / balance.credits) * 100)) : 0;
   const packagesSorted = useMemo(() => [...balance.packages].reverse(), [balance.packages]);
@@ -119,11 +141,11 @@ export function BalanceCard({ balance, currency, onSell, roomOnly = [], onCount,
     <div className="card p-5" data-testid="balance-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div><p className="eyebrow">Bono de clases · Lesson balance</p><p className="font-display text-3xl font-semibold">{balanceLabel(balance)}</p><p className="text-sm text-ink-mute">{used} used{balance.upcoming ? ` · ${balance.upcoming} booked and still to come` : ''}{balance.nextExpiry ? ` · valid until ${balance.nextExpiry}` : ''}</p></div>
-        {onSell && <button type="button" className="btn-primary !py-2" onClick={onSell} data-testid="sell-package"><Icon name="star" size={14} /> Sell a package</button>}
+        <span className="flex flex-wrap gap-2">{onAdd && <AddLessons onAdd={onAdd} busy={busy} />}{onSell && <button type="button" className="btn-primary !py-2" onClick={onSell} data-testid="sell-package"><Icon name="star" size={14} /> Sell a package</button>}</span>
       </div>
       {balance.credits > 0 && <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-ink/5"><div className={`h-full rounded-full ${balance.remaining < 0 ? 'bg-terracotta' : isLow(balance) ? 'bg-saffron' : 'bg-olive'}`} style={{ width: `${pct}%` }} /></div>}
       {isLow(balance) && <p className="mt-2 text-sm text-terracotta-dark">{balance.remaining < 0 ? 'More lessons taught than bought: the next invoice should cover the difference.' : 'Nearly used up: time for the next package.'}</p>}
-      {packagesSorted.length > 0 && <ul className="mt-3 grid gap-1 border-t border-ink/5 pt-3 text-sm">{packagesSorted.map((c) => <li key={c.id} className="flex justify-between gap-2"><span>{c.name} <span className="text-ink-mute">· bought {c.purchasedAt}{c.expiresAt ? ` · valid until ${c.expiresAt}` : ''}</span></span><span className="tabular-nums text-ink-soft">{c.lessons} lessons · {money(c.price, currency)}</span></li>)}</ul>}
+      {packagesSorted.length > 0 && <ul className="mt-3 grid gap-1 border-t border-ink/5 pt-3 text-sm">{packagesSorted.map((c) => <li key={c.id} className="flex justify-between gap-2"><span>{c.name} <span className="text-ink-mute">· bought {c.purchasedAt}{c.expiresAt ? ` · valid until ${c.expiresAt}` : ''}</span></span><span className="flex items-center gap-2 tabular-nums text-ink-soft">{c.lessons} lessons{isHandAdded(c) ? '' : ` · ${money(c.price, currency)}`}{onRemove && isHandAdded(c) && <button type="button" className="ctrl !py-0.5 !text-xs" disabled={busy} onClick={() => { if (window.confirm(`Take these ${c.lessons} lessons off the count?`)) onRemove(c); }} data-testid="remove-hand-credit">Remove</button>}</span></li>)}</ul>}
       {roomOnly.length > 0 && onCount && (
         <div className="mt-3 rounded-2xl bg-saffron-50 p-3 text-sm ring-1 ring-saffron/40" data-testid="balance-room-only">
           <p className="font-semibold">{roomOnly.length === 1 ? 'One lesson' : `${roomOnly.length} lessons`} in the lesson room {roomOnly.length === 1 ? 'is' : 'are'} not in your calendar, so {roomOnly.length === 1 ? 'it has' : 'they have'} not used a credit.</p>

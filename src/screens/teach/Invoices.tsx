@@ -70,7 +70,7 @@ export function Invoices({ params }: { params: URLSearchParams }) {
                       </button>
                       <span className="font-display text-xl font-semibold tabular-nums">{money(inv.total, inv.currency)}</span>
                       <InvoiceActions inv={inv} credits={credits.data ?? []} cfg={cfg!} studentName={nameOf(inv.studentId)} teacherName={me?.firstName ?? 'Dina'} onEdit={() => setEditing(inv)} />
-                      {inv.status === 'paid' && lessonsOnInvoice(inv) > 0 && invoiceWithoutCredit(inv, credits.data ?? []) && <CountLessons inv={inv} name={nameOf(inv.studentId)} />}
+                      {inv.status === 'paid' && invoiceWithoutCredit(inv, credits.data ?? []) && <CountLessons inv={inv} name={nameOf(inv.studentId)} />}
                       {inv.status === 'sent' && inv.paymentReported && (
                         <p className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-saffron-50 px-3 py-2 text-xs" data-testid={`reported-${inv.number}`}>
                           <Icon name="info" size={14} className="text-ink-soft" />
@@ -101,13 +101,14 @@ export function Invoices({ params }: { params: URLSearchParams }) {
 function CountLessons({ inv, name }: { inv: Invoice; name: string }) {
   const { backend } = usePlatform();
   const { run, busy, error } = useAction();
-  const [n, setN] = useState(lessonsOnInvoice(inv));
+  const [n, setN] = useState(lessonsOnInvoice(inv) || 0);
   return (
     <p className="flex w-full flex-wrap items-center gap-2 rounded-xl bg-saffron-50 px-3 py-2 text-xs" data-testid={`count-${inv.number}`}>
       <Icon name="info" size={14} className="text-ink-soft" />
-      <span><b>Not in {name}'s lesson count yet.</b> Lessons this paid for:</span>
+      <span><b>Did this pay for lessons?</b> They are not in {name}'s lesson count yet. Lessons it paid for:</span>
       <input aria-label="Lessons this invoice paid for" type="number" min={1} className="input !w-16 !py-1 text-xs" value={n} onChange={(e) => setN(Math.max(0, Math.round(Number(e.target.value) || 0)))} />
       <button type="button" className="btn-dark !py-1 !text-xs" disabled={busy || n < 1} onClick={() => run(async () => { await backend!.saveCredit(creditFromInvoice(inv, n, 60, uid())); })} data-testid={`count-add-${inv.number}`}>Add to count</button>
+      <button type="button" className="ctrl !py-1 !text-xs" disabled={busy} onClick={() => run(async () => { await backend!.saveInvoice({ ...inv, noLessons: true }); })} data-testid={`count-none-${inv.number}`}>Not lessons</button>
       {error && <span className="text-terracotta-dark">{error}</span>}
     </p>
   );

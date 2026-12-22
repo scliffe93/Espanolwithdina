@@ -133,6 +133,20 @@ const HIDE = `[data-testid="demo-pill"], [title*="fictional"] { display: none !i
     await p.getByTestId(`pay-${n4}`).count() === 0 && await p.locator('li', { hasText: n4 }).getByRole('button', { name: 'Undo paid' }).click(); await p.waitForTimeout(1200);
     await p.locator('li', { hasText: n4 }).getByRole('button', { name: 'Void' }).click(); await p.waitForTimeout(1500);
     const afterVoid = await remaining(); ok(afterVoid === after, `voiding it takes the 4 back out (${after4} → ${afterVoid})`); }
+  // A paid invoice that does not say "lessons" is still offered for the count; "Not lessons" puts the question away.
+  { await p.goto(BASE + '#/teach/invoices'); await p.waitForTimeout(1500);
+    const first = (await p.getByTestId('invoice-list').innerText()).match(/LWD-\d{4}-0001/)[0];
+    ok(await p.getByTestId(`count-${first}`).isVisible(), 'a paid invoice with no lesson words asks whether it paid for lessons');
+    await p.getByTestId(`count-none-${first}`).click(); await p.waitForTimeout(1500);
+    ok(await p.getByTestId(`count-${first}`).count() === 0, '"Not lessons" puts the question away'); }
+  // Lessons paid some other way: Add lessons on the count card, and Remove if it was a mistake.
+  { const before = await remaining();
+    await p.getByTestId('add-lessons').click(); await p.getByTestId('add-lessons-n').fill('3'); await p.getByTestId('add-lessons-note').fill('paid in cash');
+    await p.getByTestId('balance-card').screenshot({ path: OUT + '/t-add-lessons.png' });
+    await p.getByTestId('add-lessons-go').click(); await p.waitForTimeout(1500);
+    const added = await remaining(); ok(added === before + 3, `Add lessons adds 3 to Sam's count (${before} → ${added})`);
+    p.once('dialog', (d) => d.accept()); await p.getByTestId('remove-hand-credit').first().click(); await p.waitForTimeout(1500);
+    const back = await remaining(); ok(back === before, `Remove takes them off again (${added} → ${back})`); }
   await p.goto(BASE + '#/demo'); await p.waitForTimeout(800); await p.getByTestId('demo-sam').click(); await p.waitForTimeout(1500);
   await p.goto(BASE + '#/student'); await p.waitForTimeout(1500);
   ok(await p.getByTestId('balance-card').isVisible(), 'Sam’s home shows his lesson balance');

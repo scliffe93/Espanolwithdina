@@ -272,6 +272,8 @@ export interface Invoice {
   paymentInstructions?: string;
   /** The student has told the teacher they paid (awaiting the teacher's confirmation). Cleared by nothing: it stays as a record once the invoice is marked paid. */
   paymentReported?: PaymentReport;
+  /** The teacher said this invoice did not pay for lessons (so it is not offered for the lesson count). */
+  noLessons?: boolean;
   createdAt: string;
   updatedAt: string;
 }

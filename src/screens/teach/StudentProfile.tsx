@@ -14,7 +14,7 @@ import { LessonBrief, lastLessonBefore } from './LessonBrief';
 import { LevelRating } from '../../components/LevelRating';
 import { fmtDate, fmtDateTime, relative } from '../../lib/platform/time';
 import { FileCard, FilePicker } from '../../components/Files';
-import type { Booking, Feedback, FeedbackKind, Homework, Role } from '../../lib/platform/types';
+import type { Booking, Credit, Feedback, FeedbackKind, Homework, Role } from '../../lib/platform/types';
 import { buildTeacherReport } from '../../lib/report';
 import { navigate } from '../../lib/router';
 import { mastery } from '../../lib/srs';
@@ -26,7 +26,8 @@ import { AnalyticsTab } from './AnalyticsTab';
 import { DebriefForm } from './DebriefForm';
 import { LevelAccess } from './LevelAccess';
 import { StudentSupport } from './StudentSupport';
-import { BalanceCard, BalanceChip, SellPackageSheet, useBalance, type RoomOnly } from './Packages';
+import { BalanceCard, BalanceChip, HAND_ADDED, SellPackageSheet, useBalance, type RoomOnly } from './Packages';
+import { uid } from '../../lib/platform/backend';
 import { pct, studentInsight, studyAgo } from './insights';
 import { ActivityList, Avatar, ConfirmButton, DemoChip, ErrorText, Field, HomeworkRow, byHandedIn, useLessonLabel, LessonCard, Loading, Section, Stat, toneFor, useAction, useStudents, useViewZone } from './shared';
 
@@ -64,6 +65,18 @@ export function StudentProfile({ id, params }: { id: string; params: URLSearchPa
   const { balance, roomOnly, reload: reloadBalance } = useBalance(id);
   const counting = useAction();
   // A lesson taught in the lesson room with nothing in the calendar: add it to the calendar as taught, so it uses a credit.
+  /** Lessons paid some other way: a credit with no invoice, from the day paid. */
+  const addLessons = async (lessons: number, day: string, note: string) => {
+    if (!backend || !config.data) return;
+    const minutes = [...(balance?.packages ?? [])].pop()?.minutesPerLesson ?? 60;
+    const saved = await counting.run(() => backend.saveCredit({ id: uid(), teacherId: backend.actor.id, studentId: id, name: note || `${lessons} lesson${lessons === 1 ? '' : 's'} added`, lessons, minutesPerLesson: minutes, price: 0, currency: config.data!.currency, purchasedAt: day, note: `${HAND_ADDED}${note ? `: ${note}` : ''}`, createdAt: new Date().toISOString() }));
+    if (saved) { reloadBalance(); notify('Lessons added', `${lessons} lesson${lessons === 1 ? '' : 's'} added to ${person?.firstName ?? 'their'}’s count.`); }
+  };
+  const removeLessons = async (c: Credit) => {
+    if (!backend) return;
+    const done = await counting.run(async () => { await backend.deleteCredit(c.id); return true; });
+    if (done) { reloadBalance(); notify('Lessons taken off', `${c.lessons} lesson${c.lessons === 1 ? '' : 's'} removed from the count.`); }
+  };
   const countRoomLesson = async (r: RoomOnly[number]) => {
     if (!backend) return;
     const minutes = [...(balance?.packages ?? [])].pop()?.minutesPerLesson ?? 60;
@@ -143,7 +156,7 @@ export function StudentProfile({ id, params }: { id: string; params: URLSearchPa
 
       {tab === 'journey' && (state ? <JourneyTab state={state} name={person.firstName} /> : <Empty icon="chart" title={`No learning data for ${person.firstName} yet`} body="Their journey appears here as soon as they complete a chapter, a verb session or a game in the app." />)}
       {tab === 'analytics' && (state ? <AnalyticsTab state={state} homework={homework.data ?? []} name={person.firstName} onDownload={downloadPdf} busy={pdfBusy} /> : <Empty icon="chart" title={`No learning data for ${person.firstName} yet`} body="Analytics appear once they have used the app." />)}
-      {tab === 'lessons' && balance && config.data && <div className="mb-4"><BalanceCard balance={balance} currency={config.data.currency} onSell={() => setSelling(true)} roomOnly={roomOnly} onCount={(r) => void countRoomLesson(r)} busy={counting.busy} />{counting.error && <ErrorText error={counting.error} />}</div>}
+      {tab === 'lessons' && balance && config.data && <div className="mb-4"><BalanceCard balance={balance} currency={config.data.currency} onSell={() => setSelling(true)} roomOnly={roomOnly} onCount={(r) => void countRoomLesson(r)} busy={counting.busy} onAdd={addLessons} onRemove={(c) => void removeLessons(c)} />{counting.error && <ErrorText error={counting.error} />}</div>}
       {tab === 'lessons' && <LessonsTab bookings={bookings.data} people={people} zone={zone} onEdit={(b) => setBooking({ open: true, edit: b })} onBook={() => setBooking({ open: true })} />}
       {tab === 'homework' && <HomeworkTab homework={homework.data} people={people} zone={zone} onOpen={setReview} onAssign={() => setAssign(true)} />}
       {tab === 'homework' && <LearningBank studentId={id} name={person.firstName} />}
