@@ -54,7 +54,8 @@ for (const r of rows) {
   if (!w.words.length && !w.verbs.length) continue;
   n++;
   console.log(`\n${r.id} · ${r.first_name ?? 'student'} · ${r.d.date || r.d.updatedAt?.slice(0, 10)} · ${r.d.title}`);
-  for (const x of w.words) console.log(`  word: ${x.es} – ${x.en || '(meaning needed)'}`);
-  for (const x of w.verbs) console.log(`  verb: ${x.es} – ${x.en}`);
+  const asked = (x: BankItem) => (w.check.some((c) => c.es === x.es) ? '   (Dina asked for this spelling to be checked)' : '');
+  for (const x of w.words) console.log(`  word: ${x.es} – ${x.en || '(meaning needed)'}${asked(x)}`);
+  for (const x of w.verbs) console.log(`  verb: ${x.es} – ${x.en}${asked(x)}`);
 }
 console.log(n ? `\n${n} lesson${n === 1 ? '' : 's'} with words waiting.` : `No words waiting from lessons in the last ${days} day${days === 1 ? '' : 's'}.`);

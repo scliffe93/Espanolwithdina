@@ -81,6 +81,9 @@ function select(root: HTMLElement, from: number, to: number) {
   const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(r);
 }
 
+/** The Spanish letters most keyboards lack. */
+const ACCENTS = ['á', 'é', 'í', 'ó', 'ú', 'ü', 'ñ', 'Ñ', '¿', '¡'];
+
 export interface RichEditorTools { apply: (change: FmtChange) => void }
 
 /**
@@ -124,6 +127,12 @@ export function RichEditor({ value, onChange, placeholder, maxLength = 6000, cla
       if (k === 'b' || k === 'i' || k === 'u') { e.preventDefault(); apply({ toggle: k }); }
     }
   };
+  /** Types a letter where the cursor is (or over the chosen words), as the keyboard would. */
+  const type = (ch: string) => {
+    const el = box.current; if (!el || disabled) return;
+    if (!selectionIn(el)) { el.focus(); const end = readDom(el).text.length; select(el, end, end); }
+    document.execCommand('insertText', false, ch);
+  };
   const tool = (on: boolean) => `ctrl !h-8 !min-w-8 !px-2 !py-0 ${on ? '!bg-ink !text-cream' : ''}`;
   const keep = (e: React.MouseEvent) => e.preventDefault(); // keep the words chosen while a button is tapped
   return (
@@ -136,6 +145,10 @@ export function RichEditor({ value, onChange, placeholder, maxLength = 6000, cla
         {TEXT_COLOURS.map((k) => <button key={k} type="button" aria-label={`Colour ${k}`} title={`${k[0].toUpperCase()}${k.slice(1)}`} onMouseDown={keep} onClick={() => apply({ colour: k })} disabled={disabled} className={`h-7 w-7 rounded-full ring-2 ring-white ring-offset-1 ring-offset-ink/10 disabled:opacity-40 ${HIGHLIGHTS[k].swatch}`} data-testid={`${testid}-colour-${k}`} />)}
         <button type="button" className="ctrl !h-8 !px-2 !py-0 text-xs" aria-label="No colour" title="No colour" onMouseDown={keep} onClick={() => apply({ colour: null })} disabled={disabled} data-testid={`${testid}-colour-none`}>A×</button>
         {extraTools && <><span className="mx-0.5 h-5 w-px bg-ink/10" aria-hidden />{extraTools({ apply, marked: state.marked })}</>}
+      </div>
+      {/* Accents and ñ, for keyboards without them (Dina could not type "huésped" or "tamaño" on the whiteboard). */}
+      <div className="mb-1.5 flex flex-wrap items-center gap-1" role="group" aria-label="Spanish letters">
+        {ACCENTS.map((ch) => <button key={ch} type="button" className="ctrl !h-8 !min-w-8 !px-1.5 !py-0 font-semibold" aria-label={`Type ${ch}`} title={`Type ${ch}`} onMouseDown={keep} onClick={() => type(ch)} disabled={disabled} data-testid={`${testid}-key`}>{ch}</button>)}
       </div>
       <div
         ref={box}

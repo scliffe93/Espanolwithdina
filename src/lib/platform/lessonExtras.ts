@@ -5,6 +5,7 @@ import type { LessonBlock } from './types';
 import { MARK, uncolour, unmark } from '../textColour';
 export { TEXT_COLOURS, formatRange, markedPieces, toRich, fromRich, uncolour, unmark, type TextColour, type TextPiece } from '../textColour';
 import { VERB_BY_INF } from '../../data/verbs';
+import { tidyBankItem, verbOf } from './bankTidy';
 import { AMBIGUOUS_FORMS, formIndex } from '../material';
 import { VOCAB, acceptedAnswers, vocabKey } from '../../data/vocab';
 import type { StudentSettings } from './types';
@@ -84,12 +85,12 @@ export function withBank(blocks: LessonBlock[], bank: { words: BankItem[]; verbs
  */
 export function bankCandidates(blocks: LessonBlock[], notes: string[] = []): { words: BankItem[]; verbs: BankItem[] } {
   const written = unmark([boardOf(blocks).text, ...notes].filter(Boolean).join('\n'));
-  const fromWriting = [...meaningLines(written), ...marked([boardOf(blocks).text, ...notes].join('\n'))];
+  const fromWriting = [...meaningLines(written), ...marked([boardOf(blocks).text, ...notes].join('\n'))].map((x) => { const t = tidyBankItem(x); return { es: t.es, en: t.en }; });
   const fromParts = partsOf(blocks).filter((b) => b.type === 'vocab').flatMap((b) => b.pairs ?? []).filter((p) => p.es.trim() && p.en.trim());
   const all = [...fromParts, ...fromWriting].filter((p, i, a) => a.findIndex((x) => x.es.toLowerCase() === p.es.toLowerCase()) === i);
   const bare = (s: string) => s.toLowerCase().replace(/^(el|la|los|las|un|una)\s+/, '').replace(/[¿?¡!.,;:…]/g, '').trim();
   const verbNames = new Set<string>();
-  for (const p of all) if (VERB_BY_INF[bare(p.es)]) verbNames.add(bare(p.es));
+  for (const p of all) { const v = verbOf(bare(p.es)); if (v) verbNames.add(v === bare(p.es) ? v : bare(p.es)); }
   // Verbs used in the writing, as infinitives or in a conjugated form. Words that only look like a verb form
   // ("como", "para", "una") are left out, and so is anything short enough to be a coincidence.
   const index = formIndex();
@@ -102,7 +103,8 @@ export function bankCandidates(blocks: LessonBlock[], notes: string[] = []): { w
     const infs = [...new Set(hits.map((h) => h.inf))];
     if (infs.length <= 2) for (const inf of infs) verbNames.add(inf); // "fui" is ir and ser: offer both
   }
-  const verbs = [...verbNames].sort().map((v) => ({ es: v, en: VERB_BY_INF[v].en.split(' (')[0] }));
+  // The meaning she wrote, or the app's own (quedarse uses its own, since quedar means something else).
+  const verbs = [...verbNames].sort().map((v) => ({ es: v, en: all.find((p) => bare(p.es) === v)?.en || VERB_BY_INF[verbOf(v) ?? v]?.en.split(' (')[0] || '' }));
   return { words: all.filter((p) => !verbNames.has(bare(p.es))), verbs };
 }
 /** Verbs used mostly in the third person ("me gusta", "me duele"), which the form index may not carry. */
@@ -142,7 +144,7 @@ export function draftSummary(blocks: LessonBlock[], answers?: Record<string, { c
 }
 
 /** The banked verbs the app can release into a student's verb gym (the ones it knows). */
-export const releasableVerbs = (verbs: BankItem[]): string[] => [...new Set(verbs.map((v) => v.es.trim().toLowerCase()).filter((v) => !!VERB_BY_INF[v]))];
+export const releasableVerbs = (verbs: BankItem[]): string[] => [...new Set(verbs.map((v) => verbOf(v.es)).filter((v): v is string => !!v))];
 
 /** The slice of a student's settings that a release touches, and how to save it. */
 export interface ReleaseTarget {
@@ -218,7 +220,7 @@ const bareWord = (s: string) => s.toLowerCase().replace(/^(el|la|los|las|un|una)
  * "word = meaning" lines on the whiteboard and in the teacher's notes. Verbs the app knows go to the verb bank.
  * Used by the morning check, which adds them (with a meaning where none was written).
  */
-export function wordsToBank(blocks: LessonBlock[], teacherNotes = ''): { words: BankItem[]; verbs: BankItem[] } {
+export function wordsToBank(blocks: LessonBlock[], teacherNotes = ''): { words: BankItem[]; verbs: BankItem[]; /** The teacher asked for these to be checked and they could not be put right: worth her look. */ check: BankItem[] } {
   const text = [boardOf(blocks).text, teacherNotes].filter(Boolean).join('\n');
   const all = [...marked(text), ...meaningLines(unmark(text))];
   const have = bankOf(blocks);
@@ -226,13 +228,18 @@ export function wordsToBank(blocks: LessonBlock[], teacherNotes = ''): { words: 
   const inBank = new Set([...have.words, ...have.verbs].filter((x) => x.en.trim()).map((x) => bareWord(x.es)));
   all.push(...have.words.filter((x) => !x.en.trim()));
   const seen = new Set<string>(); const words: BankItem[] = [], verbs: BankItem[] = [];
-  for (const x of all) {
-    const k = bareWord(x.es); if (!k || inBank.has(k)) continue;
+  const check: BankItem[] = [];
+  for (const raw of all) {
+    // Spelling put right (huesped → huésped, tamanio → tamaño), notes to us taken out of the meaning.
+    const t = tidyBankItem(raw); const x = { es: t.es, en: t.en };
+    const k = bareWord(x.es); if (!k || inBank.has(k) || inBank.has(bareWord(raw.es))) continue;
     if (seen.has(k)) { const prev = [...words, ...verbs].find((y) => bareWord(y.es) === k); if (prev && !prev.en && x.en) prev.en = x.en; continue; }
     seen.add(k);
-    if (VERB_BY_INF[k]) verbs.push({ es: k, en: x.en || VERB_BY_INF[k].en.split(' (')[0] }); else words.push({ es: x.es, en: x.en });
+    if (t.check) check.push(x);
+    const verb = verbOf(k);
+    if (verb) verbs.push({ es: k, en: x.en || VERB_BY_INF[verb].en.split(' (')[0] }); else words.push(x);
   }
-  return { words, verbs };
+  return { words, verbs, check };
 }
 /** The lesson with these words and verbs added to what is already banked. */
 export function addToBank(blocks: LessonBlock[], add: { words: BankItem[]; verbs: BankItem[] }): LessonBlock[] {

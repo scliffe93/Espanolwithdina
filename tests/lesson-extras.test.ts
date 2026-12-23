@@ -174,3 +174,40 @@ describe('formatted text: colour, bold, italic, underline', () => {
     expect(got).toEqual(expect.arrayContaining(['el sol|', 'la luna|the moon']));
   });
 });
+
+import { fixWord, tidyBankItem, verbOf } from '../src/lib/platform/bankTidy';
+import { wordsToBank as _wtb2, bankCandidates as _cands } from '../src/lib/platform/lessonExtras';
+describe('tidying the words Dina writes before they reach the word bank', () => {
+  it('puts back accents and ñ she could not type, when that is certain', () => {
+    expect(fixWord('huesped')).toBe('huésped');
+    expect(fixWord('tamanio')).toBe('tamaño');
+    expect(fixWord('actualizacion')).toBe('actualización');
+    expect(fixWord('riquisimo')).toBe('riquísimo');
+    expect(fixWord('ano')).toBe('año');
+    expect(fixWord('Espana')).toBe('España');
+  });
+  it('never changes a word that is right both ways', () => {
+    for (const w of ['si', 'el', 'tu', 'mi', 'esta', 'papa', 'como', 'una', 'hasta', 'abajo', 'arriba', 'Estados', 'Unidos', 'junio']) expect(fixWord(w)).toBe(w);
+  });
+  it('takes her notes to us out of the meaning, and asks her to look when it could not put the word right', () => {
+    expect(tidyBankItem({ es: 'huesped', en: 'guest (couldn\'t do the accent over the letter "e"' })).toMatchObject({ es: 'huésped', en: 'guest', check: false });
+    expect(tidyBankItem({ es: 'tamanio', en: 'size (couldn\'t do the wright Spanish spelling, please check this)' })).toMatchObject({ es: 'tamaño', en: 'size', check: false });
+    expect(tidyBankItem({ es: 'chirimbolo', en: 'thingy (not sure of the spelling)' })).toMatchObject({ es: 'chirimbolo', en: 'thingy', check: true });
+    expect(tidyBankItem({ es: 'la playa', en: 'the beach (by the sea)' })).toMatchObject({ es: 'la playa', en: 'the beach (by the sea)', fixed: false });
+  });
+  it('puts reflexive verbs in the verb bank and releases them as the verb', () => {
+    expect(verbOf('quedarse')).toBe('quedar');
+    expect(verbOf('ellos se quedan')).toBeNull();
+    expect(releasableVerbs([{ es: 'quedarse', en: 'to stay' }])).toEqual(['quedar']);
+  });
+  it('turns Dina’s whiteboard from 22 December into a clean bank', () => {
+    const body = 'huesped = guest (couldn\'t do the accent over the letter "e"\nquedarse = to stay\nellos se quedan = they stay\nsuegros=in laws\ntamanio = size (couldn\'t do the wright Spanish spelling, please check this)\nEstados Unidos = USA\nhasta= until\ndar= to give\nactualizacion = update';
+    const got = _wtb2([{ id: 'sys-board', type: 'text', title: 'Pizarra', body } as never]);
+    expect(got.words.map((w) => `${w.es}|${w.en}`)).toEqual(['huésped|guest', 'ellos se quedan|they stay', 'suegros|in laws', 'tamaño|size', 'Estados Unidos|USA', 'hasta|until', 'actualización|update']);
+    expect(got.verbs.map((w) => `${w.es}|${w.en}`)).toEqual(['quedarse|to stay', 'dar|to give']);
+    expect(got.check).toEqual([]);
+    const offer = _cands([{ id: 'sys-board', type: 'text', title: 'Pizarra', body } as never]);
+    expect(offer.words.map((w) => w.es)).toContain('huésped');
+    expect(offer.verbs.map((w) => `${w.es}|${w.en}`)).toContain('quedarse|to stay');
+  });
+});
